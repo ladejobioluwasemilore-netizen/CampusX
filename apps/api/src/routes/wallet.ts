@@ -117,6 +117,63 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
   res.status(201).json(body);
 }));
 
+// Independent server-side verification when returning from Paystack checkout
+walletRouter.get('/deposits/verify/:reference', requireAuth, asyncHandler(async (req, res) => {
+  const reference = String(req.params.reference || '').trim();
+  if (!reference) {
+    res.status(400).json({ error: 'Reference is required' });
+    return;
+  }
+  const verified = await verifyPaystackTransaction(reference);
+  if (!verified.verified) {
+    res.status(400).json({ error: `Payment not verified (${verified.status})` });
+    return;
+  }
+
+  const out = await withTransaction(async (client) => {
+    const depRes = await client.query<{ id: string; user_id: string; amount_kobo: string; status: string }>(
+      `SELECT id, user_id, amount_kobo, status FROM public.deposits WHERE reference = $1 FOR UPDATE`,
+      [reference]
+    );
+    if (!depRes.rowCount) {
+      throw Object.assign(new Error('Deposit record not found'), { status: 404 });
+    }
+    const dep = depRes.rows[0];
+    if (dep.user_id !== req.user!.id) {
+      throw Object.assign(new Error('Forbidden'), { status: 403 });
+    }
+    if (dep.status === 'COMPLETED') {
+      const wRes = await client.query<{ available_kobo: string }>(`SELECT available_kobo FROM public.wallets WHERE user_id = $1`, [dep.user_id]);
+      return { alreadyCredited: true, balanceAfterKobo: Number(wRes.rows[0]?.available_kobo ?? 0) };
+    }
+    if (Number(dep.amount_kobo) !== verified.amountKobo) {
+      throw Object.assign(new Error('Deposit amount mismatch'), { status: 400 });
+    }
+
+    await client.query(
+      `UPDATE public.deposits SET status = 'COMPLETED', verified_at = now(), updated_at = now() WHERE id = $1`,
+      [dep.id]
+    );
+    const ledger = await postLedgerEntry({
+      client,
+      userId: dep.user_id,
+      entryType: 'DEPOSIT',
+      direction: 'CREDIT',
+      amountKobo: verified.amountKobo,
+      reference,
+      idempotencyKey: `paystack:${reference}`,
+    });
+    await client.query(
+      `INSERT INTO public.notifications (user_id, title, message, type)
+       VALUES ($1, 'Deposit Confirmed', $2, 'DEPOSIT')`,
+      [dep.user_id, `₦${(verified.amountKobo / 100).toLocaleString()} credited to your wallet via Paystack.`]
+    );
+    return { alreadyCredited: false, balanceAfterKobo: ledger.balanceAfterKobo };
+  });
+
+  res.json({ ok: true, reference, ...out });
+}));
+
 // Paystack signed webhook handler
 walletRouter.post('/webhooks/paystack', express.raw({ type: 'application/json' }), asyncHandler(async (req, res) => {
   const sig = req.headers['x-paystack-signature'] as string | undefined;
@@ -203,16 +260,64 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
   }
   const schema = z.object({
     amountNgn: z.number().min(500).max(500_000),
-    bankCode: z.string().min(3).max(20),
+    bankName: z.string().min(2).max(120),
     accountNumber: z.string().regex(/^\d{10}$/),
-    accountName: z.string().min(2).max(120),
+    accountName: z.string().min(2).max(120).optional(),
+    walletPin: z.string().regex(/^\d{4}$/),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid withdrawal request' });
+    res.status(400).json({ error: 'Invalid withdrawal request', details: parsed.error.flatten() });
     return;
   }
-  res.status(501).json({ error: 'Withdrawal payout queue pending live provider activation' });
+
+  const d = parsed.data;
+  const amountKobo = Math.round(d.amountNgn * 100);
+  const feeKobo = Math.round(amountKobo * 0.08);
+  const netKobo = Math.max(0, amountKobo - feeKobo);
+  const ref = `wd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const result = await withTransaction(async (client) => {
+    const wRes = await client.query<{ id: string; available_kobo: string; wallet_pin_hash: string | null }>(
+      `SELECT id, available_kobo, wallet_pin_hash FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
+      [req.user!.id]
+    );
+    if (!wRes.rowCount) throw Object.assign(new Error('Wallet not found'), { status: 404 });
+    const w = wRes.rows[0];
+    if (!w.wallet_pin_hash) {
+      throw Object.assign(new Error('Set a 4-digit wallet PIN before withdrawing'), { status: 400 });
+    }
+    const pinOk = await bcrypt.compare(d.walletPin, w.wallet_pin_hash);
+    if (!pinOk) {
+      throw Object.assign(new Error('Wallet PIN is incorrect'), { status: 403 });
+    }
+    if (Number(w.available_kobo) < amountKobo) {
+      throw Object.assign(new Error('Insufficient wallet balance'), { status: 400 });
+    }
+
+    const ledger = await postLedgerEntry({
+      client,
+      userId: req.user!.id,
+      entryType: 'WITHDRAWAL_RESERVE',
+      direction: 'DEBIT',
+      amountKobo,
+      reference: ref,
+      idempotencyKey: req.headers['idempotency-key'] ? `wd:${req.headers['idempotency-key']}` : null,
+      metadata: { bankName: d.bankName, accountNumber: d.accountNumber, feeKobo, netKobo },
+    });
+
+    await client.query(
+      `INSERT INTO public.withdrawals (user_id, wallet_id, bank_name, account_number, account_name, amount_kobo, fee_kobo, net_kobo, reference, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING')`,
+      [req.user!.id, w.id, d.bankName, d.accountNumber, d.accountName || req.user!.fullName, amountKobo, feeKobo, netKobo, ref]
+    );
+
+    return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo };
+  });
+
+  const body = { ok: true, ...result };
+  await saveIdempotencyResponse(req, res, 201, body);
+  res.status(201).json(body);
 }));
 
 walletRouter.get('/reconcile', requireAuth, async (req, res) => {

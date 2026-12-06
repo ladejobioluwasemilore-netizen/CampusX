@@ -747,6 +747,73 @@
       return;
     }
 
+    // Wallet Deposit via Paystack Checkout
+    if (form.id === 'depositForm') {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      const amountNgn = Number(d.amount || 0);
+      if (amountNgn >= 100 && (d.method === 'card' || d.method === 'bank')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const btn = document.getElementById('depositSubmit');
+        if (btn) btn.disabled = true;
+        apiCall('/api/wallet/deposits/init', {
+          method: 'POST',
+          headers: { 'Idempotency-Key': 'dep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
+          body: JSON.stringify({ amountNgn, callbackUrl: window.location.origin })
+        }, token).then(res => {
+          if (res?.authorizationUrl) {
+            window.location.href = res.authorizationUrl;
+          } else {
+            if (btn) btn.disabled = false;
+            showMsg('Could not initialize Paystack checkout.');
+          }
+        }).catch(err => {
+          if (btn) btn.disabled = false;
+          showMsg(err.message);
+        });
+      }
+      return;
+    }
+
+    // Wallet Withdrawal with server-side PIN verification
+    if (form.id === 'withdrawForm') {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      if (d.method === 'bank') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const btn = document.getElementById('withdrawSubmit');
+        if (btn) btn.disabled = true;
+        apiCall('/api/wallet/withdrawals', {
+          method: 'POST',
+          headers: { 'Idempotency-Key': 'wd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
+          body: JSON.stringify({
+            amountNgn: Number(d.amount || 0),
+            bankName: String(d.bank || ''),
+            accountNumber: String(d.accountNumber || ''),
+            walletPin: String(d.walletPin || '')
+          })
+        }, token).then(res => {
+          if (typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+            wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
+              balance: Number(res.balanceAfterKobo || 0) / 100
+            });
+          }
+          if (typeof closeModal === 'function') closeModal();
+          if (typeof persist === 'function') persist();
+          if (typeof render === 'function') render();
+          showMsg('Withdrawal submitted · ' + res.reference);
+        }).catch(err => {
+          if (btn) btn.disabled = false;
+          showMsg(err.message);
+        });
+      }
+      return;
+    }
+
     // Wallet PIN server-side bcrypt hash
     if (form.id === 'walletPinForm') {
       const token = await getToken();
@@ -950,6 +1017,23 @@
     }
 
     const { data } = await sb.auth.getSession();
+    const urlParams = new URLSearchParams(window.location.search);
+    const payRef = urlParams.get('reference') || urlParams.get('trxref');
+    if (payRef && data?.session?.access_token) {
+      apiCall('/api/wallet/deposits/verify/' + encodeURIComponent(payRef), { method: 'GET' }, data.session.access_token)
+        .then(res => {
+          if (typeof wallet !== 'undefined' && data.session.user) {
+            wallet[data.session.user.id] = Object.assign({}, wallet[data.session.user.id] || {}, {
+              balance: Number(res.balanceAfterKobo || 0) / 100
+            });
+          }
+          if (typeof persist === 'function') persist();
+          if (typeof render === 'function') render();
+          showMsg(res.alreadyCredited ? 'Deposit already verified.' : 'Paystack deposit verified and credited!');
+          history.replaceState(null, '', window.location.pathname);
+        })
+        .catch(err => showMsg(err.message));
+    }
     if (isRecovery && data?.session) {
       openSetNewPasswordCard();
     } else if (data?.session && !recoveryPending) {
