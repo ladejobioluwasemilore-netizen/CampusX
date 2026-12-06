@@ -13,7 +13,108 @@
   }) : null;
 
   let welcomeTriggeredForSession = false;
+  let recoveryPending = window.location.hash.includes('type=recovery');
   let wsSocket = null;
+
+  function openForgotPasswordCard() {
+    if (typeof modal !== 'function') return;
+    modal(`
+      <div class="eyebrow">ACCOUNT RECOVERY</div>
+      <h2>Reset your password</h2>
+      <p>Enter your registered email address. We will send a confirmation link to your inbox—you must click the link before setting a new password and signing in.</p>
+      <form id="cxForgotForm" class="form-grid" style="margin-top:16px">
+        <div class="field full">
+          <label>Email address</label>
+          <input type="email" name="email" required autocomplete="email" placeholder="name@example.com">
+        </div>
+        <div class="field full">
+          <button class="btn" type="submit">Send reset link</button>
+        </div>
+      </form>
+      <div id="cxForgotStatus" style="margin-top:12px"></div>
+    `, 'money-flow-modal');
+
+    const form = document.getElementById('cxForgotForm');
+    if (form) {
+      form.onsubmit = async function (ev) {
+        ev.preventDefault();
+        const d = Object.fromEntries(new FormData(form));
+        const email = String(d.email || '').trim();
+        const statusEl = document.getElementById('cxForgotStatus');
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+        if (btn) btn.disabled = false;
+        if (error) {
+          showMsg(error.message);
+          if (statusEl) statusEl.innerHTML = `<p class="money-security-note" style="color:#ff6b6b">${error.message}</p>`;
+        } else {
+          if (statusEl) {
+            statusEl.innerHTML = `<div class="money-security-note"><strong>Check your email</strong><p style="margin:6px 0 0">A confirmation link has been sent to <b>${email}</b>. Open the link in your email to set and confirm your new password before signing in.</p></div>`;
+          }
+          showMsg('Password reset link sent to ' + email);
+        }
+      };
+    }
+  }
+
+  function openSetNewPasswordCard() {
+    if (typeof modal !== 'function') return;
+    recoveryPending = true;
+    modal(`
+      <div class="eyebrow">EMAIL VERIFIED · SET NEW PASSWORD</div>
+      <h2>Create a new password</h2>
+      <p>Your reset link is confirmed. Enter and confirm your new password below before continuing to CampusX.</p>
+      <form id="cxRecoveryResetForm" class="form-grid" style="margin-top:16px">
+        <div class="field full">
+          <label>New password</label>
+          <input type="password" name="newPassword" required minlength="8" autocomplete="new-password" placeholder="Minimum 8 characters">
+        </div>
+        <div class="field full">
+          <label>Confirm new password</label>
+          <input type="password" name="confirmPassword" required minlength="8" autocomplete="new-password" placeholder="Re-enter your new password">
+        </div>
+        <div class="field full">
+          <button class="btn" type="submit">Update password &amp; continue</button>
+        </div>
+      </form>
+    `, 'money-flow-modal');
+
+    const form = document.getElementById('cxRecoveryResetForm');
+    if (form) {
+      form.onsubmit = async function (ev) {
+        ev.preventDefault();
+        const d = Object.fromEntries(new FormData(form));
+        const pw = String(d.newPassword || '');
+        const cpw = String(d.confirmPassword || '');
+        if (pw.length < 8) {
+          showMsg('Password must be at least 8 characters.');
+          return;
+        }
+        if (pw !== cpw) {
+          showMsg('Passwords do not match. Please confirm your new password.');
+          return;
+        }
+        const btn = form.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        const { error } = await sb.auth.updateUser({ password: pw });
+        if (btn) btn.disabled = false;
+        if (error) {
+          showMsg(error.message);
+          return;
+        }
+        recoveryPending = false;
+        if (typeof closeModal === 'function') closeModal();
+        history.replaceState(null, '', window.location.pathname);
+        showMsg('Password updated! Signing you in...');
+        const { data } = await sb.auth.getSession();
+        if (data?.session) {
+          welcomeTriggeredForSession = false;
+          await syncSessionToApp(data.session, true);
+        }
+      };
+    }
+  }
 
   function showMsg(text) {
     if (typeof window.toast === 'function') window.toast(text);
@@ -558,10 +659,7 @@
     } else if (action === 'forgot-password') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      const email = prompt('Enter your registered email address for a password reset link:');
-      if (!email) return;
-      const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
-      showMsg(error ? error.message : 'Password reset link sent to ' + email.trim());
+      openForgotPasswordCard();
     } else if (action === 'logout') {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -599,25 +697,25 @@
     }, 3000);
 
     if (!sb) return;
-    const isOAuthCallback = window.location.hash.includes('access_token') || window.location.search.includes('code=');
+    const isRecovery = window.location.hash.includes('type=recovery');
+    const isOAuthCallback = !isRecovery && (window.location.hash.includes('access_token') || window.location.search.includes('code='));
     if (isOAuthCallback && typeof state !== 'undefined') {
       state.page = 'welcome';
       if (typeof render === 'function') render();
     }
     const { data } = await sb.auth.getSession();
-    if (data?.session) {
+    if (isRecovery && data?.session) {
+      openSetNewPasswordCard();
+    } else if (data?.session && !recoveryPending) {
       await syncSessionToApp(data.session, isOAuthCallback);
       if (isOAuthCallback) history.replaceState(null, '', window.location.pathname);
     }
     sb.auth.onAuthStateChange(async function (event, session) {
       if (event === 'PASSWORD_RECOVERY') {
-        const nextPw = prompt('Password recovery verified. Enter your new password (min 8 characters):');
-        if (nextPw && nextPw.length >= 8) {
-          const { error } = await sb.auth.updateUser({ password: nextPw });
-          showMsg(error ? error.message : 'Password updated! You are now signed in.');
-        }
+        openSetNewPasswordCard();
+        return;
       }
-      if (event === 'SIGNED_IN' && session) {
+      if (event === 'SIGNED_IN' && session && !recoveryPending) {
         await syncSessionToApp(session, true);
       }
     });
