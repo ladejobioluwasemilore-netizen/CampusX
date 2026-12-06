@@ -2413,3 +2413,15 @@ button,.btn,.icon-btn,.nav-btn,.filter-chip,.price-pill,.outcome-btn{touch-actio
 @media (prefers-reduced-motion: reduce) {
   #app .cx-reveal, #app .cx-reveal.is-visible { opacity: 1 !important; filter: none !important; transform: none !important; transition: none !important; }
 }
+
+
+/* Mobile full-screen edge-to-edge correction */
+@media (max-width: 800px) {
+  html, body { width: 100%; min-height: 100%; margin: 0 !important; padding: 0 !important; }
+  body { padding-top: 0 !important; }
+  #app { width: 100%; min-height: 100svh; margin: 0 !important; padding-top: 0 !important; }
+  #app .landing-shell { width: 100%; min-height: 100svh; margin: 0 !important; padding: 0 !important; }
+  #app .landing-frame { width: 100%; min-height: 100svh; margin: 0 !important; border-radius: 0 !important; }
+  #app .landing-nav { margin-top: 0 !important; }
+  #app .app-shell, #app .auth-screen, #app .welcome-screen { min-height: 100svh; margin-top: 0 !important; }
+}
