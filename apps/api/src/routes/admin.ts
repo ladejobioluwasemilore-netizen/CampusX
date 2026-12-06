@@ -518,6 +518,36 @@ adminRouter.delete('/markets/:id', requireAdmin('MANAGE_MARKETS'), async (req, r
   res.json({ ok: true });
 });
 
+adminRouter.post('/notifications', requireAdmin('MANAGE_ANNOUNCEMENTS'), async (req, res) => {
+  const schema = z.object({
+    title: z.string().trim().min(2).max(160),
+    message: z.string().trim().min(2).max(1500),
+    type: z.string().max(40).default('ANNOUNCEMENT'),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid notification payload' });
+    return;
+  }
+  const { title, message, type } = parsed.data;
+  const ins = await pool.query(
+    `INSERT INTO public.notifications (user_id, title, message, type)
+     SELECT id, $1, $2, $3 FROM public.profiles WHERE status <> 'CLOSED'
+     RETURNING id`,
+    [title, message, type]
+  );
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'NOTIFICATION_BROADCAST',
+    entityType: 'NOTIFICATION',
+    afterState: { title, recipients: ins.rowCount },
+    ip: req.ip,
+  });
+  broadcastGlobalSync('NOTIFICATION_PUSHED');
+  res.status(201).json({ ok: true, recipients: ins.rowCount });
+});
+
 // ----------------------------------------------------------------------------
 // MAKER-CHECKER SETTLEMENT
 // ----------------------------------------------------------------------------

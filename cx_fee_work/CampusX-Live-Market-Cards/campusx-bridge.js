@@ -224,7 +224,7 @@
       const list = Array.isArray(res?.markets) ? res.markets : [];
       if (!list.length || typeof markets === 'undefined') return;
       const mapped = list.map(mapBackendMarket);
-      const nextSig = JSON.stringify(mapped.map(m => [m.id, m.status, m.volume, m.outcomes.map(o => o.price)]));
+      const nextSig = JSON.stringify(mapped.map(m => [m.id, m.title, m.description, m.closeDate, m.status, m.volume, m.outcomes.map(o => [o.name, o.price])]));
       if (nextSig === lastMarketsSig) return;
       lastMarketsSig = nextSig;
 
@@ -233,11 +233,15 @@
       mapped.forEach(bm => markets.push(bm));
       if (typeof persist === 'function') persist();
 
-      // Never wipe DOM while user is typing in an input/textarea/select or inside welcome/auth/modal
+      // Never wipe DOM while user is typing in an input/textarea/select or inside welcome/auth
       const activeTag = document.activeElement?.tagName;
       const isEditing = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
-      const modalOpen = Boolean(document.querySelector('#modalHost .modal-backdrop'));
-      if (!isEditing && !modalOpen && typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
+      const detailModalOpen = Boolean(document.querySelector('#modalHost .market-detail-modal'));
+      const otherModalOpen = Boolean(document.querySelector('#modalHost .modal-backdrop')) && !detailModalOpen;
+      if (detailModalOpen && typeof marketDetailModal === 'function' && typeof state !== 'undefined' && state.selectedMarket) {
+        marketDetailModal(state.selectedMarket, true);
+      }
+      if (!isEditing && !otherModalOpen && typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
         const scrollY = window.scrollY;
         render();
         window.scrollTo(0, scrollY);
@@ -285,6 +289,49 @@
     } catch {}
   }
 
+  let lastNotifSig = '';
+  async function syncNotificationsFromBackend(tokenArg) {
+    try {
+      const token = tokenArg || (await getToken());
+      if (!token || typeof currentUser === 'undefined' || !currentUser || typeof notifications === 'undefined') return;
+      const nt = await apiCall('/api/community/notifications', { method: 'GET' }, token);
+      if (!Array.isArray(nt?.notifications)) return;
+      const nextSig = JSON.stringify(nt.notifications.map(n => [n.id, n.is_read]));
+      if (nextSig === lastNotifSig) return;
+      const hadPrev = lastNotifSig !== '';
+      const prevIds = new Set(notifications.map(x => x.id));
+      lastNotifSig = nextSig;
+
+      nt.notifications.forEach(n => {
+        const idx = notifications.findIndex(x => x.id === n.id);
+        const mapped = {
+          id: n.id,
+          userIds: [currentUser.id],
+          title: n.title,
+          body: n.message,
+          date: n.created_at,
+          readBy: n.is_read ? [currentUser.id] : []
+        };
+        if (idx >= 0) notifications[idx] = mapped;
+        else {
+          notifications.unshift(mapped);
+          if (hadPrev && !prevIds.has(n.id) && !n.is_read) {
+            showMsg(n.title + ': ' + n.message);
+          }
+        }
+      });
+      if (typeof write === 'function' && typeof STORE !== 'undefined') write(STORE.notifications, notifications);
+      if (typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+          const scrollY = window.scrollY;
+          render();
+          window.scrollTo(0, scrollY);
+        }
+      }
+    } catch {}
+  }
+
   function connectLiveWs() {
     if (wsSocket && wsSocket.readyState <= 1) return;
     try {
@@ -307,7 +354,11 @@
               syncMarketsFromBackend();
             }
           } else if (msg.type === 'MARKETS_SYNC') {
-            syncMarketsFromBackend();
+            if (msg.eventType === 'NOTIFICATION_PUSHED') {
+              syncNotificationsFromBackend();
+            } else {
+              syncMarketsFromBackend();
+            }
           }
         } catch {}
       };
@@ -747,6 +798,22 @@
       return;
     }
 
+    // Admin Push Notification to all user accounts immediately
+    if (form.id === 'creatorNotificationForm') {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      const title = String(d.title || '').trim();
+      const message = String(d.body || d.message || '').trim();
+      if (title && message) {
+        apiCall('/api/admin/notifications', {
+          method: 'POST',
+          body: JSON.stringify({ title, message, type: 'ANNOUNCEMENT' })
+        }, token).then(() => syncNotificationsFromBackend(token)).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
     // Wallet Deposit via Paystack Checkout
     if (form.id === 'depositForm') {
       const token = await getToken();
@@ -1001,7 +1068,10 @@
     syncMarketsFromBackend();
     connectLiveWs();
     setInterval(() => {
-      if (document.visibilityState === 'visible') syncMarketsFromBackend();
+      if (document.visibilityState === 'visible') {
+        syncMarketsFromBackend();
+        syncNotificationsFromBackend();
+      }
     }, 3000);
 
     if (!sb) return;
