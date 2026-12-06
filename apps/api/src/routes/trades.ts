@@ -123,14 +123,14 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
         poolCollectedKobo: Number(market.pool_collected_kobo),
         settlementValueKobo,
       });
-      const projectedPool =
+      const preRegProjectedPool =
         side === 'BUY'
           ? Number(market.pool_collected_kobo) + baseQuote.grossKobo
           : Math.max(0, Number(market.pool_collected_kobo) - baseQuote.grossKobo);
       const projectedExposure = computeAmmExposureKobo({
         netShares: baseQuote.newQuantities,
         initialQuantities,
-        poolCollectedKobo: projectedPool,
+        poolCollectedKobo: preRegProjectedPool,
         settlementValueKobo,
       });
       const regulatedFeeBps = computeDynamicRegulatedFeeBps({
