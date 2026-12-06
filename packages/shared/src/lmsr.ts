@@ -171,3 +171,28 @@ export function computeAmmExposureKobo(params: {
   const maxAmmNetDeficitKobo = Math.max(0, maxGross - poolCollectedKobo);
   return { maxGrossLiabilityKobo: maxGross, maxAmmNetDeficitKobo };
 }
+
+/**
+ * Exposure-aware dynamic fee regulator (in basis points) protecting platform/creator treasury:
+ * - Balancing trades (reducing worst-case AMM deficit) pay standard baseFeeBps.
+ * - Exposure-increasing trades pay baseFeeBps + utilization spread (0..200 bps) + skew spread (0..150 bps).
+ */
+export function computeDynamicRegulatedFeeBps(params: {
+  baseFeeBps: number;
+  currentExposureKobo: number;
+  projectedExposureKobo: number;
+  maxExposureKobo: number;
+  outcomePriceAfter: number;
+  side: 'BUY' | 'SELL';
+}): number {
+  const { baseFeeBps, currentExposureKobo, projectedExposureKobo, maxExposureKobo, outcomePriceAfter, side } = params;
+  const increasesExposure = projectedExposureKobo > currentExposureKobo;
+  if (!increasesExposure && side === 'BUY') {
+    return baseFeeBps;
+  }
+  const cap = Math.max(1, maxExposureKobo);
+  const utilization = Math.min(1, Math.max(0, projectedExposureKobo / cap));
+  const utilizationSpreadBps = Math.round(utilization * 200);
+  const skewSpreadBps = outcomePriceAfter > 0.7 ? Math.round(((outcomePriceAfter - 0.7) / 0.3) * 150) : 0;
+  return Math.min(1000, baseFeeBps + utilizationSpreadBps + skewSpreadBps);
+}

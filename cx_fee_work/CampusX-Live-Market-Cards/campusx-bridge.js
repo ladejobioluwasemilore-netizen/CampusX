@@ -226,10 +226,57 @@
       if (typeof currentUser !== 'undefined') currentUser = mappedUser;
       if (typeof wallet !== 'undefined') wallet[mappedUser.id] = wallet[mappedUser.id] || { balance: 0 };
 
+      // Apply persisted settings from database to user account
+      if (me?.display_preferences?.theme && typeof setThemePreference === 'function') {
+        const dbTheme = me.display_preferences.theme;
+        if (['system', 'light', 'dark'].includes(dbTheme) && typeof state !== 'undefined' && state.themePreference !== dbTheme) {
+          state.themePreference = dbTheme;
+          if (typeof write === 'function' && typeof THEME_PREFERENCE_KEY !== 'undefined') write(THEME_PREFERENCE_KEY, dbTheme);
+          if (typeof applyTheme === 'function') applyTheme();
+        }
+      }
+      if (me?.notification_preferences && typeof userPreferences !== 'undefined') {
+        userPreferences[mappedUser.id] = Object.assign({}, userPreferences[mappedUser.id] || {}, me.notification_preferences);
+        if (typeof saveUserPrefs === 'function') saveUserPrefs();
+      }
+
       apiCall('/api/wallet', { method: 'GET' }, token).then(w => {
         if (w?.wallet && typeof wallet !== 'undefined') {
           wallet[mappedUser.id] = Object.assign({}, wallet[mappedUser.id], {
             balance: Number(w.wallet.available_kobo || 0) / 100
+          });
+          if (typeof persist === 'function') persist();
+          if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
+        }
+      }).catch(() => {});
+
+      apiCall('/api/portfolio', { method: 'GET' }, token).then(pRes => {
+        if (Array.isArray(pRes?.positions) && typeof positions !== 'undefined') {
+          pRes.positions.forEach(bp => {
+            const exists = positions.some(x => x.id === bp.id);
+            if (!exists) {
+              positions.unshift({
+                id: bp.id,
+                userId: mappedUser.id,
+                marketTitle: bp.market_title || 'Market position',
+                marketIds: [bp.market_id],
+                selection: bp.outcome_label || 'Outcome',
+                selections: [{
+                  marketId: bp.market_id,
+                  marketTitle: bp.market_title,
+                  selection: bp.outcome_label,
+                  shares: Number(bp.shares || 0),
+                  price: Math.round(Number(bp.avg_price || 0.5) * 100),
+                  cost: Number(bp.total_cost_kobo || 0) / 100,
+                  potentialPayout: Number(bp.potential_settlement_kobo || 0) / 100
+                }],
+                stake: Number(bp.total_cost_kobo || 0) / 100,
+                potentialReturn: Number(bp.potential_settlement_kobo || 0) / 100,
+                shares: Number(bp.shares || 0),
+                status: bp.market_status === 'RESOLVED' ? 'Won' : 'Open',
+                date: bp.created_at || new Date().toISOString()
+              });
+            }
           });
           if (typeof persist === 'function') persist();
           if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
@@ -436,8 +483,38 @@
     }
   }, true);
 
+  // Persist notification preferences & theme changes to PostgreSQL
+  document.addEventListener('change', async function (e) {
+    const pref = e.target.closest('[data-pref]');
+    if (pref && sb) {
+      const token = await getToken();
+      if (token && typeof userPrefs === 'function') {
+        setTimeout(() => {
+          apiCall('/api/auth/preferences', {
+            method: 'PUT',
+            body: JSON.stringify({ notificationPreferences: userPrefs() })
+          }, token).catch(() => {});
+        }, 50);
+      }
+    }
+  });
+
   document.addEventListener('click', async function (e) {
     if (!sb) return;
+
+    const themeBtn = e.target.closest('[data-theme-choice], [data-action="theme"]');
+    if (themeBtn) {
+      const token = await getToken();
+      if (token) {
+        setTimeout(() => {
+          const pref = typeof state !== 'undefined' ? (state.themePreference || state.theme || 'dark') : 'dark';
+          apiCall('/api/auth/preferences', {
+            method: 'PUT',
+            body: JSON.stringify({ displayPreferences: { theme: pref } })
+          }, token).catch(() => {});
+        }, 50);
+      }
+    }
 
     const statusBtn = e.target.closest('[data-user-status]');
     if (statusBtn) {
@@ -519,7 +596,7 @@
     connectLiveWs();
     setInterval(() => {
       if (document.visibilityState === 'visible') syncMarketsFromBackend();
-    }, 10000);
+    }, 3000);
 
     if (!sb) return;
     const isOAuthCallback = window.location.hash.includes('access_token') || window.location.search.includes('code=');

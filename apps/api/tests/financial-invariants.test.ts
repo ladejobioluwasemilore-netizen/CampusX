@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeAmmExposureKobo,
+  computeDynamicRegulatedFeeBps,
   formatNaira,
   koboToNaira,
   lmsrPrices,
@@ -43,5 +44,28 @@ describe('Financial & Exposure Invariants', () => {
     });
     const theoreticalMaxDeficit = b * Math.log(2) * 100;
     expect(exposure.maxAmmNetDeficitKobo).toBeLessThanOrEqual(Math.ceil(theoreticalMaxDeficit) + 5);
+  });
+
+  it('increases regulated fee spread when exposure and skew increase, and keeps base fee on balancing trades', () => {
+    const balancingFee = computeDynamicRegulatedFeeBps({
+      baseFeeBps: 200,
+      currentExposureKobo: 500_000,
+      projectedExposureKobo: 400_000,
+      maxExposureKobo: 1_000_000,
+      outcomePriceAfter: 0.45,
+      side: 'BUY',
+    });
+    expect(balancingFee).toBe(200);
+
+    const skewedFee = computeDynamicRegulatedFeeBps({
+      baseFeeBps: 200,
+      currentExposureKobo: 500_000,
+      projectedExposureKobo: 800_000,
+      maxExposureKobo: 1_000_000,
+      outcomePriceAfter: 0.85,
+      side: 'BUY',
+    });
+    expect(skewedFee).toBeGreaterThan(200);
+    expect(skewedFee).toBeLessThanOrEqual(1000);
   });
 });

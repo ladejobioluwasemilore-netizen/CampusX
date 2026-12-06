@@ -3,8 +3,7 @@ import { z } from 'zod';
 import { withTransaction, pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
-import { quoteBuyShares, quoteSellShares } from '@campusx/shared';
-import { calculateOutcomeOdds } from '@campusx/shared';
+import { quoteBuyShares, quoteSellShares, computeAmmExposureKobo, computeDynamicRegulatedFeeBps, calculateOutcomeOdds } from '@campusx/shared';
 import { postLedgerEntry } from '../services/ledger.js';
 import { evaluateTradeRisk } from '../services/risk.js';
 import { broadcastMarketUpdate } from '../ws/liveMarkets.js';
@@ -99,7 +98,7 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
         throw Object.assign(new Error(`Exceeds maximum position limit of ${market.max_position_shares} shares`), { status: 400 });
       }
 
-      const quote =
+      const baseQuote =
         side === 'BUY'
           ? quoteBuyShares({
               quantities,
@@ -117,6 +116,52 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
               feeBps: market.fee_bps,
               settlementValueKobo,
             });
+
+      const currentExposure = computeAmmExposureKobo({
+        netShares: quantities,
+        initialQuantities,
+        poolCollectedKobo: Number(market.pool_collected_kobo),
+        settlementValueKobo,
+      });
+      const projectedPool =
+        side === 'BUY'
+          ? Number(market.pool_collected_kobo) + baseQuote.grossKobo
+          : Math.max(0, Number(market.pool_collected_kobo) - baseQuote.grossKobo);
+      const projectedExposure = computeAmmExposureKobo({
+        netShares: baseQuote.newQuantities,
+        initialQuantities,
+        poolCollectedKobo: projectedPool,
+        settlementValueKobo,
+      });
+      const regulatedFeeBps = computeDynamicRegulatedFeeBps({
+        baseFeeBps: market.fee_bps,
+        currentExposureKobo: currentExposure.maxAmmNetDeficitKobo,
+        projectedExposureKobo: projectedExposure.maxAmmNetDeficitKobo,
+        maxExposureKobo: Number(market.max_exposure_kobo),
+        outcomePriceAfter: baseQuote.pricesAfter[targetIdx],
+        side,
+      });
+
+      const quote =
+        regulatedFeeBps === market.fee_bps
+          ? baseQuote
+          : side === 'BUY'
+            ? quoteBuyShares({
+                quantities,
+                b: market.liquidity_b,
+                outcomeIndex: targetIdx,
+                shares,
+                feeBps: regulatedFeeBps,
+                settlementValueKobo,
+              })
+            : quoteSellShares({
+                quantities,
+                b: market.liquidity_b,
+                outcomeIndex: targetIdx,
+                shares,
+                feeBps: regulatedFeeBps,
+                settlementValueKobo,
+              });
 
       if (quote.netKobo <= 0) {
         throw Object.assign(new Error('Trade amount is too small to settle (0 kobo)'), { status: 400 });
