@@ -2223,3 +2223,162 @@ button,.btn,.icon-btn,.nav-btn,.filter-chip,.price-pill,.outcome-btn{touch-actio
   .landing-about-copy .lead { font-size: 19px !important; }
   .landing-about-copy p { font-size: 14px !important; }
 }
+
+/* CampusX mobile: true centered composition across every landing-page section. */
+@media screen and (max-width: 800px) {
+  html, body {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    overflow-x: hidden !important;
+  }
+  #app {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 auto !important;
+    overflow-x: hidden !important;
+  }
+  #app .landing-shell,
+  #app .landing-frame,
+  #app .landing-below,
+  #app .landing-section,
+  #app .landing-footer {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    transform: none !important;
+    box-sizing: border-box !important;
+  }
+  #app .landing-below,
+  #app .landing-section,
+  #app .landing-footer {
+    text-align: center !important;
+  }
+  #app .landing-section,
+  #app .landing-section-head,
+  #app .landing-about-grid,
+  #app .landing-about-copy,
+  #app .landing-feature-grid,
+  #app .preview-market-grid,
+  #app .landing-steps,
+  #app .trust-grid,
+  #app .faq-list,
+  #app .landing-cta-panel,
+  #app .landing-final-actions,
+  #app .footer-grid,
+  #app .footer-brand,
+  #app .footer-col,
+  #app .footer-bottom {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    justify-items: center !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    text-align: center !important;
+    box-sizing: border-box !important;
+  }
+  #app .landing-section-head > div,
+  #app .landing-section-head > p,
+  #app .landing-section h2,
+  #app .landing-section h3,
+  #app .landing-section p,
+  #app .landing-section .eyebrow,
+  #app .landing-section .step-num,
+  #app .landing-section .about-market-kicker,
+  #app .landing-section .about-market-sub,
+  #app .landing-section .about-market-note,
+  #app .landing-section .about-market-card,
+  #app .landing-section .about-outcome,
+  #app .landing-section .landing-category-strip,
+  #app .landing-section .landing-category-strip > span,
+  #app .landing-section .faq-item,
+  #app .landing-section .faq-item summary,
+  #app .landing-section .faq-item p,
+  #app .landing-section .landing-cta-panel > *,
+  #app .footer-brand > *,
+  #app .footer-col > *,
+  #app .footer-bottom > * {
+    display: block !important;
+    float: none !important;
+    clear: both !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    text-align: center !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+    box-sizing: border-box !important;
+  }
+  #app .landing-section h2,
+  #app .landing-section h3,
+  #app .landing-cta-panel h2 {
+    line-height: 1.2 !important;
+    letter-spacing: -0.035em !important;
+  }
+  #app .landing-section .btn,
+  #app .landing-cta-panel .btn,
+  #app .landing-final-actions .btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    align-self: center !important;
+    width: auto !important;
+    max-width: 100% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    text-align: center !important;
+  }
+  #app .landing-feature,
+  #app .preview-market-card,
+  #app .landing-step,
+  #app .trust-card,
+  #app .about-graphic,
+  #app .landing-cta-panel,
+  #app .faq-item {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+  #app .landing-feature > *,
+  #app .preview-market-card > *,
+  #app .landing-step > *,
+  #app .trust-card > *,
+  #app .about-graphic > *,
+  #app .faq-item > * {
+    margin-left: auto !important;
+    margin-right: auto !important;
+    text-align: center !important;
+  }
+  #app .feature-symbol,
+  #app .step-num,
+  #app .footer-brand .brand,
+  #app .landing-category-strip,
+  #app .about-market-top,
+  #app .outcome-head,
+  #app .outcome-foot {
+    align-self: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+  #app .cx-reveal,
+  #app .cx-reveal.is-visible {
+    transform: none !important;
+  }
+}
