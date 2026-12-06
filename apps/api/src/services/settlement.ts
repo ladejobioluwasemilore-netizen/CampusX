@@ -1,0 +1,144 @@
+import type { PoolClient } from 'pg';
+import { postLedgerEntry } from './ledger.js';
+
+/**
+ * Execute idempotent settlement for an approved market resolution.
+ * - RESOLVE: winning shares receive `settlement_value_kobo` (₦1 = 100 kobo) per share; losing positions close at 0.
+ * - CANCEL_VOID: all open positions receive a full refund of `total_cost_kobo`.
+ */
+export async function executeMarketSettlement(params: {
+  client: PoolClient;
+  marketId: string;
+  approverId: string;
+}): Promise<{ settledPositions: number; totalPayoutKobo: number }> {
+  const { client, marketId, approverId } = params;
+
+  const mRes = await client.query<{
+    id: string;
+    title: string;
+    status: string;
+    settlement_value_kobo: string;
+  }>(`SELECT id, title, status, settlement_value_kobo FROM public.markets WHERE id = $1 FOR UPDATE`, [marketId]);
+  if (!mRes.rowCount) throw new Error('Market not found');
+
+  const market = mRes.rows[0];
+  if (market.status === 'RESOLVED' || market.status === 'CANCELLED') {
+    throw new Error('Market has already been settled');
+  }
+
+  const rRes = await client.query<{
+    id: string;
+    proposed_outcome_id: string | null;
+    resolution_action: 'RESOLVE' | 'CANCEL_VOID';
+    proposed_by: string;
+    status: string;
+  }>(`SELECT * FROM public.market_resolutions WHERE market_id = $1 FOR UPDATE`, [marketId]);
+
+  if (!rRes.rowCount) throw new Error('No pending resolution proposal found for this market');
+  const resolution = rRes.rows[0];
+  if (resolution.status === 'SETTLED') throw new Error('Resolution already settled');
+  if (resolution.proposed_by === approverId) {
+    throw new Error('Maker-checker policy: a different administrator must approve and settle this market');
+  }
+
+  const settlementValueKobo = Number(market.settlement_value_kobo);
+  const positionsRes = await client.query<{
+    id: string;
+    user_id: string;
+    outcome_id: string;
+    shares: string;
+    total_cost_kobo: string;
+  }>(
+    `SELECT id, user_id, outcome_id, shares, total_cost_kobo
+     FROM public.market_positions
+     WHERE market_id = $1 AND status = 'OPEN' AND shares > 0
+     FOR UPDATE`,
+    [marketId]
+  );
+
+  let settledPositions = 0;
+  let totalPayoutKobo = 0;
+
+  for (const pos of positionsRes.rows) {
+    const idempKey = `settle:${marketId}:${pos.id}`;
+    let payoutKobo = 0;
+    let settlementType: 'WIN_PAYOUT' | 'VOID_REFUND' = 'WIN_PAYOUT';
+
+    if (resolution.resolution_action === 'CANCEL_VOID') {
+      payoutKobo = Number(pos.total_cost_kobo);
+      settlementType = 'VOID_REFUND';
+    } else if (pos.outcome_id === resolution.proposed_outcome_id) {
+      payoutKobo = Math.floor(Number(pos.shares) * settlementValueKobo);
+      settlementType = 'WIN_PAYOUT';
+    }
+
+    // Insert idempotent settlement record
+    const ins = await client.query(
+      `INSERT INTO public.settlements (market_id, user_id, position_id, payout_kobo, settlement_type, idempotency_key)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (market_id, position_id) DO NOTHING
+       RETURNING id`,
+      [marketId, pos.user_id, pos.id, payoutKobo, settlementType, idempKey]
+    );
+    if (!ins.rowCount) continue;
+
+    if (payoutKobo > 0) {
+      await postLedgerEntry({
+        client,
+        userId: pos.user_id,
+        entryType: settlementType === 'VOID_REFUND' ? 'REFUND_CREDIT' : 'SETTLEMENT_CREDIT',
+        direction: 'CREDIT',
+        amountKobo: payoutKobo,
+        reference: idempKey,
+        marketId,
+        idempotencyKey: `ledger:${idempKey}`,
+        metadata: { settlementType, positionId: pos.id },
+      });
+      totalPayoutKobo += payoutKobo;
+    }
+
+    const realizedPnl = payoutKobo - Number(pos.total_cost_kobo);
+    await client.query(
+      `UPDATE public.market_positions
+       SET status = $1, realized_pnl_kobo = realized_pnl_kobo + $2, updated_at = now()
+       WHERE id = $3`,
+      [settlementType === 'VOID_REFUND' ? 'REFUNDED' : 'SETTLED', realizedPnl, pos.id]
+    );
+
+    await client.query(
+      `INSERT INTO public.notifications (user_id, title, message, type, related_market_id)
+       VALUES ($1, $2, $3, 'SETTLEMENT', $4)`,
+      [
+        pos.user_id,
+        settlementType === 'VOID_REFUND' ? 'Market Cancelled — Refund Issued' : 'Market Settled',
+        payoutKobo > 0
+          ? `${market.title}: ₦${(payoutKobo / 100).toFixed(2)} credited to your wallet.`
+          : `${market.title} has been settled.`,
+        marketId,
+      ]
+    );
+
+    settledPositions++;
+  }
+
+  if (resolution.resolution_action === 'RESOLVE' && resolution.proposed_outcome_id) {
+    await client.query(
+      `UPDATE public.market_outcomes SET is_winner = (id = $1) WHERE market_id = $2`,
+      [resolution.proposed_outcome_id, marketId]
+    );
+  }
+
+  await client.query(
+    `UPDATE public.markets SET status = $1, updated_at = now() WHERE id = $2`,
+    [resolution.resolution_action === 'CANCEL_VOID' ? 'CANCELLED' : 'RESOLVED', marketId]
+  );
+
+  await client.query(
+    `UPDATE public.market_resolutions
+     SET status = 'SETTLED', approved_by = $1, approved_at = now()
+     WHERE id = $2`,
+    [approverId, resolution.id]
+  );
+
+  return { settledPositions, totalPayoutKobo };
+}

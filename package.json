@@ -1,0 +1,22 @@
+{
+  "name": "campusx-v2",
+  "version": "2.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/api & npm run dev --workspace=apps/web",
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "test": "npm test --workspace=packages/shared && npm test --workspace=apps/api && npm test --workspace=apps/web",
+    "test:api": "npm test --workspace=apps/api",
+    "test:web": "npm test --workspace=apps/web"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

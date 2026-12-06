@@ -1,0 +1,569 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { pool, withTransaction } from '../db/pool.js';
+import { requireAuth, requireAdmin, type AdminPermission } from '../middleware/auth.js';
+import { seedQuantitiesFromProbabilities, lmsrPrices } from '@campusx/shared';
+import { calculateOutcomeOdds } from '@campusx/shared';
+import { executeMarketSettlement } from '../services/settlement.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+
+export const adminRouter = Router();
+for (const method of ['get', 'post', 'put', 'patch', 'delete'] as const) {
+  const orig = adminRouter[method].bind(adminRouter) as (...args: any[]) => Router;
+  (adminRouter as any)[method] = (path: any, ...handlers: any[]) =>
+    orig(path, ...handlers.map((h) => (typeof h === 'function' ? asyncHandler(h) : h)));
+}
+adminRouter.use(requireAuth, requireAdmin());
+
+async function logAudit(params: {
+  actorId: string;
+  actorRoles: string[];
+  action: string;
+  entityType: string;
+  entityId?: string;
+  beforeState?: unknown;
+  afterState?: unknown;
+  ip?: string;
+}) {
+  await pool.query(
+    `INSERT INTO public.audit_logs (actor_id, actor_role, action, entity_type, entity_id, before_state, after_state, ip_address)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      params.actorId,
+      params.actorRoles.join(','),
+      params.action,
+      params.entityType,
+      params.entityId ?? null,
+      params.beforeState ? JSON.stringify(params.beforeState) : null,
+      params.afterState ? JSON.stringify(params.afterState) : null,
+      params.ip ?? null,
+    ]
+  );
+}
+
+// ----------------------------------------------------------------------------
+// OVERVIEW & ANALYTICS
+// ----------------------------------------------------------------------------
+adminRouter.get('/overview', async (_req, res) => {
+  const [users, markets, finance, alerts] = await Promise.all([
+    pool.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'ACTIVE')::int AS active, COUNT(*) FILTER (WHERE status = 'SUSPENDED')::int AS suspended FROM public.profiles`),
+    pool.query(`SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'OPEN')::int AS open, COUNT(*) FILTER (WHERE status = 'CLOSED')::int AS closed, COALESCE(SUM(total_volume_kobo), 0)::bigint AS volume_kobo FROM public.markets`),
+    pool.query(`SELECT COALESCE(SUM(fee_kobo), 0)::bigint AS total_fees_kobo FROM public.trade_fees`),
+    pool.query(`SELECT rs.*, m.title AS market_title FROM public.risk_snapshots rs LEFT JOIN public.markets m ON m.id = rs.market_id ORDER BY rs.created_at DESC LIMIT 10`),
+  ]);
+
+  res.json({
+    users: users.rows[0],
+    markets: markets.rows[0],
+    totalFeesKobo: Number(finance.rows[0].total_fees_kobo),
+    recentRiskSnapshots: alerts.rows,
+  });
+});
+
+// ----------------------------------------------------------------------------
+// SUPER ADMIN: ASSIGN & REVOKE ADMIN ROLES / PERMISSIONS
+// ----------------------------------------------------------------------------
+const rolePermissionsMap: Record<string, AdminPermission[]> = {
+  SUPER_ADMIN: [
+    'MANAGE_ADMINS', 'MANAGE_USERS', 'MANAGE_MARKETS', 'RESOLVE_MARKETS',
+    'APPROVE_SETTLEMENT', 'MANAGE_FINANCE', 'MANAGE_RISK', 'MANAGE_SPORTS',
+    'MANAGE_ANNOUNCEMENTS', 'VIEW_SYSTEM_HEALTH', 'VIEW_AUDIT_LOGS',
+  ],
+  CEO: ['MANAGE_ADMINS', 'MANAGE_USERS', 'MANAGE_MARKETS', 'APPROVE_SETTLEMENT', 'MANAGE_FINANCE', 'MANAGE_RISK', 'VIEW_AUDIT_LOGS'],
+  BACKEND_DEV: ['VIEW_SYSTEM_HEALTH', 'VIEW_AUDIT_LOGS'],
+  FINANCIAL_EXPERT: ['MANAGE_FINANCE', 'MANAGE_RISK', 'APPROVE_SETTLEMENT', 'VIEW_AUDIT_LOGS'],
+  PRODUCT_MANAGER: ['MANAGE_MARKETS', 'MANAGE_ANNOUNCEMENTS'],
+  PR_MANAGER: ['MANAGE_ANNOUNCEMENTS'],
+  SPORTS_ANALYST: ['MANAGE_SPORTS', 'MANAGE_MARKETS'],
+};
+
+adminRouter.get('/roles', requireAdmin('MANAGE_ADMINS'), async (_req, res) => {
+  const q = await pool.query(
+    `SELECT ar.id, ar.user_id, p.email, p.full_name, ar.role_code, ar.role_title, ar.status, ar.created_at,
+            COALESCE(array_agg(ap.permission) FILTER (WHERE ap.permission IS NOT NULL), '{}') AS permissions
+     FROM public.admin_roles ar
+     JOIN public.profiles p ON p.id = ar.user_id
+     LEFT JOIN public.admin_permissions ap ON ap.admin_role_id = ar.id
+     GROUP BY ar.id, p.email, p.full_name
+     ORDER BY ar.created_at DESC`
+  );
+  res.json({ adminRoles: q.rows });
+});
+
+const adminPermissionEnum = z.enum([
+  'MANAGE_ADMINS',
+  'MANAGE_USERS',
+  'MANAGE_MARKETS',
+  'RESOLVE_MARKETS',
+  'APPROVE_SETTLEMENT',
+  'MANAGE_FINANCE',
+  'MANAGE_RISK',
+  'MANAGE_SPORTS',
+  'MANAGE_ANNOUNCEMENTS',
+  'VIEW_SYSTEM_HEALTH',
+  'VIEW_AUDIT_LOGS',
+]);
+
+adminRouter.post('/roles/assign', requireAdmin('MANAGE_ADMINS'), async (req, res) => {
+  const schema = z.object({
+    email: z.string().email(),
+    roleCode: z.enum(['SUPER_ADMIN', 'CEO', 'BACKEND_DEV', 'FINANCIAL_EXPERT', 'PRODUCT_MANAGER', 'PR_MANAGER', 'SPORTS_ANALYST']),
+    roleTitle: z.string().min(2).max(100),
+    customPermissions: z.array(adminPermissionEnum).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid role assignment payload' });
+    return;
+  }
+
+  const d = parsed.data;
+  if (d.roleCode === 'SUPER_ADMIN' && !req.user!.isSuperAdmin) {
+    res.status(403).json({ error: 'Only a Super Admin can assign SUPER_ADMIN' });
+    return;
+  }
+  if (d.customPermissions && !req.user!.isSuperAdmin) {
+    res.status(403).json({ error: 'Only a Super Admin can assign customPermissions' });
+    return;
+  }
+
+  const uRes = await pool.query<{ id: string }>(`SELECT id FROM public.profiles WHERE lower(email) = lower($1)`, [d.email]);
+  if (!uRes.rowCount) {
+    res.status(404).json({ error: 'User must register an account first before receiving admin access' });
+    return;
+  }
+  const targetUserId = uRes.rows[0].id;
+  const permissions = (d.customPermissions as AdminPermission[] | undefined) ?? rolePermissionsMap[d.roleCode] ?? [];
+
+  await withTransaction(async (client) => {
+    const rIns = await client.query<{ id: string }>(
+      `INSERT INTO public.admin_roles (user_id, role_code, role_title, status, assigned_by)
+       VALUES ($1, $2, $3, 'ACTIVE', $4)
+       ON CONFLICT (user_id, role_code)
+       DO UPDATE SET role_title = excluded.role_title, status = 'ACTIVE', assigned_by = excluded.assigned_by, updated_at = now()
+       RETURNING id`,
+      [targetUserId, d.roleCode, d.roleTitle, req.user!.id]
+    );
+    const roleId = rIns.rows[0].id;
+    await client.query(`DELETE FROM public.admin_permissions WHERE admin_role_id = $1`, [roleId]);
+    for (const perm of permissions) {
+      await client.query(
+        `INSERT INTO public.admin_permissions (admin_role_id, permission) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [roleId, perm]
+      );
+    }
+  });
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'ASSIGN_ADMIN_ROLE',
+    entityType: 'ADMIN_ROLE',
+    entityId: targetUserId,
+    afterState: { email: d.email, roleCode: d.roleCode, permissions },
+    ip: req.ip,
+  });
+
+  res.status(201).json({ ok: true, message: `Assigned ${d.roleCode} to ${d.email}` });
+});
+
+adminRouter.post('/roles/revoke', requireAdmin('MANAGE_ADMINS'), async (req, res) => {
+  const schema = z.object({ userId: z.string().uuid(), roleCode: z.string() });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid revoke request' });
+    return;
+  }
+  if (parsed.data.userId === req.user!.id && parsed.data.roleCode === 'SUPER_ADMIN') {
+    res.status(400).json({ error: 'Cannot revoke your own SUPER_ADMIN role' });
+    return;
+  }
+
+  await pool.query(
+    `UPDATE public.admin_roles SET status = 'REVOKED', updated_at = now() WHERE user_id = $1 AND role_code = $2`,
+    [parsed.data.userId, parsed.data.roleCode]
+  );
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'REVOKE_ADMIN_ROLE',
+    entityType: 'ADMIN_ROLE',
+    entityId: parsed.data.userId,
+    afterState: { roleCode: parsed.data.roleCode, status: 'REVOKED' },
+    ip: req.ip,
+  });
+
+  res.json({ ok: true });
+});
+
+// ----------------------------------------------------------------------------
+// USER MANAGEMENT
+// ----------------------------------------------------------------------------
+adminRouter.get('/users', requireAdmin('MANAGE_USERS'), async (_req, res) => {
+  const q = await pool.query(
+    `SELECT p.id, p.email, p.username, p.full_name, p.campus, p.department, p.level, p.status,
+            p.created_at, p.last_login_at, w.available_kobo,
+            COALESCE(array_agg(ar.role_code) FILTER (WHERE ar.status = 'ACTIVE'), '{}') AS admin_roles
+     FROM public.profiles p
+     LEFT JOIN public.wallets w ON w.user_id = p.id
+     LEFT JOIN public.admin_roles ar ON ar.user_id = p.id
+     GROUP BY p.id, w.available_kobo
+     ORDER BY p.created_at DESC
+     LIMIT 250`
+  );
+  res.json({ users: q.rows });
+});
+
+adminRouter.patch('/users/:id/status', requireAdmin('MANAGE_USERS'), async (req, res) => {
+  const schema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'RESTRICTED']), reason: z.string().max(500).optional() });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid status' });
+    return;
+  }
+  if (req.params.id === req.user!.id) {
+    res.status(400).json({ error: 'You cannot suspend your own account' });
+    return;
+  }
+
+  const q = await pool.query(
+    `UPDATE public.profiles
+     SET status = $1,
+         suspension_reason = CASE WHEN $1 = 'ACTIVE' THEN NULL ELSE $2 END,
+         suspended_at = CASE WHEN $1 = 'ACTIVE' THEN NULL ELSE now() END,
+         updated_at = now()
+     WHERE id = $3
+     RETURNING id, email, status`,
+    [parsed.data.status, parsed.data.reason ?? null, req.params.id]
+  );
+  if (!q.rowCount) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: `USER_STATUS_${parsed.data.status}`,
+    entityType: 'PROFILE',
+    entityId: String(req.params.id),
+    afterState: parsed.data,
+    ip: req.ip,
+  });
+
+  res.json({ user: q.rows[0] });
+});
+
+// ----------------------------------------------------------------------------
+// MARKET STUDIO (LMSR Market Creation & Lifecycle)
+// ----------------------------------------------------------------------------
+const createMarketSchema = z.object({
+  title: z.string().min(8).max(200),
+  description: z.string().max(2000).default(''),
+  categorySlug: z.string().min(2).max(60),
+  marketType: z.enum(['BINARY', 'MULTI_OUTCOME', 'ELECTION', 'SPORTS']).default('BINARY'),
+  liquidityB: z.number().min(10).max(100_000).default(150),
+  feeBps: z.number().int().min(0).max(1000).default(200),
+  maxPositionShares: z.number().positive().default(5000),
+  maxExposureKobo: z.number().int().positive().default(50_000_000),
+  closesAt: z.string().datetime(),
+  resolutionDeadline: z.string().datetime().optional(),
+  resolutionCriteria: z.string().min(10),
+  resolutionSource: z.string().min(3),
+  metadata: z.record(z.unknown()).optional(),
+  outcomes: z
+    .array(
+      z.object({
+        code: z.string().min(1).max(32),
+        label: z.string().min(1).max(100),
+        initialProbability: z.number().gt(0).lt(1),
+        imageUrl: z.string().url().optional(),
+      })
+    )
+    .min(2)
+    .max(20),
+});
+
+adminRouter.post('/markets', requireAdmin('MANAGE_MARKETS'), async (req, res) => {
+  const parsed = createMarketSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid market configuration', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  if (new Date(d.closesAt) <= new Date()) {
+    res.status(400).json({ error: 'Closing time must be in the future' });
+    return;
+  }
+
+  const probs = d.outcomes.map((o) => o.initialProbability);
+  let initialQs: string[];
+  try {
+    initialQs = seedQuantitiesFromProbabilities(probs, d.liquidityB);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
+
+  const actualPrices = lmsrPrices(initialQs, d.liquidityB);
+
+  const market = await withTransaction(async (client) => {
+    const mIns = await client.query<{ id: string }>(
+      `INSERT INTO public.markets
+        (category_slug, market_type, title, description, status, liquidity_b, fee_bps,
+         max_position_shares, max_exposure_kobo, closes_at, resolution_deadline,
+         resolution_criteria, resolution_source, metadata, created_by)
+       VALUES ($1, $2, $3, $4, 'OPEN', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       RETURNING *`,
+      [
+        d.categorySlug,
+        d.marketType,
+        d.title,
+        d.description,
+        d.liquidityB,
+        d.feeBps,
+        d.maxPositionShares,
+        d.maxExposureKobo,
+        d.closesAt,
+        d.resolutionDeadline ?? null,
+        d.resolutionCriteria,
+        d.resolutionSource,
+        JSON.stringify(d.metadata ?? {}),
+        req.user!.id,
+      ]
+    );
+    const created = mIns.rows[0];
+
+    for (let i = 0; i < d.outcomes.length; i++) {
+      const o = d.outcomes[i];
+      const oIns = await client.query<{ id: string }>(
+        `INSERT INTO public.market_outcomes (market_id, outcome_index, code, label, image_url, net_shares, initial_q)
+         VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING id`,
+        [created.id, i, o.code.toUpperCase(), o.label, o.imageUrl ?? null, initialQs[i]]
+      );
+      const odds = calculateOutcomeOdds(actualPrices[i], 100);
+      await client.query(
+        `INSERT INTO public.market_prices (market_id, outcome_id, price, probability, decimal_odds)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [created.id, oIns.rows[0].id, actualPrices[i], actualPrices[i], odds.decimalOdds]
+      );
+    }
+    return created;
+  });
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'CREATE_MARKET',
+    entityType: 'MARKET',
+    entityId: market.id,
+    afterState: { title: d.title, marketType: d.marketType, liquidityB: d.liquidityB },
+    ip: req.ip,
+  });
+
+  res.status(201).json({ market });
+});
+
+adminRouter.patch('/markets/:id/status', requireAdmin('MANAGE_MARKETS'), async (req, res) => {
+  const schema = z.object({
+    status: z.enum(['OPEN', 'SUSPENDED', 'CLOSED', 'PENDING_RESOLUTION']),
+    reason: z.string().max(400).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid status update' });
+    return;
+  }
+
+  const q = await pool.query(
+    `UPDATE public.markets SET status = $1, suspension_reason = $2, updated_at = now()
+     WHERE id = $3 AND status NOT IN ('RESOLVED', 'CANCELLED')
+     RETURNING id, status`,
+    [parsed.data.status, parsed.data.reason ?? null, req.params.id]
+  );
+  if (!q.rowCount) {
+    res.status(404).json({ error: 'Market not found or already settled' });
+    return;
+  }
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: `MARKET_STATUS_${parsed.data.status}`,
+    entityType: 'MARKET',
+    entityId: String(req.params.id),
+    afterState: parsed.data,
+    ip: req.ip,
+  });
+
+  res.json({ market: q.rows[0] });
+});
+
+// ----------------------------------------------------------------------------
+// MAKER-CHECKER SETTLEMENT
+// ----------------------------------------------------------------------------
+adminRouter.post('/markets/:id/propose-resolution', requireAdmin('RESOLVE_MARKETS'), async (req, res) => {
+  const schema = z.object({
+    action: z.enum(['RESOLVE', 'CANCEL_VOID']),
+    winningOutcomeId: z.string().uuid().optional(),
+    officialSourceUrl: z.string().url().optional(),
+    evidenceNotes: z.string().min(10).max(2000),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid resolution proposal' });
+    return;
+  }
+  if (parsed.data.action === 'RESOLVE' && !parsed.data.winningOutcomeId) {
+    res.status(400).json({ error: 'winningOutcomeId is required for RESOLVE' });
+    return;
+  }
+
+  const marketId = String(req.params.id);
+  const resolution = await withTransaction(async (client) => {
+    const mRes = await client.query<{ status: string }>(
+      `SELECT status FROM public.markets WHERE id = $1 FOR UPDATE`,
+      [marketId]
+    );
+    if (!mRes.rowCount) {
+      throw Object.assign(new Error('Market not found'), { status: 404 });
+    }
+    if (mRes.rows[0].status === 'RESOLVED' || mRes.rows[0].status === 'CANCELLED') {
+      throw Object.assign(new Error(`Market is already ${mRes.rows[0].status}`), { status: 409 });
+    }
+
+    if (parsed.data.action === 'RESOLVE') {
+      const oRes = await client.query(
+        `SELECT id FROM public.market_outcomes WHERE id = $1 AND market_id = $2`,
+        [parsed.data.winningOutcomeId, marketId]
+      );
+      if (!oRes.rowCount) {
+        throw Object.assign(new Error('winningOutcomeId does not belong to this market'), { status: 400 });
+      }
+    }
+
+    await client.query(
+      `UPDATE public.markets SET status = 'PENDING_RESOLUTION', updated_at = now()
+       WHERE id = $1`,
+      [marketId]
+    );
+
+    const rIns = await client.query(
+      `INSERT INTO public.market_resolutions
+        (market_id, proposed_outcome_id, resolution_action, official_source_url, evidence_notes, proposed_by, status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'PENDING_VERIFICATION')
+       ON CONFLICT (market_id) DO UPDATE
+         SET proposed_outcome_id = excluded.proposed_outcome_id,
+             resolution_action = excluded.resolution_action,
+             official_source_url = excluded.official_source_url,
+             evidence_notes = excluded.evidence_notes,
+             proposed_by = excluded.proposed_by,
+             proposed_at = now(),
+             status = 'PENDING_VERIFICATION'
+       RETURNING *`,
+      [
+        marketId,
+        parsed.data.winningOutcomeId ?? null,
+        parsed.data.action,
+        parsed.data.officialSourceUrl ?? null,
+        parsed.data.evidenceNotes,
+        req.user!.id,
+      ]
+    );
+    return rIns.rows[0];
+  });
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'PROPOSE_SETTLEMENT',
+    entityType: 'MARKET',
+    entityId: marketId,
+    afterState: parsed.data,
+    ip: req.ip,
+  });
+
+  res.status(201).json({ resolution });
+});
+
+adminRouter.post('/markets/:id/approve-settlement', requireAdmin('APPROVE_SETTLEMENT'), async (req, res) => {
+  try {
+    const result = await withTransaction((client) =>
+      executeMarketSettlement({
+        client,
+        marketId: String(req.params.id),
+        approverId: req.user!.id,
+      })
+    );
+
+    await logAudit({
+      actorId: req.user!.id,
+      actorRoles: req.user!.roles,
+      action: 'APPROVE_AND_SETTLE_MARKET',
+      entityType: 'MARKET',
+      entityId: String(req.params.id),
+      afterState: result,
+      ip: req.ip,
+    });
+
+    res.json({ ok: true, settlement: result });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Settlement failed' });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// AUDIT LOGS & SUGGESTIONS REVIEW
+// ----------------------------------------------------------------------------
+adminRouter.get('/audit-logs', requireAdmin('VIEW_AUDIT_LOGS'), async (_req, res) => {
+  const q = await pool.query(
+    `SELECT al.*, p.email AS actor_email, p.full_name AS actor_name
+     FROM public.audit_logs al
+     LEFT JOIN public.profiles p ON p.id = al.actor_id
+     ORDER BY al.created_at DESC LIMIT 200`
+  );
+  res.json({ logs: q.rows });
+});
+
+adminRouter.get('/suggestions', requireAdmin('MANAGE_MARKETS'), async (_req, res) => {
+  const q = await pool.query(
+    `SELECT s.*, p.full_name AS student_name
+     FROM public.market_suggestions s
+     JOIN public.profiles p ON p.id = s.user_id
+     ORDER BY s.created_at DESC LIMIT 100`
+  );
+  res.json({ suggestions: q.rows });
+});
+
+adminRouter.patch('/suggestions/:id', requireAdmin('MANAGE_MARKETS'), async (req, res) => {
+  const schema = z.object({
+    status: z.enum(['PENDING', 'NEEDS_INFO', 'APPROVED', 'REJECTED', 'CONVERTED']),
+    adminNotes: z.string().max(1000).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid suggestion status' });
+    return;
+  }
+
+  const q = await pool.query(
+    `UPDATE public.market_suggestions
+     SET status = $1, admin_notes = $2, reviewed_by = $3, updated_at = now()
+     WHERE id = $4 RETURNING *`,
+    [parsed.data.status, parsed.data.adminNotes ?? null, req.user!.id, req.params.id]
+  );
+  if (!q.rowCount) {
+    res.status(404).json({ error: 'Suggestion not found' });
+    return;
+  }
+
+  const sug = q.rows[0];
+  await pool.query(
+    `INSERT INTO public.notifications (user_id, title, message, type)
+     VALUES ($1, $2, $3, 'SUGGESTION')`,
+    [sug.user_id, `Market Suggestion ${sug.status}`, `Your suggestion "${sug.title}" is now ${sug.status}.`]
+  );
+
+  res.json({ suggestion: sug });
+});

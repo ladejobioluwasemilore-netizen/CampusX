@@ -1,0 +1,325 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { withTransaction, pool } from '../db/pool.js';
+import { requireAuth } from '../middleware/auth.js';
+import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
+import { quoteBuyShares, quoteSellShares } from '@campusx/shared';
+import { calculateOutcomeOdds } from '@campusx/shared';
+import { postLedgerEntry } from '../services/ledger.js';
+import { evaluateTradeRisk } from '../services/risk.js';
+import { broadcastMarketUpdate } from '../ws/liveMarkets.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+
+export const tradesRouter = Router();
+
+const tradeSchema = z.object({
+  marketId: z.string().uuid(),
+  outcomeId: z.string().uuid(),
+  side: z.enum(['BUY', 'SELL']),
+  shares: z.number().positive().max(100_000),
+  maxCostKobo: z.number().int().positive().optional(),
+  minProceedsKobo: z.number().int().nonnegative().optional(),
+});
+
+tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
+  const parsed = tradeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid trade request', details: parsed.error.flatten() });
+    return;
+  }
+
+  const { marketId, outcomeId, side, shares, maxCostKobo, minProceedsKobo } = parsed.data;
+  const userId = req.user!.id;
+  if (req.user!.status === 'RESTRICTED') {
+    res.status(403).json({ error: 'Trading is restricted on this account' });
+    return;
+  }
+  if (req.user!.selfExcludedUntil && new Date(req.user!.selfExcludedUntil) > new Date()) {
+    res.status(403).json({ error: `Account is self-excluded from trading until ${req.user!.selfExcludedUntil}` });
+    return;
+  }
+  const idempotencyHeader = typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'] : null;
+  const scopedIdempotency = idempotencyHeader ? `${userId}:${idempotencyHeader}` : null;
+
+  try {
+    const result = await withTransaction(async (client) => {
+      // Lock market row
+      const mRes = await client.query<{
+        id: string;
+        title: string;
+        status: string;
+        closes_at: string;
+        liquidity_b: string;
+        fee_bps: number;
+        settlement_value_kobo: string;
+        max_position_shares: string;
+        max_exposure_kobo: string;
+        pool_collected_kobo: string;
+        total_volume_kobo: string;
+      }>(`SELECT * FROM public.markets WHERE id = $1 FOR UPDATE`, [marketId]);
+
+      if (!mRes.rowCount) throw Object.assign(new Error('Market not found'), { status: 404 });
+      const market = mRes.rows[0];
+      if (market.status !== 'OPEN') throw Object.assign(new Error(`Market is ${market.status} and not accepting trades`), { status: 400 });
+      if (new Date(market.closes_at) <= new Date()) throw Object.assign(new Error('Market trading window has closed'), { status: 400 });
+
+      // Lock all outcomes for this market in order
+      const oRes = await client.query<{
+        id: string;
+        outcome_index: number;
+        code: string;
+        net_shares: string;
+        initial_q: string;
+      }>(
+        `SELECT id, outcome_index, code, net_shares, initial_q
+         FROM public.market_outcomes WHERE market_id = $1 ORDER BY outcome_index ASC FOR UPDATE`,
+        [marketId]
+      );
+
+      const targetIdx = oRes.rows.findIndex((o) => o.id === outcomeId);
+      if (targetIdx === -1) throw Object.assign(new Error('Outcome not found'), { status: 404 });
+
+      const quantities = oRes.rows.map((o) => o.net_shares);
+      const initialQuantities = oRes.rows.map((o) => o.initial_q);
+      const settlementValueKobo = Number(market.settlement_value_kobo);
+
+      // Lock user's position row if exists
+      const posRes = await client.query<{ id: string; shares: string; total_cost_kobo: string }>(
+        `SELECT id, shares, total_cost_kobo FROM public.market_positions
+         WHERE user_id = $1 AND market_id = $2 AND outcome_id = $3 FOR UPDATE`,
+        [userId, marketId, outcomeId]
+      );
+      const currentShares = posRes.rowCount ? Number(posRes.rows[0].shares) : 0;
+      const currentCostKobo = posRes.rowCount ? Number(posRes.rows[0].total_cost_kobo) : 0;
+
+      if (side === 'SELL' && currentShares < shares) {
+        throw Object.assign(new Error('Insufficient shares to sell'), { status: 400 });
+      }
+      if (side === 'BUY' && currentShares + shares > Number(market.max_position_shares)) {
+        throw Object.assign(new Error(`Exceeds maximum position limit of ${market.max_position_shares} shares`), { status: 400 });
+      }
+
+      const quote =
+        side === 'BUY'
+          ? quoteBuyShares({
+              quantities,
+              b: market.liquidity_b,
+              outcomeIndex: targetIdx,
+              shares,
+              feeBps: market.fee_bps,
+              settlementValueKobo,
+            })
+          : quoteSellShares({
+              quantities,
+              b: market.liquidity_b,
+              outcomeIndex: targetIdx,
+              shares,
+              feeBps: market.fee_bps,
+              settlementValueKobo,
+            });
+
+      if (quote.netKobo <= 0) {
+        throw Object.assign(new Error('Trade amount is too small to settle (0 kobo)'), { status: 400 });
+      }
+      if (side === 'BUY' && maxCostKobo !== undefined && quote.netKobo > maxCostKobo) {
+        throw Object.assign(new Error('Price moved beyond your maxCostKobo slippage limit'), { status: 409 });
+      }
+      if (side === 'SELL' && minProceedsKobo !== undefined && quote.netKobo < minProceedsKobo) {
+        throw Object.assign(new Error('Price moved below your minProceedsKobo slippage limit'), { status: 409 });
+      }
+
+      const projectedPool =
+        side === 'BUY'
+          ? Number(market.pool_collected_kobo) + quote.grossKobo
+          : Math.max(0, Number(market.pool_collected_kobo) - quote.grossKobo);
+
+      // Risk evaluation
+      const riskEval = await evaluateTradeRisk({
+        client,
+        userId,
+        marketId,
+        tradeCostKobo: quote.netKobo,
+        projectedNetShares: quote.newQuantities,
+        initialQuantities,
+        projectedPoolCollectedKobo: projectedPool,
+        marketMaxExposureKobo: Number(market.max_exposure_kobo),
+        settlementValueKobo,
+      });
+
+      if (!riskEval.allowed) {
+        throw Object.assign(new Error(riskEval.reason || 'Trade rejected by risk engine'), { status: 400 });
+      }
+
+      const tradeRef = `trd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+      // Execute double-entry wallet ledger movement
+      const { balanceAfterKobo } = await postLedgerEntry({
+        client,
+        userId,
+        entryType: side === 'BUY' ? 'TRADE_DEBIT' : 'TRADE_CREDIT',
+        direction: side === 'BUY' ? 'DEBIT' : 'CREDIT',
+        amountKobo: quote.netKobo,
+        reference: tradeRef,
+        marketId,
+        idempotencyKey: scopedIdempotency ? `trade_ledger:${scopedIdempotency}` : null,
+        metadata: { side, shares, grossKobo: quote.grossKobo, feeKobo: quote.feeKobo },
+      });
+
+      // Record trade
+      const tradeInsert = await client.query<{ id: string }>(
+        `INSERT INTO public.trades
+          (user_id, market_id, outcome_id, side, shares, gross_amount_kobo, fee_kobo, net_amount_kobo, price_before, price_after, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING id`,
+        [
+          userId,
+          marketId,
+          outcomeId,
+          side,
+          shares,
+          quote.grossKobo,
+          quote.feeKobo,
+          quote.netKobo,
+          quote.pricesBefore[targetIdx],
+          quote.pricesAfter[targetIdx],
+          scopedIdempotency,
+        ]
+      );
+      const tradeId = tradeInsert.rows[0].id;
+
+      if (quote.feeKobo > 0) {
+        await client.query(
+          `INSERT INTO public.trade_fees (trade_id, market_id, user_id, fee_kobo, fee_bps)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [tradeId, marketId, userId, quote.feeKobo, market.fee_bps]
+        );
+      }
+
+      // Upsert position
+      const nextShares = side === 'BUY' ? currentShares + shares : currentShares - shares;
+      const nextCost =
+        side === 'BUY'
+          ? currentCostKobo + quote.netKobo
+          : Math.max(0, Math.round(currentCostKobo * (nextShares / (currentShares || 1))));
+      const avgEntry = nextShares > 0 ? nextCost / (nextShares * settlementValueKobo) : 0;
+
+      await client.query(
+        `INSERT INTO public.market_positions (user_id, market_id, outcome_id, shares, total_cost_kobo, avg_entry_price, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (user_id, market_id, outcome_id)
+         DO UPDATE SET shares = excluded.shares,
+                       total_cost_kobo = excluded.total_cost_kobo,
+                       avg_entry_price = excluded.avg_entry_price,
+                       status = CASE WHEN excluded.shares = 0 THEN 'CLOSED' ELSE 'OPEN' END,
+                       updated_at = now()`,
+        [userId, marketId, outcomeId, nextShares, nextCost, avgEntry, nextShares === 0 ? 'CLOSED' : 'OPEN']
+      );
+
+      // Update outcome quantities, market_prices, and price history
+      const updatedPricesPayload: Array<{ outcomeId: string; code: string; price: number; decimalOdds: number }> = [];
+      for (let i = 0; i < oRes.rows.length; i++) {
+        const o = oRes.rows[i];
+        const newProb = quote.pricesAfter[i];
+        const prevProb = quote.pricesBefore[i];
+        const odds = calculateOutcomeOdds(newProb, settlementValueKobo);
+
+        await client.query(`UPDATE public.market_outcomes SET net_shares = $1 WHERE id = $2`, [
+          quote.newQuantities[i],
+          o.id,
+        ]);
+
+        await client.query(
+          `INSERT INTO public.market_prices (market_id, outcome_id, price, probability, decimal_odds, updated_at)
+           VALUES ($1, $2, $3, $4, $5, now())
+           ON CONFLICT (market_id, outcome_id)
+           DO UPDATE SET price = excluded.price, probability = excluded.probability, decimal_odds = excluded.decimal_odds, updated_at = now()`,
+          [marketId, o.id, newProb, newProb, odds.decimalOdds]
+        );
+
+        await client.query(
+          `INSERT INTO public.market_price_history (market_id, outcome_id, prev_price, new_price, prev_probability, new_probability, trade_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [marketId, o.id, prevProb, newProb, prevProb, newProb, tradeId]
+        );
+
+        updatedPricesPayload.push({
+          outcomeId: o.id,
+          code: o.code,
+          price: newProb,
+          decimalOdds: odds.decimalOdds,
+        });
+      }
+
+      const nextVolume = Number(market.total_volume_kobo) + quote.netKobo;
+      await client.query(
+        `UPDATE public.markets SET total_volume_kobo = $1, pool_collected_kobo = $2, updated_at = now() WHERE id = $3`,
+        [nextVolume, projectedPool, marketId]
+      );
+
+      return {
+        tradeId,
+        side,
+        shares,
+        grossKobo: quote.grossKobo,
+        feeKobo: quote.feeKobo,
+        netKobo: quote.netKobo,
+        balanceAfterKobo,
+        updatedPrices: updatedPricesPayload,
+        totalVolumeKobo: nextVolume,
+      };
+    });
+
+    broadcastMarketUpdate({
+      marketId,
+      prices: result.updatedPrices,
+      totalVolumeKobo: result.totalVolumeKobo,
+    });
+
+    const responseBody = { ok: true, trade: result };
+    await saveIdempotencyResponse(req, res, 201, responseBody);
+    res.status(201).json(responseBody);
+  } catch (err: any) {
+    const status = err?.status || 500;
+    res.status(status).json({ error: err?.message || 'Trade execution failed' });
+  }
+});
+
+tradesRouter.get('/portfolio', requireAuth, asyncHandler(async (req, res) => {
+  const q = await pool.query(
+    `SELECT p.id, p.market_id, m.title AS market_title, m.status AS market_status, m.category_slug,
+            m.settlement_value_kobo, p.outcome_id, mo.code AS outcome_code, mo.label AS outcome_label,
+            p.shares, p.total_cost_kobo, p.avg_entry_price, p.realized_pnl_kobo, p.status AS position_status,
+            mp.price AS current_price, mp.decimal_odds,
+            ROUND(p.shares * mp.price * m.settlement_value_kobo) AS current_value_kobo,
+            ROUND(p.shares * m.settlement_value_kobo) AS potential_settlement_kobo
+     FROM public.market_positions p
+     JOIN public.markets m ON m.id = p.market_id
+     JOIN public.market_outcomes mo ON mo.id = p.outcome_id
+     LEFT JOIN public.market_prices mp ON mp.outcome_id = p.outcome_id
+     WHERE p.user_id = $1
+     ORDER BY p.updated_at DESC`,
+    [req.user!.id]
+  );
+
+  let totalInvestedKobo = 0;
+  let currentValueKobo = 0;
+  let realizedPnlKobo = 0;
+  for (const row of q.rows) {
+    realizedPnlKobo += Number(row.realized_pnl_kobo || 0);
+    if (row.position_status === 'OPEN') {
+      totalInvestedKobo += Number(row.total_cost_kobo || 0);
+      currentValueKobo += Number(row.current_value_kobo || 0);
+    }
+  }
+
+  res.json({
+    summary: {
+      totalInvestedKobo,
+      currentValueKobo,
+      unrealizedPnlKobo: currentValueKobo - totalInvestedKobo,
+      realizedPnlKobo,
+      activePositionsCount: q.rows.filter((r) => r.position_status === 'OPEN').length,
+    },
+    positions: q.rows,
+  });
+}));

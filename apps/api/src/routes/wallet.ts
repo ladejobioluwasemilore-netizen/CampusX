@@ -1,0 +1,225 @@
+import express, { Router } from 'express';
+import { z } from 'zod';
+import { pool, withTransaction } from '../db/pool.js';
+import { env } from '../config/env.js';
+import { requireAuth } from '../middleware/auth.js';
+import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
+import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
+import {
+  initializePaystackCheckout,
+  verifyFlutterwaveSignature,
+  verifyPaystackSignature,
+  verifyPaystackTransaction,
+} from '../services/payments.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+
+export const walletRouter = Router();
+
+walletRouter.get('/', requireAuth, asyncHandler(async (req, res) => {
+  const userId = req.user!.id;
+  const wRes = await pool.query(
+    `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo, is_sandbox, updated_at
+     FROM public.wallets WHERE user_id = $1`,
+    [userId]
+  );
+  const ledgerRes = await pool.query(
+    `SELECT id, entry_type, direction, amount_kobo, balance_after_kobo, reference, market_id, created_at
+     FROM public.wallet_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
+    [userId]
+  );
+
+  res.json({
+    mode: env.PAYMENTS_MODE,
+    modeLabel: env.PAYMENTS_MODE === 'sandbox' ? 'CampusX Sandbox Credits (Non-Monetary)' : 'Live NGN',
+    wallet: wRes.rows[0] || { available_kobo: 0, reserved_kobo: 0, pending_kobo: 0, currency: 'NGN', is_sandbox: true },
+    ledger: ledgerRes.rows,
+  });
+}));
+
+// Sandbox faucet: explicitly disabled when PAYMENTS_MODE === 'live'
+walletRouter.post('/sandbox-credit', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
+  if (env.PAYMENTS_MODE !== 'sandbox') {
+    res.status(403).json({ error: 'Sandbox credits are disabled in live mode' });
+    return;
+  }
+  const schema = z.object({ amountNgn: z.number().min(100).max(50_000) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Amount must be between 100 and 50,000 Sandbox Credits' });
+    return;
+  }
+  const amountKobo = Math.round(parsed.data.amountNgn * 100);
+  const ref = `sbx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const result = await withTransaction(async (client) => {
+    const ledger = await postLedgerEntry({
+      client,
+      userId: req.user!.id,
+      entryType: 'SANDBOX_FAUCET',
+      direction: 'CREDIT',
+      amountKobo,
+      reference: ref,
+      idempotencyKey: req.headers['idempotency-key'] ? `sbx:${req.headers['idempotency-key']}` : null,
+      metadata: { mode: 'sandbox', nonMonetary: true },
+    });
+    await client.query(
+      `INSERT INTO public.notifications (user_id, title, message, type)
+       VALUES ($1, 'Sandbox Credits Added', $2, 'DEPOSIT')`,
+      [req.user!.id, `${parsed.data.amountNgn.toLocaleString()} CampusX Sandbox Credits added to your test wallet.`]
+    );
+    return ledger;
+  });
+
+  const body = { ok: true, isSandbox: true, balanceAfterKobo: result.balanceAfterKobo, reference: ref };
+  await saveIdempotencyResponse(req, res, 201, body);
+  res.status(201).json(body);
+}));
+
+// Initialize Paystack deposit (requires PAYSTACK_SECRET_KEY & PAYMENTS_MODE=live)
+walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
+  if (env.PAYMENTS_MODE !== 'live' || !env.PAYSTACK_SECRET_KEY) {
+    res.status(503).json({
+      error: 'Real-money deposits are disabled until regulatory approval and Paystack live/test secret keys are configured. Use Sandbox Credits for testing.',
+    });
+    return;
+  }
+
+  const schema = z.object({
+    amountNgn: z.number().min(100).max(1_000_000),
+    callbackUrl: z.string().url(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid deposit request' });
+    return;
+  }
+
+  const amountKobo = Math.round(parsed.data.amountNgn * 100);
+  const reference = `dep_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+  const session = await initializePaystackCheckout({
+    email: req.user!.email,
+    amountKobo,
+    reference,
+    callbackUrl: parsed.data.callbackUrl,
+  });
+
+  const wRes = await pool.query<{ id: string }>(`SELECT id FROM public.wallets WHERE user_id = $1`, [req.user!.id]);
+  await pool.query(
+    `INSERT INTO public.deposits (user_id, wallet_id, provider, reference, amount_kobo, status, is_sandbox, provider_checkout_url)
+     VALUES ($1, $2, 'PAYSTACK', $3, $4, 'PENDING', false, $5)`,
+    [req.user!.id, wRes.rows[0].id, reference, amountKobo, session.authorizationUrl]
+  );
+
+  const body = { ok: true, reference, authorizationUrl: session.authorizationUrl };
+  await saveIdempotencyResponse(req, res, 201, body);
+  res.status(201).json(body);
+}));
+
+// Paystack signed webhook handler
+walletRouter.post('/webhooks/paystack', express.raw({ type: 'application/json' }), asyncHandler(async (req, res) => {
+  const sig = req.headers['x-paystack-signature'] as string | undefined;
+  const rawBody = Buffer.isBuffer(req.body)
+    ? req.body
+    : req.body && typeof req.body === 'object'
+      ? JSON.stringify(req.body)
+      : '';
+  if (!rawBody || (Buffer.isBuffer(rawBody) && rawBody.length === 0)) {
+    res.status(400).json({ error: 'Empty or non-JSON webhook payload' });
+    return;
+  }
+  const valid = verifyPaystackSignature(rawBody, sig);
+  if (!valid) {
+    res.status(401).json({ error: 'Invalid Paystack webhook signature' });
+    return;
+  }
+
+  const payload = Buffer.isBuffer(req.body) ? JSON.parse(req.body.toString('utf8')) : req.body;
+  const eventId = String(payload?.data?.id || payload?.data?.reference || '');
+  const reference = String(payload?.data?.reference || '');
+
+  if (payload?.event !== 'charge.success' || !reference) {
+    res.status(200).json({ received: true });
+    return;
+  }
+
+  // Independent server-side verification
+  const verified = await verifyPaystackTransaction(reference);
+  if (!verified.verified) {
+    res.status(400).json({ error: 'Transaction verification failed' });
+    return;
+  }
+
+  await withTransaction(async (client) => {
+    const evtIns = await client.query(
+      `INSERT INTO public.payment_events (provider, event_type, external_event_id, reference, signature_valid, payload, processed)
+       VALUES ('PAYSTACK', $1, $2, $3, true, $4, true)
+       ON CONFLICT (provider, external_event_id) DO NOTHING RETURNING id`,
+      [payload.event, eventId, reference, JSON.stringify(payload)]
+    );
+    if (!evtIns.rowCount) return; // Duplicate webhook
+
+    const depRes = await client.query<{ id: string; user_id: string; amount_kobo: string; status: string }>(
+      `SELECT id, user_id, amount_kobo, status FROM public.deposits WHERE reference = $1 FOR UPDATE`,
+      [reference]
+    );
+    if (!depRes.rowCount || depRes.rows[0].status === 'COMPLETED') return;
+    if (Number(depRes.rows[0].amount_kobo) !== verified.amountKobo) return;
+
+    await client.query(`UPDATE public.deposits SET status = 'COMPLETED', verified_at = now(), updated_at = now() WHERE id = $1`, [
+      depRes.rows[0].id,
+    ]);
+    await postLedgerEntry({
+      client,
+      userId: depRes.rows[0].user_id,
+      entryType: 'DEPOSIT',
+      direction: 'CREDIT',
+      amountKobo: verified.amountKobo,
+      reference,
+      idempotencyKey: `paystack:${reference}`,
+    });
+  });
+
+  res.status(200).json({ received: true });
+}));
+
+// Flutterwave signed webhook handler
+walletRouter.post('/webhooks/flutterwave', asyncHandler(async (req, res) => {
+  const verifHash = req.headers['verif-hash'] as string | undefined;
+  if (!verifyFlutterwaveSignature(verifHash)) {
+    res.status(401).json({ error: 'Invalid Flutterwave webhook signature' });
+    return;
+  }
+  res.status(200).json({ received: true });
+}));
+
+walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
+  if (env.PAYMENTS_MODE !== 'live') {
+    res.status(503).json({
+      error: 'Withdrawals are disabled in Sandbox mode until regulatory approval and payout provider credentials are active.',
+    });
+    return;
+  }
+  const schema = z.object({
+    amountNgn: z.number().min(500).max(500_000),
+    bankCode: z.string().min(3).max(20),
+    accountNumber: z.string().regex(/^\d{10}$/),
+    accountName: z.string().min(2).max(120),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid withdrawal request' });
+    return;
+  }
+  res.status(501).json({ error: 'Withdrawal payout queue pending live provider activation' });
+}));
+
+walletRouter.get('/reconcile', requireAuth, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const result = await reconcileUserWallet(client, req.user!.id);
+    res.json(result);
+  } finally {
+    client.release();
+  }
+});
