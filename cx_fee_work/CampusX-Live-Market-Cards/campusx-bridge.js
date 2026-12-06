@@ -129,7 +129,7 @@
 
   async function apiCall(path, options, token) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), 30000);
     const headers = Object.assign({ 'Content-Type': 'application/json' }, (options && options.headers) || {});
     if (token) headers['Authorization'] = 'Bearer ' + token;
     try {
@@ -195,6 +195,10 @@
     const catName = (m.category_slug || 'Campus').replace(/-/g, ' ');
     const category = catName.charAt(0).toUpperCase() + catName.slice(1);
     const firstPrice = outcomes[0]?.price ?? 50;
+    const histArr = Array.isArray(m.history) && m.history.length
+      ? m.history.map(p => Math.max(1, Math.min(99, Math.round(Number(p) * 100))))
+      : [firstPrice];
+    if (histArr[histArr.length - 1] !== firstPrice) histArr.push(firstPrice);
     return {
       id: m.id,
       title: m.title,
@@ -207,7 +211,7 @@
       status: statusMap[m.status] || 'Open',
       electionMarket: m.market_type === 'ELECTION' || m.category_slug === 'elections',
       outcomes: outcomes.length ? outcomes : [{ name: 'YES', price: 50 }, { name: 'NO', price: 50 }],
-      history: [firstPrice],
+      history: histArr.slice(-48),
       volume: Number(m.total_volume_kobo || 0) / 100,
       backendSynced: true
     };
@@ -219,22 +223,52 @@
       const list = Array.isArray(res?.markets) ? res.markets : [];
       if (!list.length || typeof markets === 'undefined') return;
       const mapped = list.map(mapBackendMarket);
-      mapped.forEach(bm => {
-        const idx = markets.findIndex(x => x.id === bm.id || x.title.toLowerCase() === bm.title.toLowerCase());
-        if (idx >= 0) {
-          const prevHist = Array.isArray(markets[idx].history) ? markets[idx].history : [];
-          const nextP = bm.outcomes[0]?.price ?? 50;
-          if (!prevHist.length || prevHist[prevHist.length - 1] !== nextP) prevHist.push(nextP);
-          markets[idx] = Object.assign({}, markets[idx], bm, { history: prevHist.slice(-48) });
-        } else {
-          markets.unshift(bm);
-        }
-      });
+      // Authoritative sync: PostgreSQL markets are the single source of truth across all accounts
+      markets.length = 0;
+      mapped.forEach(bm => markets.push(bm));
       if (typeof persist === 'function') persist();
       if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
     } catch {
       // keep existing markets if offline
     }
+  }
+
+  async function syncAdminUsersFromBackend(token) {
+    try {
+      const t = token || (await getToken());
+      if (!t) return;
+      const res = await apiCall('/api/admin/users', { method: 'GET' }, t);
+      if (Array.isArray(res?.users) && typeof users !== 'undefined') {
+        const synced = res.users.map(u => {
+          const roles = Array.isArray(u.admin_roles) ? u.admin_roles : [];
+          const uSuper = roles.includes('SUPER_ADMIN') || roles.includes('CEO');
+          const uAdm = roles.length > 0;
+          const st = (u.status || 'ACTIVE').toUpperCase();
+          return {
+            id: u.id,
+            name: u.full_name || u.email,
+            username: u.username || (u.email || '').split('@')[0],
+            email: (u.email || '').toLowerCase(),
+            department: u.department || '',
+            adminRole: uSuper ? 'Super Admin' : (uAdm ? roles[0] : ''),
+            creatorAccess: uSuper,
+            adminAccess: uAdm,
+            active: st === 'ACTIVE' || st === 'RESTRICTED',
+            accountStatus: st === 'SUSPENDED' ? 'suspended' : st === 'CLOSED' ? 'permanently_disabled' : st === 'RESTRICTED' ? 'deactivated' : 'active',
+            createdAt: u.created_at
+          };
+        });
+        users.length = 0;
+        synced.forEach(entry => users.push(entry));
+        res.users.forEach(u => {
+          if (typeof wallet !== 'undefined') {
+            wallet[u.id] = Object.assign({}, wallet[u.id] || {}, { balance: Number(u.available_kobo || 0) / 100 });
+          }
+        });
+        if (typeof persist === 'function') persist();
+        if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
+      }
+    } catch {}
   }
 
   function connectLiveWs() {
@@ -509,37 +543,7 @@
       }).catch(() => {});
 
       if (isAdm) {
-        apiCall('/api/admin/users', { method: 'GET' }, token).then(res => {
-          if (Array.isArray(res?.users) && typeof users !== 'undefined') {
-            res.users.forEach(u => {
-              const roles = Array.isArray(u.admin_roles) ? u.admin_roles : [];
-              const uSuper = roles.includes('SUPER_ADMIN') || roles.includes('CEO');
-              const uAdm = roles.length > 0;
-              const st = (u.status || 'ACTIVE').toUpperCase();
-              const entry = {
-                id: u.id,
-                name: u.full_name || u.email,
-                username: u.username || (u.email || '').split('@')[0],
-                email: (u.email || '').toLowerCase(),
-                department: u.department || '',
-                adminRole: uSuper ? 'Super Admin' : (uAdm ? roles[0] : ''),
-                creatorAccess: uSuper,
-                adminAccess: uAdm,
-                active: st === 'ACTIVE' || st === 'RESTRICTED',
-                accountStatus: st === 'SUSPENDED' ? 'suspended' : st === 'CLOSED' ? 'permanently_disabled' : st === 'RESTRICTED' ? 'deactivated' : 'active',
-                createdAt: u.created_at
-              };
-              const i = users.findIndex(x => x.id === entry.id || (x.email && x.email.toLowerCase() === entry.email));
-              if (i >= 0) users[i] = Object.assign({}, users[i], entry);
-              else users.push(entry);
-              if (typeof wallet !== 'undefined') {
-                wallet[entry.id] = Object.assign({}, wallet[entry.id] || {}, { balance: Number(u.available_kobo || 0) / 100 });
-              }
-            });
-            if (typeof persist === 'function') persist();
-            if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
-          }
-        }).catch(() => {});
+        syncAdminUsersFromBackend(token);
       }
 
       if (typeof persist === 'function') persist();
@@ -710,6 +714,25 @@
       return;
     }
 
+    // Temporary Market Price override synced to all accounts
+    if (form.id === 'temporaryPriceForm' && typeof state !== 'undefined' && UUID_RE.test(state.selectedMarket || '')) {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      const m = (typeof markets !== 'undefined') && markets.find(x => x.id === state.selectedMarket);
+      const rawProbs = m ? m.outcomes.map((_, i) => Number(d['temp_price_' + i] ?? 50)) : [];
+      const sum = rawProbs.reduce((a, b) => a + b, 0) || 100;
+      if (rawProbs.length >= 2) {
+        apiCall('/api/admin/markets/' + state.selectedMarket, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            outcomeProbabilities: rawProbs.map(p => Math.max(0.01, Math.min(0.99, p / sum)))
+          })
+        }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
     // Wallet PIN server-side bcrypt hash
     if (form.id === 'walletPinForm') {
       const token = await getToken();
@@ -815,7 +838,16 @@
           method: 'PATCH',
           body: JSON.stringify({ status: op === 'pause' ? 'SUSPENDED' : 'OPEN' })
         }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+      } else if (token && op === 'confirm-delete') {
+        apiCall('/api/admin/markets/' + mid, { method: 'DELETE' }, token)
+          .then(() => syncMarketsFromBackend())
+          .catch(err => showMsg(err.message));
       }
+    }
+
+    const pageNav = e.target.closest('[data-page="admin"]');
+    if (pageNav) {
+      syncAdminUsersFromBackend();
     }
 
     const watchBtn = e.target.closest('[data-watch-toggle]');

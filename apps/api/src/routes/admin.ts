@@ -495,6 +495,29 @@ adminRouter.patch('/markets/:id', requireAdmin('MANAGE_MARKETS'), async (req, re
   res.json({ ok: true });
 });
 
+adminRouter.delete('/markets/:id', requireAdmin('MANAGE_MARKETS'), async (req, res) => {
+  const marketId = String(req.params.id);
+  const posRes = await pool.query<{ cnt: number }>(
+    `SELECT COUNT(*)::int AS cnt FROM public.market_positions WHERE market_id = $1 AND status = 'OPEN' AND shares > 0`,
+    [marketId]
+  );
+  if ((posRes.rows[0]?.cnt ?? 0) > 0) {
+    res.status(409).json({ error: 'Cannot delete a market with open unsettled positions. Void or resolve it first.' });
+    return;
+  }
+  await pool.query(`DELETE FROM public.markets WHERE id = $1`, [marketId]);
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'MARKET_DELETED',
+    entityType: 'MARKET',
+    entityId: marketId,
+    ip: req.ip,
+  });
+  broadcastGlobalSync('MARKET_DELETED', marketId);
+  res.json({ ok: true });
+});
+
 // ----------------------------------------------------------------------------
 // MAKER-CHECKER SETTLEMENT
 // ----------------------------------------------------------------------------

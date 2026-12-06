@@ -53,6 +53,18 @@ marketsRouter.get('/', wrap(async (req, res) => {
            m.opens_at, m.closes_at, m.resolution_deadline, m.resolution_criteria,
            m.resolution_source, m.metadata, m.image_url, m.created_at,
            COALESCE(
+             (SELECT json_agg(h.new_price ORDER BY h.created_at ASC)
+              FROM (
+                SELECT mph.new_price, mph.created_at
+                FROM public.market_price_history mph
+                JOIN public.market_outcomes mo0 ON mo0.id = mph.outcome_id
+                WHERE mph.market_id = m.id AND mo0.outcome_index = 0
+                ORDER BY mph.created_at DESC
+                LIMIT 48
+              ) h),
+             '[]'::json
+           ) AS history,
+           COALESCE(
              json_agg(
                json_build_object(
                  'id', mo.id,
