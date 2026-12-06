@@ -689,6 +689,14 @@
     }
   }, true);
 
+  function hasStoredSupabaseSession() {
+    try {
+      return Object.keys(localStorage).some(k => k.startsWith('sb-') && k.endsWith('-auth-token') && Boolean(localStorage.getItem(k)));
+    } catch {
+      return false;
+    }
+  }
+
   window.addEventListener('DOMContentLoaded', async function () {
     syncMarketsFromBackend();
     connectLiveWs();
@@ -699,17 +707,29 @@
     if (!sb) return;
     const isRecovery = window.location.hash.includes('type=recovery');
     const isOAuthCallback = !isRecovery && (window.location.hash.includes('access_token') || window.location.search.includes('code='));
-    if (isOAuthCallback && typeof state !== 'undefined') {
-      state.page = 'welcome';
-      if (typeof render === 'function') render();
+
+    // Immediately show welcome loading screen on refresh/re-open if already signed in on this device
+    if (!isRecovery && (isOAuthCallback || hasStoredSupabaseSession() || (typeof currentUser !== 'undefined' && currentUser))) {
+      if (typeof state !== 'undefined') {
+        state.page = 'welcome';
+        if (typeof render === 'function') render();
+      }
     }
+
     const { data } = await sb.auth.getSession();
     if (isRecovery && data?.session) {
       openSetNewPasswordCard();
     } else if (data?.session && !recoveryPending) {
-      await syncSessionToApp(data.session, isOAuthCallback);
+      await syncSessionToApp(data.session, true);
       if (isOAuthCallback) history.replaceState(null, '', window.location.pathname);
+    } else if (!isRecovery && typeof state !== 'undefined' && state.page === 'welcome') {
+      // Session expired or invalid: return cleanly to landing page so it never gets stuck
+      if (typeof currentUser !== 'undefined') currentUser = null;
+      if (typeof write === 'function' && typeof STORE !== 'undefined') write(STORE.session, null);
+      state.page = 'landing';
+      if (typeof render === 'function') render();
     }
+
     sb.auth.onAuthStateChange(async function (event, session) {
       if (event === 'PASSWORD_RECOVERY') {
         openSetNewPasswordCard();
@@ -717,6 +737,12 @@
       }
       if (event === 'SIGNED_IN' && session && !recoveryPending) {
         await syncSessionToApp(session, true);
+      }
+      if (event === 'SIGNED_OUT') {
+        welcomeTriggeredForSession = false;
+        if (typeof currentUser !== 'undefined') currentUser = null;
+        if (typeof state !== 'undefined') state.page = 'landing';
+        if (typeof render === 'function') render();
       }
     });
   });
