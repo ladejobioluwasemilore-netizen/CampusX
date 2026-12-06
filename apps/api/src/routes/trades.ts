@@ -293,6 +293,28 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
           price: newProb,
           decimalOdds: odds.decimalOdds,
         });
+
+        // Evaluate active price alerts for this outcome
+        const newPct = newProb * 100;
+        const alertMatches = await client.query<{ id: string; user_id: string; direction: string; target_pct: string }>(
+          `SELECT id, user_id, direction, target_pct
+           FROM public.price_alerts
+           WHERE market_id = $1 AND active = true AND lower(outcome_label) = lower($2)`,
+          [marketId, o.code]
+        );
+        for (const al of alertMatches.rows) {
+          const tPct = Number(al.target_pct);
+          const hit = (al.direction.toUpperCase() === 'ABOVE' && newPct >= tPct) ||
+                      (al.direction.toUpperCase() === 'BELOW' && newPct <= tPct);
+          if (hit) {
+            await client.query(`UPDATE public.price_alerts SET active = false, triggered_at = now() WHERE id = $1`, [al.id]);
+            await client.query(
+              `INSERT INTO public.notifications (user_id, title, message, type, related_market_id)
+               VALUES ($1, $2, $3, 'PRICE_ALERT', $4)`,
+              [al.user_id, `Price Alert: ${market.title}`, `${o.code} reached ${newPct.toFixed(1)}% (${al.direction} ${tPct}%)`, marketId]
+            );
+          }
+        }
       }
 
       const nextVolume = Number(market.total_volume_kobo) + quote.netKobo;

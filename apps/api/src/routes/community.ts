@@ -162,3 +162,136 @@ communityRouter.post('/support', requireAuth, asyncHandler(async (req, res) => {
   );
   res.status(201).json({ ok: true, ticket: q.rows[0] });
 }));
+
+// Community Posts & Event Stories
+communityRouter.get('/posts', asyncHandler(async (_req, res) => {
+  const q = await pool.query(
+    `SELECT cp.*, p.full_name AS author_name, p.username AS author_username
+     FROM public.community_posts cp
+     JOIN public.profiles p ON p.id = cp.user_id
+     WHERE cp.hidden = false
+     ORDER BY cp.created_at DESC
+     LIMIT 60`
+  );
+  res.json({ posts: q.rows });
+}));
+
+communityRouter.post('/posts', requireAuth, asyncHandler(async (req, res) => {
+  const schema = z.object({
+    marketId: z.string().uuid().optional().nullable(),
+    marketTitle: z.string().max(180).optional().nullable(),
+    eventTitle: z.string().max(180).optional().nullable(),
+    body: z.string().trim().min(2).max(2000),
+    images: z.array(z.object({ name: z.string().optional(), data: z.string().max(2_000_000) })).max(4).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid community post', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  const q = await pool.query(
+    `INSERT INTO public.community_posts (user_id, market_id, market_title, event_title, body, images)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING *`,
+    [req.user!.id, d.marketId ?? null, d.marketTitle ?? null, d.eventTitle ?? null, d.body, JSON.stringify(d.images ?? [])]
+  );
+  res.status(201).json({ post: q.rows[0] });
+}));
+
+// Campus Event Calendar & Election Countdown Config
+communityRouter.get('/events', asyncHandler(async (_req, res) => {
+  const [eventsRes, cfgRes] = await Promise.all([
+    pool.query(`SELECT * FROM public.campus_events ORDER BY event_date ASC LIMIT 100`),
+    pool.query(`SELECT value FROM public.system_settings WHERE key = 'election_config' LIMIT 1`),
+  ]);
+  res.json({
+    events: eventsRes.rows,
+    electionConfig: cfgRes.rows[0]?.value ?? null,
+  });
+}));
+
+communityRouter.post('/events', requireAuth, asyncHandler(async (req, res) => {
+  if (!req.user!.isAdmin) {
+    res.status(403).json({ error: 'Administrator access required' });
+    return;
+  }
+  const schema = z.object({
+    title: z.string().trim().min(3).max(160),
+    category: z.string().max(60).default('Campus'),
+    college: z.string().max(60).default('Campus-wide'),
+    eventDate: z.string(),
+    description: z.string().max(1000).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid event payload' });
+    return;
+  }
+  const d = parsed.data;
+  const q = await pool.query(
+    `INSERT INTO public.campus_events (title, category, college, event_date, description, created_by)
+     VALUES ($1, $2, $3, $4::timestamptz, $5, $6) RETURNING *`,
+    [d.title, d.category, d.college, d.eventDate, d.description ?? null, req.user!.id]
+  );
+  res.status(201).json({ event: q.rows[0] });
+}));
+
+communityRouter.put('/election-config', requireAuth, asyncHandler(async (req, res) => {
+  if (!req.user!.isAdmin) {
+    res.status(403).json({ error: 'Administrator access required' });
+    return;
+  }
+  const schema = z.object({ electionAt: z.string() });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid election date' });
+    return;
+  }
+  await pool.query(
+    `INSERT INTO public.system_settings (key, value, updated_by, updated_at)
+     VALUES ('election_config', $1::jsonb, $2, now())
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
+    [JSON.stringify({ electionAt: parsed.data.electionAt }), req.user!.id]
+  );
+  res.json({ ok: true, electionAt: parsed.data.electionAt });
+}));
+
+// Price Alerts
+communityRouter.get('/price-alerts', requireAuth, asyncHandler(async (req, res) => {
+  const q = await pool.query(
+    `SELECT pa.*, m.title AS market_title
+     FROM public.price_alerts pa
+     JOIN public.markets m ON m.id = pa.market_id
+     WHERE pa.user_id = $1
+     ORDER BY pa.created_at DESC`,
+    [req.user!.id]
+  );
+  res.json({ alerts: q.rows });
+}));
+
+communityRouter.post('/price-alerts', requireAuth, asyncHandler(async (req, res) => {
+  const schema = z.object({
+    marketId: z.string().uuid(),
+    outcomeLabel: z.string().min(1).max(80),
+    direction: z.enum(['ABOVE', 'BELOW', 'above', 'below']),
+    targetPct: z.number().min(1).max(99),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid price alert' });
+    return;
+  }
+  const d = parsed.data;
+  const q = await pool.query(
+    `INSERT INTO public.price_alerts (user_id, market_id, outcome_label, direction, target_pct)
+     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+    [req.user!.id, d.marketId, d.outcomeLabel, d.direction.toUpperCase(), d.targetPct]
+  );
+  res.status(201).json({ alert: q.rows[0] });
+}));
+
+communityRouter.delete('/price-alerts/:id', requireAuth, asyncHandler(async (req, res) => {
+  await pool.query(`DELETE FROM public.price_alerts WHERE id = $1 AND user_id = $2`, [req.params.id, req.user!.id]);
+  res.json({ ok: true });
+}));

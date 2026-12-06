@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { pool, withTransaction } from '../db/pool.js';
 import { env } from '../config/env.js';
@@ -223,3 +224,40 @@ walletRouter.get('/reconcile', requireAuth, async (req, res) => {
     client.release();
   }
 });
+
+walletRouter.get('/pin-status', requireAuth, asyncHandler(async (req, res) => {
+  const q = await pool.query<{ has_pin: boolean }>(
+    `SELECT (wallet_pin_hash IS NOT NULL) AS has_pin FROM public.wallets WHERE user_id = $1`,
+    [req.user!.id]
+  );
+  res.json({ hasPin: Boolean(q.rows[0]?.has_pin) });
+}));
+
+walletRouter.post('/pin', requireAuth, asyncHandler(async (req, res) => {
+  const schema = z.object({
+    currentPin: z.string().regex(/^\d{4}$/).optional(),
+    newPin: z.string().regex(/^\d{4}$/),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Wallet PIN must be exactly 4 digits' });
+    return;
+  }
+  const wRes = await pool.query<{ wallet_pin_hash: string | null }>(
+    `SELECT wallet_pin_hash FROM public.wallets WHERE user_id = $1`,
+    [req.user!.id]
+  );
+  const existingHash = wRes.rows[0]?.wallet_pin_hash ?? null;
+  if (existingHash) {
+    if (!parsed.data.currentPin || !(await bcrypt.compare(parsed.data.currentPin, existingHash))) {
+      res.status(403).json({ error: 'Current wallet PIN is incorrect' });
+      return;
+    }
+  }
+  const nextHash = await bcrypt.hash(parsed.data.newPin, 10);
+  await pool.query(
+    `UPDATE public.wallets SET wallet_pin_hash = $1, updated_at = now() WHERE user_id = $2`,
+    [nextHash, req.user!.id]
+  );
+  res.json({ ok: true, hasPin: true });
+}));

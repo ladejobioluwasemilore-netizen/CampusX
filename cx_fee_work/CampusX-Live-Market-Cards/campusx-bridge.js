@@ -346,10 +346,134 @@
           wallet[mappedUser.id] = Object.assign({}, wallet[mappedUser.id], {
             balance: Number(w.wallet.available_kobo || 0) / 100
           });
+          if (Array.isArray(w.ledger) && typeof transactions !== 'undefined') {
+            w.ledger.forEach(l => {
+              if (!transactions.some(t => t.id === l.id)) {
+                transactions.unshift({
+                  id: l.id,
+                  userId: mappedUser.id,
+                  userName: mappedUser.name,
+                  userEmail: mappedUser.email,
+                  type: l.entry_type,
+                  amount: Number(l.amount_kobo || 0) / 100,
+                  status: 'Completed',
+                  method: 'CampusX ledger',
+                  reference: l.reference || l.id,
+                  date: l.created_at,
+                  createdAt: l.created_at
+                });
+              }
+            });
+          }
           if (typeof persist === 'function') persist();
           if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
         }
       }).catch(() => {});
+
+      apiCall('/api/wallet/pin-status', { method: 'GET' }, token).then(ps => {
+        if (ps && typeof wallet !== 'undefined') {
+          wallet[mappedUser.id] = Object.assign({}, wallet[mappedUser.id] || {}, {
+            pinHash: ps.hasPin ? 'server-hashed' : undefined
+          });
+        }
+      }).catch(() => {});
+
+      // Sync watchlist, notifications, suggestions, price alerts, community posts, and campus events
+      Promise.all([
+        apiCall('/api/community/watchlist', { method: 'GET' }, token).catch(() => null),
+        apiCall('/api/community/notifications', { method: 'GET' }, token).catch(() => null),
+        apiCall('/api/community/suggestions', { method: 'GET' }, token).catch(() => null),
+        apiCall('/api/community/price-alerts', { method: 'GET' }, token).catch(() => null),
+        apiCall('/api/community/posts', { method: 'GET' }).catch(() => null),
+        apiCall('/api/community/events', { method: 'GET' }).catch(() => null)
+      ]).then(([wl, nt, sg, pa, cp, ev]) => {
+        if (wl?.watchlist && typeof watchlists !== 'undefined') {
+          watchlists[mappedUser.id] = wl.watchlist.map(x => x.market_id);
+        }
+        if (Array.isArray(nt?.notifications) && typeof notifications !== 'undefined') {
+          nt.notifications.forEach(n => {
+            if (!notifications.some(x => x.id === n.id)) {
+              notifications.unshift({
+                id: n.id,
+                userIds: [mappedUser.id],
+                title: n.title,
+                body: n.message,
+                date: n.created_at,
+                readBy: n.is_read ? [mappedUser.id] : []
+              });
+            }
+          });
+        }
+        if (Array.isArray(sg?.suggestions) && typeof suggestions !== 'undefined') {
+          sg.suggestions.forEach(s => {
+            if (!suggestions.some(x => x.id === s.id)) {
+              suggestions.unshift({
+                id: s.id,
+                userId: mappedUser.id,
+                userName: mappedUser.name,
+                title: s.title,
+                category: s.category_slug,
+                rules: s.description,
+                status: s.status,
+                date: s.created_at
+              });
+            }
+          });
+        }
+        if (Array.isArray(pa?.alerts) && typeof priceAlerts !== 'undefined') {
+          pa.alerts.forEach(a => {
+            if (!priceAlerts.some(x => x.id === a.id)) {
+              priceAlerts.unshift({
+                id: a.id,
+                userId: mappedUser.id,
+                marketId: a.market_id,
+                outcome: a.outcome_label,
+                direction: a.direction.toLowerCase(),
+                target: Number(a.target_pct),
+                active: a.active,
+                createdAt: a.created_at
+              });
+            }
+          });
+        }
+        if (Array.isArray(cp?.posts) && typeof communityPosts !== 'undefined') {
+          cp.posts.forEach(p => {
+            if (!communityPosts.some(x => x.id === p.id)) {
+              communityPosts.unshift({
+                id: p.id,
+                userId: p.user_id,
+                userName: p.author_name || 'CampusX Member',
+                marketId: p.market_id,
+                marketTitle: p.market_title,
+                eventTitle: p.event_title,
+                body: p.body,
+                images: p.images || [],
+                hidden: p.hidden,
+                createdAt: p.created_at
+              });
+            }
+          });
+        }
+        if (Array.isArray(ev?.events) && typeof campusEvents !== 'undefined') {
+          ev.events.forEach(e => {
+            if (!campusEvents.some(x => x.id === e.id)) {
+              campusEvents.unshift({
+                id: e.id,
+                title: e.title,
+                category: e.category,
+                college: e.college,
+                date: String(e.event_date || '').slice(0, 10),
+                description: e.description || ''
+              });
+            }
+          });
+        }
+        if (ev?.electionConfig?.electionAt && typeof electionConfig !== 'undefined') {
+          electionConfig.electionAt = ev.electionConfig.electionAt;
+        }
+        if (typeof persist === 'function') persist();
+        if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
+      });
 
       apiCall('/api/portfolio', { method: 'GET' }, token).then(pRes => {
         if (Array.isArray(pRes?.positions) && typeof positions !== 'undefined') {
@@ -569,18 +693,68 @@
       const rawProbs = m ? m.outcomes.map((_, i) => Number(d['price_' + i] ?? 50)) : [];
       const sum = rawProbs.reduce((a, b) => a + b, 0) || 100;
       const statusMap = { Open: 'OPEN', Paused: 'SUSPENDED', Closed: 'CLOSED', Review: 'PENDING_RESOLUTION' };
-      apiCall('/api/admin/markets/' + state.selectedMarket, {
-        method: 'PATCH',
+      if (rawProbs.length >= 2 || true) {
+        apiCall('/api/admin/markets/' + state.selectedMarket, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            title: String(d.title || '').trim(),
+            description: String(d.description || '').trim(),
+            closesAt: d.closeDate ? new Date(String(d.closeDate) + 'T23:59:59Z').toISOString() : undefined,
+            resolutionCriteria: String(d.rules || '').trim(),
+            resolutionSource: String(d.source || '').trim(),
+            status: statusMap[d.status] || 'OPEN',
+            ...(rawProbs.length >= 2 ? { outcomeProbabilities: rawProbs.map(p => Math.max(0.01, Math.min(0.99, p / sum))) } : {})
+          })
+        }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    // Wallet PIN server-side bcrypt hash
+    if (form.id === 'walletPinForm') {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      const hasPin = Boolean(typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && wallet[currentUser?.id]?.pinHash);
+      const newPin = hasPin ? d.newPin : d.pin;
+      const confirmPin = hasPin ? d.confirmPin : d.newPin;
+      if (newPin && newPin === confirmPin && /^\d{4}$/.test(String(newPin))) {
+        apiCall('/api/wallet/pin', {
+          method: 'POST',
+          body: JSON.stringify({ currentPin: hasPin ? d.pin : undefined, newPin })
+        }, token).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    // Price Alert persistence
+    if (form.id === 'priceAlertForm' && typeof state !== 'undefined' && UUID_RE.test(state.selectedMarket || '')) {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      apiCall('/api/community/price-alerts', {
+        method: 'POST',
         body: JSON.stringify({
-          title: String(d.title || '').trim(),
-          description: String(d.description || '').trim(),
-          closesAt: d.closeDate ? new Date(String(d.closeDate) + 'T23:59:59Z').toISOString() : undefined,
-          resolutionCriteria: String(d.rules || '').trim(),
-          resolutionSource: String(d.source || '').trim(),
-          status: statusMap[d.status] || 'OPEN',
-          ...(rawProbs.length >= 2 ? { outcomeProbabilities: rawProbs.map(p => Math.max(0.01, Math.min(0.99, p / sum))) } : {})
+          marketId: state.selectedMarket,
+          outcomeLabel: String(d.outcome || 'YES'),
+          direction: String(d.direction || 'above').toUpperCase(),
+          targetPct: Number(d.target || 50)
         })
-      }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+      }, token).catch(err => showMsg(err.message));
+      return;
+    }
+
+    // Market Dispute / Report persistence
+    if (form.id === 'marketReportForm' && typeof state !== 'undefined' && UUID_RE.test(state.selectedMarket || '')) {
+      const token = await getToken();
+      if (!token) return;
+      const detail = String(new FormData(form).get('detail') || '').trim();
+      if (detail.length >= 10) {
+        apiCall('/api/disputes', {
+          method: 'POST',
+          body: JSON.stringify({ marketId: state.selectedMarket, reason: detail })
+        }, token).catch(err => showMsg(err.message));
+      }
     }
   }, true);
 
@@ -644,11 +818,24 @@
       }
     }
 
+    const watchBtn = e.target.closest('[data-watch-toggle]');
+    if (watchBtn && UUID_RE.test(watchBtn.dataset.watchToggle || '')) {
+      const token = await getToken();
+      if (token) {
+        const mid = watchBtn.dataset.watchToggle;
+        const already = typeof isWatched === 'function' && isWatched(mid);
+        apiCall('/api/community/watchlist/' + mid, { method: already ? 'DELETE' : 'POST' }, token).catch(() => {});
+      }
+    }
+
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;
 
-    if (action === 'google-auth') {
+    if (action === 'mark-notifications-read') {
+      const token = await getToken();
+      if (token) apiCall('/api/community/notifications/read-all', { method: 'POST', body: '{}' }, token).catch(() => {});
+    } else if (action === 'google-auth') {
       e.preventDefault();
       e.stopImmediatePropagation();
       const { error } = await sb.auth.signInWithOAuth({
