@@ -306,13 +306,26 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       metadata: { bankName: d.bankName, accountNumber: d.accountNumber, feeKobo, netKobo },
     });
 
+    const wSettingsRes = await client.query<{ value: { mode?: string; autoUntil?: string | null } }>(
+      `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
+    );
+    const wCfg = wSettingsRes.rows[0]?.value;
+    const isAutoActive =
+      wCfg?.mode === 'AUTO' && (!wCfg.autoUntil || new Date(wCfg.autoUntil) > new Date());
+    if (wCfg?.mode === 'AUTO' && wCfg.autoUntil && new Date(wCfg.autoUntil) <= new Date()) {
+      await client.query(
+        `UPDATE public.system_settings SET value = '{"mode":"MANUAL","autoUntil":null}'::jsonb, updated_at = now() WHERE key = 'withdrawal_approval_mode'`
+      );
+    }
+    const wStatus = isAutoActive ? 'APPROVED' : 'PENDING';
+
     await client.query(
       `INSERT INTO public.withdrawals (user_id, wallet_id, bank_name, account_number, account_name, amount_kobo, fee_kobo, net_kobo, reference, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING')`,
-      [req.user!.id, w.id, d.bankName, d.accountNumber, d.accountName || req.user!.fullName, amountKobo, feeKobo, netKobo, ref]
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [req.user!.id, w.id, d.bankName, d.accountNumber, d.accountName || req.user!.fullName, amountKobo, feeKobo, netKobo, ref, wStatus]
     );
 
-    return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo };
+    return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo, status: wStatus };
   });
 
   const body = { ok: true, ...result };

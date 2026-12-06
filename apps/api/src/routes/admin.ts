@@ -5,6 +5,7 @@ import { requireAuth, requireAdmin, type AdminPermission } from '../middleware/a
 import { seedQuantitiesFromProbabilities, lmsrPrices } from '@campusx/shared';
 import { calculateOutcomeOdds } from '@campusx/shared';
 import { executeMarketSettlement } from '../services/settlement.js';
+import { postLedgerEntry } from '../services/ledger.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -546,6 +547,139 @@ adminRouter.post('/notifications', requireAdmin('MANAGE_ANNOUNCEMENTS'), async (
   });
   broadcastGlobalSync('NOTIFICATION_PUSHED');
   res.status(201).json({ ok: true, recipients: ins.rowCount });
+});
+
+// ----------------------------------------------------------------------------
+// WITHDRAWAL APPROVAL & AUTO-APPROVAL WINDOW SETTINGS
+// ----------------------------------------------------------------------------
+adminRouter.get('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
+  const q = await pool.query<{ value: { mode: string; autoUntil: string | null } }>(
+    `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
+  );
+  const val = q.rows[0]?.value ?? { mode: 'MANUAL', autoUntil: null };
+  if (val.mode === 'AUTO' && val.autoUntil && new Date(val.autoUntil) <= new Date()) {
+    await pool.query(
+      `UPDATE public.system_settings SET value = '{"mode":"MANUAL","autoUntil":null}'::jsonb, updated_at = now() WHERE key = 'withdrawal_approval_mode'`
+    );
+    res.json({ mode: 'MANUAL', autoUntil: null });
+    return;
+  }
+  res.json(val);
+});
+
+adminRouter.put('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const schema = z.object({
+    mode: z.enum(['MANUAL', 'AUTO']),
+    durationMinutes: z.number().int().min(5).max(10080).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid withdrawal approval settings' });
+    return;
+  }
+  const autoUntil =
+    parsed.data.mode === 'AUTO' && parsed.data.durationMinutes
+      ? new Date(Date.now() + parsed.data.durationMinutes * 60_000).toISOString()
+      : null;
+  const payload = { mode: parsed.data.mode, autoUntil };
+  await pool.query(
+    `INSERT INTO public.system_settings (key, value, updated_by, updated_at)
+     VALUES ('withdrawal_approval_mode', $1::jsonb, $2, now())
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
+    [JSON.stringify(payload), req.user!.id]
+  );
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: `WITHDRAWAL_MODE_${parsed.data.mode}`,
+    entityType: 'SYSTEM_SETTINGS',
+    afterState: payload,
+    ip: req.ip,
+  });
+  res.json(payload);
+});
+
+adminRouter.get('/withdrawals', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
+  const q = await pool.query(
+    `SELECT w.*, p.full_name AS user_name, p.email AS user_email
+     FROM public.withdrawals w
+     JOIN public.profiles p ON p.id = w.user_id
+     ORDER BY w.created_at DESC
+     LIMIT 100`
+  );
+  res.json({ withdrawals: q.rows });
+});
+
+adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const schema = z.object({
+    decision: z.enum(['APPROVE', 'REJECT']),
+    reason: z.string().max(400).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid withdrawal decision' });
+    return;
+  }
+  const withdrawalId = String(req.params.id);
+  const { decision, reason } = parsed.data;
+
+  const updated = await withTransaction(async (client) => {
+    const wRes = await client.query<{
+      id: string;
+      user_id: string;
+      amount_kobo: string;
+      reference: string;
+      status: string;
+    }>(`SELECT id, user_id, amount_kobo, reference, status FROM public.withdrawals WHERE id = $1 FOR UPDATE`, [
+      withdrawalId,
+    ]);
+    if (!wRes.rowCount) throw Object.assign(new Error('Withdrawal not found'), { status: 404 });
+    const w = wRes.rows[0];
+    if (w.status !== 'PENDING') {
+      throw Object.assign(new Error(`Withdrawal is already ${w.status}`), { status: 409 });
+    }
+    const nextStatus = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+    await client.query(
+      `UPDATE public.withdrawals SET status = $1, reviewed_by = $2, reviewed_at = now(), rejection_reason = $3, updated_at = now() WHERE id = $4`,
+      [nextStatus, req.user!.id, reason ?? null, withdrawalId]
+    );
+    if (decision === 'REJECT') {
+      await postLedgerEntry({
+        client,
+        userId: w.user_id,
+        entryType: 'WITHDRAWAL_RELEASE',
+        direction: 'CREDIT',
+        amountKobo: Number(w.amount_kobo),
+        reference: w.reference,
+        idempotencyKey: `wd_reject:${w.id}`,
+        metadata: { reason: reason ?? 'Admin rejected withdrawal' },
+      });
+    }
+    await client.query(
+      `INSERT INTO public.notifications (user_id, title, message, type)
+       VALUES ($1, $2, $3, 'WITHDRAWAL')`,
+      [
+        w.user_id,
+        decision === 'APPROVE' ? 'Withdrawal Approved' : 'Withdrawal Rejected & Refunded',
+        decision === 'APPROVE'
+          ? `Your withdrawal ${w.reference} has been approved.`
+          : `Your withdrawal ${w.reference} was rejected and refunded to your wallet.`,
+      ]
+    );
+    return { id: w.id, status: nextStatus };
+  });
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: `WITHDRAWAL_${decision}`,
+    entityType: 'WITHDRAWAL',
+    entityId: withdrawalId,
+    afterState: { decision, reason },
+    ip: req.ip,
+  });
+
+  res.json({ ok: true, withdrawal: updated });
 });
 
 // ----------------------------------------------------------------------------

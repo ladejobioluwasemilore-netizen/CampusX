@@ -286,7 +286,83 @@
         if (typeof persist === 'function') persist();
         if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
       }
+
+      // Sync withdrawal queue & approval mode for admins
+      const [wdRes, wdSet] = await Promise.all([
+        apiCall('/api/admin/withdrawals', { method: 'GET' }, t).catch(() => null),
+        apiCall('/api/admin/withdrawal-settings', { method: 'GET' }, t).catch(() => null)
+      ]);
+      if (Array.isArray(wdRes?.withdrawals) && typeof transactions !== 'undefined') {
+        wdRes.withdrawals.forEach(w => {
+          const mappedStatus = w.status === 'APPROVED' || w.status === 'COMPLETED' ? 'Approved' : w.status === 'REJECTED' ? 'Rejected' : 'Pending';
+          const entry = {
+            id: w.id,
+            userId: w.user_id,
+            userName: w.user_name || w.user_email,
+            userEmail: w.user_email,
+            type: 'Withdrawal',
+            amount: Number(w.net_kobo || w.amount_kobo || 0) / 100,
+            requestedAmount: Number(w.amount_kobo || 0) / 100,
+            fee: Number(w.fee_kobo || 0) / 100,
+            totalDebit: Number(w.amount_kobo || 0) / 100,
+            status: mappedStatus,
+            method: w.bank_name || 'Bank payout',
+            bank: w.bank_name,
+            accountNumber: w.account_number,
+            recipientName: w.account_name,
+            accountVerificationStatus: 'Verified',
+            reference: w.reference,
+            date: w.created_at,
+            createdAt: w.created_at
+          };
+          const i = transactions.findIndex(x => x.id === entry.id || (x.reference && x.reference === entry.reference));
+          if (i >= 0) transactions[i] = Object.assign({}, transactions[i], entry);
+          else transactions.unshift(entry);
+        });
+        if (typeof persist === 'function') persist();
+      }
+      if (wdSet) {
+        window.__cxWithdrawalSettings = wdSet;
+        injectWithdrawalSettingsCard();
+      }
     } catch {}
+  }
+
+  function injectWithdrawalSettingsCard() {
+    if (typeof state === 'undefined' || state.page !== 'admin') return;
+    const host = document.querySelector('.cx-admin-hero') || document.querySelector('.page-heading');
+    if (!host) return;
+    let box = document.getElementById('cxWithdrawalModeCard');
+    if (!box) {
+      box = document.createElement('section');
+      box.id = 'cxWithdrawalModeCard';
+      box.className = 'panel';
+      box.style.marginBottom = '16px';
+      host.insertAdjacentElement('afterend', box);
+    }
+    const cfg = window.__cxWithdrawalSettings || { mode: 'MANUAL', autoUntil: null };
+    const isAuto = cfg.mode === 'AUTO' && (!cfg.autoUntil || new Date(cfg.autoUntil) > new Date());
+    box.innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+        <div>
+          <div class="eyebrow">PAYOUT GOVERNANCE</div>
+          <strong style="font-size:15px">Withdrawal Approval: ${isAuto ? 'Automatic' : 'Manual Admin Approval'}</strong>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">
+            ${isAuto && cfg.autoUntil ? 'Auto-approving until ' + new Date(cfg.autoUntil).toLocaleString() : 'Every withdrawal requires admin approval before payout.'}
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+          <select id="cxAutoDuration" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font-size:12px">
+            <option value="30">Auto for 30 mins</option>
+            <option value="60">Auto for 1 hour</option>
+            <option value="360">Auto for 6 hours</option>
+            <option value="1440">Auto for 24 hours</option>
+          </select>
+          <button type="button" class="btn secondary" data-wd-mode="AUTO" style="padding:8px 12px;font-size:12px">Enable Auto</button>
+          <button type="button" class="btn" data-wd-mode="MANUAL" style="padding:8px 12px;font-size:12px">Switch to Manual</button>
+        </div>
+      </div>
+    `;
   }
 
   let lastNotifSig = '';
@@ -993,8 +1069,41 @@
       }
     }
 
+    const wdModeBtn = e.target.closest('[data-wd-mode]');
+    if (wdModeBtn) {
+      const token = await getToken();
+      if (token) {
+        const mode = wdModeBtn.dataset.wdMode;
+        const dur = Number(document.getElementById('cxAutoDuration')?.value || 60);
+        apiCall('/api/admin/withdrawal-settings', {
+          method: 'PUT',
+          body: JSON.stringify(mode === 'AUTO' ? { mode: 'AUTO', durationMinutes: dur } : { mode: 'MANUAL' })
+        }, token).then(res => {
+          window.__cxWithdrawalSettings = res;
+          injectWithdrawalSettingsCard();
+          showMsg(mode === 'AUTO' ? `Auto-approval enabled for ${dur} minutes.` : 'Switched back to Manual withdrawal approval.');
+        }).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    const wdDecisionBtn = e.target.closest('[data-withdrawal-decision]');
+    if (wdDecisionBtn) {
+      const txEl = document.querySelector('#modalHost .eyebrow');
+      const txIdMatch = txEl?.textContent?.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+      const token = await getToken();
+      if (token && txIdMatch) {
+        const decision = wdDecisionBtn.dataset.withdrawalDecision === 'approve' ? 'APPROVE' : 'REJECT';
+        apiCall('/api/admin/withdrawals/' + txIdMatch[0], {
+          method: 'PATCH',
+          body: JSON.stringify({ decision })
+        }, token).then(() => syncAdminUsersFromBackend(token)).catch(err => showMsg(err.message));
+      }
+    }
+
     const pageNav = e.target.closest('[data-page="admin"]');
     if (pageNav) {
+      setTimeout(injectWithdrawalSettingsCard, 30);
       syncAdminUsersFromBackend();
     }
 
