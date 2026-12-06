@@ -216,7 +216,7 @@ adminRouter.get('/users', requireAdmin('MANAGE_USERS'), async (_req, res) => {
 });
 
 adminRouter.patch('/users/:id/status', requireAdmin('MANAGE_USERS'), async (req, res) => {
-  const schema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'RESTRICTED']), reason: z.string().max(500).optional() });
+  const schema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'RESTRICTED', 'CLOSED']), reason: z.string().max(500).optional() });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid status' });

@@ -49,6 +49,38 @@ authRouter.get('/me', requireAuth, asyncHandler(async (req, res) => {
   });
 }));
 
+authRouter.get('/sessions', requireAuth, asyncHandler(async (req, res) => {
+  const sRes = await pool.query(
+    `SELECT id, user_agent, ip_address, created_at, last_seen_at, revoked_at
+     FROM public.user_sessions
+     WHERE user_id = $1
+     ORDER BY last_seen_at DESC
+     LIMIT 20`,
+    [req.user!.id]
+  );
+  res.json({ sessions: sRes.rows });
+}));
+
+authRouter.post('/sessions/touch', requireAuth, asyncHandler(async (req, res) => {
+  const ua = (req.headers['user-agent'] || '').slice(0, 250);
+  const ip = req.ip || null;
+  const r = await pool.query(
+    `INSERT INTO public.user_sessions (user_id, user_agent, ip_address, last_seen_at)
+     VALUES ($1, $2, $3, now())
+     RETURNING id, created_at, last_seen_at`,
+    [req.user!.id, ua, ip]
+  );
+  res.status(201).json({ session: r.rows[0] });
+}));
+
+authRouter.delete('/sessions/:id', requireAuth, asyncHandler(async (req, res) => {
+  await pool.query(
+    `UPDATE public.user_sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2`,
+    [req.params.id, req.user!.id]
+  );
+  res.json({ ok: true });
+}));
+
 const updateProfileSchema = z.object({
   fullName: z.string().min(2).max(120).optional(),
   username: z.string().min(3).max(32).regex(/^[a-zA-Z0-9_]+$/).optional(),
