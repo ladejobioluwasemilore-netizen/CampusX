@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+<title id="title">CampusX logo</title><desc id="desc">An emerald gradient emblem combining an X with an upward market movement.</desc>
+<defs>
+ <linearGradient id="bg" x1="12" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#75F2CB"/><stop offset=".52" stop-color="#25C69D"/><stop offset="1" stop-color="#087B70"/></linearGradient>
+ <linearGradient id="mark" x1="28" y1="25" x2="101" y2="103" gradientUnits="userSpaceOnUse"><stop stop-color="#082B27"/><stop offset="1" stop-color="#0A3D35"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#042A25" flood-opacity=".22"/></filter>
+</defs>
+<rect x="4" y="4" width="120" height="120" rx="34" fill="url(#bg)"/>
+<path d="M31 31h19l14 21 14-21h19L75 64l22 33H78L64 76 50 97H31l22-33L31 31Z" fill="url(#mark)" filter="url(#shadow)"/>
+<path d="m69 75 12-12 9 7 18-22" fill="none" stroke="#E9FFF7" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M96 48h12v12" fill="none" stroke="#E9FFF7" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="105" cy="22" r="5" fill="#E9FFF7" opacity=".95"/>
+</svg>
