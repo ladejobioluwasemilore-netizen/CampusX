@@ -5,19 +5,19 @@
   const API_BASE = /^(localhost|127\.0\.0\.1)$/i.test(location.hostname)
     ? 'http://localhost:4000'
     : 'https://campusx-99l2.onrender.com';
+  const WS_BASE = API_BASE.replace(/^http/, 'ws') + '/ws/markets';
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
   }) : null;
 
   let welcomeTriggeredForSession = false;
+  let wsSocket = null;
 
   function showMsg(text) {
-    if (typeof window.toast === 'function') {
-      window.toast(text);
-    } else {
-      alert(text);
-    }
+    if (typeof window.toast === 'function') window.toast(text);
+    else alert(text);
   }
 
   async function getToken() {
@@ -45,8 +45,133 @@
     }
   }
 
+  function showImmediateWelcome(sbUser) {
+    if (!sbUser || welcomeTriggeredForSession) return;
+    welcomeTriggeredForSession = true;
+    const email = (sbUser.email || '').toLowerCase();
+    const fullName = sbUser.user_metadata?.full_name || sbUser.user_metadata?.name || email.split('@')[0] || 'CampusX Member';
+    const username = sbUser.user_metadata?.username || email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_');
+
+    if (typeof currentUser !== 'undefined' && !currentUser) {
+      currentUser = {
+        id: sbUser.id,
+        name: fullName,
+        username,
+        email,
+        adminRole: '',
+        creatorAccess: false,
+        adminAccess: false,
+        active: true,
+        accountStatus: 'active',
+        createdAt: sbUser.created_at || new Date().toISOString()
+      };
+    }
+    if (typeof state !== 'undefined') {
+      state.page = 'welcome';
+      if (typeof render === 'function') render();
+      clearTimeout(state.welcomeTimer);
+      state.welcomeTimer = setTimeout(() => {
+        if (typeof continueFromWelcome === 'function') continueFromWelcome();
+      }, 2700);
+    }
+  }
+
+  function mapBackendMarket(m) {
+    const outcomes = (m.outcomes || []).map(o => ({
+      id: o.id,
+      name: o.label || o.code,
+      code: o.code,
+      price: Math.max(1, Math.min(99, Math.round(Number(o.price ?? o.probability ?? 0.5) * 100)))
+    }));
+    const statusMap = {
+      OPEN: 'Open',
+      SUSPENDED: 'Paused',
+      CLOSED: 'Closed',
+      PENDING_RESOLUTION: 'Review',
+      RESOLVED: 'Resolved',
+      CANCELLED: 'Voided'
+    };
+    const catName = (m.category_slug || 'Campus').replace(/-/g, ' ');
+    const category = catName.charAt(0).toUpperCase() + catName.slice(1);
+    const firstPrice = outcomes[0]?.price ?? 50;
+    return {
+      id: m.id,
+      title: m.title,
+      category: category === 'Campus life' ? 'Campus' : category,
+      college: (m.metadata && m.metadata.college) || 'Campus-wide',
+      description: m.description || '',
+      rules: m.resolution_criteria || '',
+      source: m.resolution_source || '',
+      closeDate: String(m.closes_at || '').slice(0, 10),
+      status: statusMap[m.status] || 'Open',
+      electionMarket: m.market_type === 'ELECTION' || m.category_slug === 'elections',
+      outcomes: outcomes.length ? outcomes : [{ name: 'YES', price: 50 }, { name: 'NO', price: 50 }],
+      history: [firstPrice],
+      volume: Number(m.total_volume_kobo || 0) / 100,
+      backendSynced: true
+    };
+  }
+
+  async function syncMarketsFromBackend() {
+    try {
+      const res = await apiCall('/api/markets', { method: 'GET' });
+      const list = Array.isArray(res?.markets) ? res.markets : [];
+      if (!list.length || typeof markets === 'undefined') return;
+      const mapped = list.map(mapBackendMarket);
+      mapped.forEach(bm => {
+        const idx = markets.findIndex(x => x.id === bm.id || x.title.toLowerCase() === bm.title.toLowerCase());
+        if (idx >= 0) {
+          const prevHist = Array.isArray(markets[idx].history) ? markets[idx].history : [];
+          const nextP = bm.outcomes[0]?.price ?? 50;
+          if (!prevHist.length || prevHist[prevHist.length - 1] !== nextP) prevHist.push(nextP);
+          markets[idx] = Object.assign({}, markets[idx], bm, { history: prevHist.slice(-48) });
+        } else {
+          markets.unshift(bm);
+        }
+      });
+      if (typeof persist === 'function') persist();
+      if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
+    } catch {
+      // keep existing markets if offline
+    }
+  }
+
+  function connectLiveWs() {
+    if (wsSocket && wsSocket.readyState <= 1) return;
+    try {
+      wsSocket = new WebSocket(WS_BASE);
+      wsSocket.onmessage = function (evt) {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === 'MARKET_UPDATE' && msg.marketId && Array.isArray(msg.prices) && typeof markets !== 'undefined') {
+            const m = markets.find(x => x.id === msg.marketId);
+            if (m) {
+              msg.prices.forEach(p => {
+                const o = (m.outcomes || []).find(x => x.id === p.outcomeId || x.code === p.code);
+                if (o) o.price = Math.max(1, Math.min(99, Math.round(Number(p.price) * 100)));
+              });
+              m.volume = Number(msg.totalVolumeKobo || 0) / 100;
+              m.history = (m.history || []).concat(m.outcomes[0]?.price ?? 50).slice(-48);
+              if (typeof persist === 'function') persist();
+              if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
+            } else {
+              syncMarketsFromBackend();
+            }
+          } else if (msg.type === 'MARKETS_SYNC') {
+            syncMarketsFromBackend();
+          }
+        } catch {}
+      };
+      wsSocket.onclose = function () {
+        setTimeout(connectLiveWs, 5000);
+      };
+    } catch {}
+  }
+
   async function syncSessionToApp(session, enterWorkspace) {
     if (!session || !session.access_token || !session.user) return;
+    if (enterWorkspace) showImmediateWelcome(session.user);
+
     const token = session.access_token;
     const sbUser = session.user;
     let me = null;
@@ -74,7 +199,6 @@
     const isSuper = Boolean(me?.isSuperAdmin);
     const isAdm = Boolean(me?.isAdmin || isSuper);
     const rawStatus = (me?.status || 'ACTIVE').toUpperCase();
-    const mappedStatus = rawStatus === 'SUSPENDED' ? 'suspended' : rawStatus === 'CLOSED' ? 'permanently_disabled' : rawStatus === 'RESTRICTED' ? 'deactivated' : 'active';
 
     const mappedUser = {
       id: me?.id || sbUser.id,
@@ -88,7 +212,7 @@
       creatorAccess: isSuper,
       adminAccess: isAdm,
       active: rawStatus === 'ACTIVE' || rawStatus === 'RESTRICTED',
-      accountStatus: mappedStatus,
+      accountStatus: rawStatus === 'SUSPENDED' ? 'suspended' : rawStatus === 'CLOSED' ? 'permanently_disabled' : rawStatus === 'RESTRICTED' ? 'deactivated' : 'active',
       restricted: rawStatus === 'RESTRICTED',
       createdAt: me?.created_at || sbUser.created_at || new Date().toISOString()
     };
@@ -108,7 +232,7 @@
             balance: Number(w.wallet.available_kobo || 0) / 100
           });
           if (typeof persist === 'function') persist();
-          if (typeof render === 'function') render();
+          if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
         }
       }).catch(() => {});
 
@@ -141,21 +265,14 @@
               }
             });
             if (typeof persist === 'function') persist();
-            if (typeof render === 'function') render();
+            if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
           }
         }).catch(() => {});
       }
 
       if (typeof persist === 'function') persist();
-      if (enterWorkspace && !welcomeTriggeredForSession && typeof state !== 'undefined') {
-        welcomeTriggeredForSession = true;
-        state.page = 'welcome';
-        if (typeof render === 'function') render();
-        clearTimeout(state.welcomeTimer);
-        state.welcomeTimer = setTimeout(() => {
-          if (typeof continueFromWelcome === 'function') continueFromWelcome();
-        }, 2700);
-      } else if (typeof render === 'function') {
+      syncMarketsFromBackend();
+      if (!enterWorkspace && typeof render === 'function') {
         if (typeof state !== 'undefined' && ['landing', 'login', 'register'].includes(state.page)) {
           state.page = 'overview';
         }
@@ -166,12 +283,10 @@
     }
   }
 
-  // Capture #authForm, profile update, and password change submits
   document.addEventListener('submit', async function (e) {
     const form = e.target;
     if (!form || !sb) return;
 
-    // 1. Auth Login / Register
     if (form.id === 'authForm') {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -180,14 +295,8 @@
       const mode = form.dataset.mode;
 
       if (mode === 'register') {
-        if (data.password !== data.confirmPassword) {
-          showMsg('Your passwords do not match.');
-          return;
-        }
-        if (!data.terms) {
-          showMsg('Please accept the Terms and Privacy Policy to continue.');
-          return;
-        }
+        if (data.password !== data.confirmPassword) { showMsg('Your passwords do not match.'); return; }
+        if (!data.terms) { showMsg('Please accept the Terms and Privacy Policy to continue.'); return; }
         const username = String(data.username || '').trim().replace(/^@/, '');
         const { data: res, error } = await sb.auth.signUp({
           email: String(data.email || '').trim(),
@@ -243,7 +352,6 @@
       return;
     }
 
-    // 2. Profile Management submit
     if (form.id === 'profileForm') {
       const token = await getToken();
       if (!token) return;
@@ -260,36 +368,81 @@
       return;
     }
 
-    // 3. Password Change submit (updates real Supabase Auth password hash)
     if (form.id === 'changePasswordForm') {
       e.preventDefault();
       e.stopImmediatePropagation();
       const d = Object.fromEntries(new FormData(form));
-      if (String(d.newPassword || '').length < 8) {
-        showMsg('Use at least 8 characters for your new password.');
-        return;
-      }
-      if (d.newPassword !== d.confirmPassword) {
-        showMsg('The new passwords do not match.');
-        return;
-      }
+      if (String(d.newPassword || '').length < 8) { showMsg('Use at least 8 characters for your new password.'); return; }
+      if (d.newPassword !== d.confirmPassword) { showMsg('The new passwords do not match.'); return; }
       const { error } = await sb.auth.updateUser({ password: String(d.newPassword) });
       if (error) showMsg(error.message);
-      else {
-        form.reset();
-        showMsg('Password updated securely.');
-      }
+      else { form.reset(); showMsg('Password updated securely.'); }
+      return;
+    }
+
+    if (form.id === 'newMarketForm') {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      const category = d.category === 'Other / custom' ? String(d.customCategory || '').trim() : d.category;
+      const isElection = category === 'Elections';
+      const names = (isElection ? d.candidates : d.outcomes || '').split(',').map(x => x.trim()).filter(Boolean);
+      const rawPrices = (isElection ? d.candidatePrices : d.prices || '').split(',').map(x => Number(x.trim()));
+      const sum = rawPrices.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0) || 100;
+      const outcomes = names.map((label, i) => ({
+        code: label.toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 20) || ('OUTCOME_' + i),
+        label,
+        initialProbability: Math.max(0.02, Math.min(0.98, (rawPrices[i] || 50) / sum))
+      }));
+      apiCall('/api/admin/markets', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: String(d.title || '').trim(),
+          description: String(d.description || '').trim(),
+          categorySlug: String(category || 'campus-life').toLowerCase().replace(/\s+/g, '-'),
+          marketType: isElection ? 'ELECTION' : (category === 'Sports' ? 'SPORTS' : (outcomes.length === 2 ? 'BINARY' : 'MULTIPLE_CHOICE')),
+          outcomes,
+          liquidityB: 100,
+          feeBps: 200,
+          closesAt: new Date(String(d.closeDate) + 'T23:59:59Z').toISOString(),
+          resolutionCriteria: String(d.rules || '').trim(),
+          resolutionSource: String(d.source || '').trim(),
+          status: d.status === 'Paused' ? 'SUSPENDED' : 'OPEN'
+        })
+      }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+      return;
+    }
+
+    if (form.id === 'manageMarketForm' && typeof state !== 'undefined' && state.selectedMarket && UUID_RE.test(state.selectedMarket)) {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      const m = (typeof markets !== 'undefined') && markets.find(x => x.id === state.selectedMarket);
+      const rawProbs = m ? m.outcomes.map((_, i) => Number(d['price_' + i] ?? 50)) : [];
+      const sum = rawProbs.reduce((a, b) => a + b, 0) || 100;
+      const statusMap = { Open: 'OPEN', Paused: 'SUSPENDED', Closed: 'CLOSED', Review: 'PENDING_RESOLUTION' };
+      apiCall('/api/admin/markets/' + state.selectedMarket, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: String(d.title || '').trim(),
+          description: String(d.description || '').trim(),
+          closesAt: d.closeDate ? new Date(String(d.closeDate) + 'T23:59:59Z').toISOString() : undefined,
+          resolutionCriteria: String(d.rules || '').trim(),
+          resolutionSource: String(d.source || '').trim(),
+          status: statusMap[d.status] || 'OPEN',
+          ...(rawProbs.length >= 2 ? { outcomeProbabilities: rawProbs.map(p => Math.max(0.01, Math.min(0.99, p / sum))) } : {})
+        })
+      }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
     }
   }, true);
 
-  // Capture Google OAuth, Forgot Password, Logout, and Admin User Status changes
   document.addEventListener('click', async function (e) {
     if (!sb) return;
 
     const statusBtn = e.target.closest('[data-user-status]');
     if (statusBtn) {
       const token = await getToken();
-      if (token) {
+      if (token && UUID_RE.test(statusBtn.dataset.userId || '')) {
         const uid = statusBtn.dataset.userId;
         const next = statusBtn.dataset.userStatus;
         const apiStatus = next === 'suspended' ? 'SUSPENDED' : next === 'deactivated' ? 'RESTRICTED' : next === 'permanently_disabled' ? 'CLOSED' : 'ACTIVE';
@@ -297,6 +450,19 @@
           method: 'PATCH',
           body: JSON.stringify({ status: apiStatus, reason: 'Admin Console status update' })
         }, token).catch(err => showMsg(err.message));
+      }
+    }
+
+    const marketOp = e.target.closest('[data-market-op]');
+    if (marketOp && UUID_RE.test(marketOp.dataset.marketId || '')) {
+      const token = await getToken();
+      const op = marketOp.dataset.marketOp;
+      const mid = marketOp.dataset.marketId;
+      if (token && (op === 'pause' || op === 'resume')) {
+        apiCall('/api/admin/markets/' + mid + '/status', {
+          method: 'PATCH',
+          body: JSON.stringify({ status: op === 'pause' ? 'SUSPENDED' : 'OPEN' })
+        }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
       }
     }
 
@@ -326,24 +492,45 @@
       await sb.auth.signOut();
       if (typeof currentUser !== 'undefined') currentUser = null;
       if (typeof write === 'function' && typeof STORE !== 'undefined') write(STORE.session, null);
-      if (typeof state !== 'undefined') {
-        state.slip = [];
-        state.page = 'landing';
-      }
+      if (typeof state !== 'undefined') { state.slip = []; state.page = 'landing'; }
       if (typeof render === 'function') render();
+    } else if (action === 'place-slip' && typeof state !== 'undefined' && Array.isArray(state.slip)) {
+      const token = await getToken();
+      if (!token) return;
+      const backendPicks = state.slip.filter(p => UUID_RE.test(p.marketId || ''));
+      if (backendPicks.length) {
+        for (const p of backendPicks) {
+          const m = (typeof markets !== 'undefined') && markets.find(x => x.id === p.marketId);
+          const o = m && (m.outcomes || []).find(x => x.name === p.selection);
+          if (m && o && o.id) {
+            apiCall('/api/trades', {
+              method: 'POST',
+              headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
+              body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'BUY', shares: Number(p.shares) || 1 })
+            }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+          }
+        }
+      }
     }
   }, true);
 
-  // Restore session, handle Google OAuth redirect (show welcome screen!), & Password Recovery
   window.addEventListener('DOMContentLoaded', async function () {
+    syncMarketsFromBackend();
+    connectLiveWs();
+    setInterval(() => {
+      if (document.visibilityState === 'visible') syncMarketsFromBackend();
+    }, 10000);
+
     if (!sb) return;
     const isOAuthCallback = window.location.hash.includes('access_token') || window.location.search.includes('code=');
+    if (isOAuthCallback && typeof state !== 'undefined') {
+      state.page = 'welcome';
+      if (typeof render === 'function') render();
+    }
     const { data } = await sb.auth.getSession();
     if (data?.session) {
       await syncSessionToApp(data.session, isOAuthCallback);
-      if (isOAuthCallback) {
-        history.replaceState(null, '', window.location.pathname);
-      }
+      if (isOAuthCallback) history.replaceState(null, '', window.location.pathname);
     }
     sb.auth.onAuthStateChange(async function (event, session) {
       if (event === 'PASSWORD_RECOVERY') {

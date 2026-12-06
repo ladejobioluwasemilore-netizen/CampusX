@@ -5,6 +5,7 @@ import { requireAuth, requireAdmin, type AdminPermission } from '../middleware/a
 import { seedQuantitiesFromProbabilities, lmsrPrices } from '@campusx/shared';
 import { calculateOutcomeOdds } from '@campusx/shared';
 import { executeMarketSettlement } from '../services/settlement.js';
+import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const adminRouter = Router();
@@ -362,6 +363,7 @@ adminRouter.post('/markets', requireAdmin('MANAGE_MARKETS'), async (req, res) =>
     ip: req.ip,
   });
 
+  broadcastGlobalSync('MARKET_CREATED', market.id);
   res.status(201).json({ market });
 });
 
@@ -397,7 +399,100 @@ adminRouter.patch('/markets/:id/status', requireAdmin('MANAGE_MARKETS'), async (
     ip: req.ip,
   });
 
+  broadcastGlobalSync('MARKET_STATUS', String(req.params.id));
   res.json({ market: q.rows[0] });
+});
+
+adminRouter.patch('/markets/:id', requireAdmin('MANAGE_MARKETS'), async (req, res) => {
+  const schema = z.object({
+    title: z.string().min(4).max(200).optional(),
+    description: z.string().min(4).max(3000).optional(),
+    categorySlug: z.string().min(2).max(60).optional(),
+    closesAt: z.string().optional(),
+    resolutionCriteria: z.string().max(2000).optional(),
+    resolutionSource: z.string().max(400).optional(),
+    status: z.enum(['OPEN', 'SUSPENDED', 'CLOSED', 'PENDING_RESOLUTION']).optional(),
+    outcomeProbabilities: z.array(z.number().min(0.01).max(0.99)).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid market edit payload', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  const marketId = String(req.params.id);
+
+  await withTransaction(async (client) => {
+    const mRes = await client.query<{ liquidity_b: string }>(
+      `SELECT liquidity_b FROM public.markets WHERE id = $1 FOR UPDATE`,
+      [marketId]
+    );
+    if (!mRes.rowCount) {
+      throw Object.assign(new Error('Market not found'), { status: 404 });
+    }
+    const b = mRes.rows[0].liquidity_b;
+
+    await client.query(
+      `UPDATE public.markets
+       SET title = COALESCE($1, title),
+           description = COALESCE($2, description),
+           category_slug = COALESCE($3, category_slug),
+           closes_at = COALESCE($4::timestamptz, closes_at),
+           resolution_criteria = COALESCE($5, resolution_criteria),
+           resolution_source = COALESCE($6, resolution_source),
+           status = COALESCE($7, status),
+           updated_at = now()
+       WHERE id = $8`,
+      [
+        d.title ?? null,
+        d.description ?? null,
+        d.categorySlug ?? null,
+        d.closesAt ?? null,
+        d.resolutionCriteria ?? null,
+        d.resolutionSource ?? null,
+        d.status ?? null,
+        marketId,
+      ]
+    );
+
+    if (d.outcomeProbabilities && d.outcomeProbabilities.length >= 2) {
+      const oRes = await client.query<{ id: string; outcome_index: number }>(
+        `SELECT id, outcome_index FROM public.market_outcomes WHERE market_id = $1 ORDER BY outcome_index ASC FOR UPDATE`,
+        [marketId]
+      );
+      if (oRes.rows.length === d.outcomeProbabilities.length) {
+        const seededQ = seedQuantitiesFromProbabilities(d.outcomeProbabilities, b);
+        const prices = lmsrPrices(seededQ, b);
+        for (let i = 0; i < oRes.rows.length; i++) {
+          const oid = oRes.rows[i].id;
+          const p = prices[i];
+          const odds = calculateOutcomeOdds(p).decimalOdds;
+          await client.query(`UPDATE public.market_outcomes SET net_shares = $1 WHERE id = $2`, [seededQ[i], oid]);
+          await client.query(
+            `UPDATE public.market_prices SET price = $1, probability = $2, decimal_odds = $3, updated_at = now() WHERE outcome_id = $4`,
+            [p, p, odds, oid]
+          );
+          await client.query(
+            `INSERT INTO public.market_price_history (market_id, outcome_id, price, probability, decimal_odds) VALUES ($1, $2, $3, $4, $5)`,
+            [marketId, oid, p, p, odds]
+          );
+        }
+      }
+    }
+  });
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'MARKET_EDITED',
+    entityType: 'MARKET',
+    entityId: marketId,
+    afterState: d,
+    ip: req.ip,
+  });
+
+  broadcastGlobalSync('MARKET_EDITED', marketId);
+  res.json({ ok: true });
 });
 
 // ----------------------------------------------------------------------------

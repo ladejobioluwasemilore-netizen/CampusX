@@ -10,6 +10,16 @@ export function initLiveMarketWs(server: Server): void {
   });
 }
 
+export function broadcastGlobalSync(eventType: string, marketId?: string): void {
+  if (!wss) return;
+  const msg = JSON.stringify({ type: 'MARKETS_SYNC', eventType, marketId: marketId ?? null, timestamp: new Date().toISOString() });
+  for (const client of wss.clients) {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(msg);
+    }
+  }
+}
+
 export function broadcastMarketUpdate(payload: {
   marketId: string;
   prices: Array<{ outcomeId: string; code: string; price: number; decimalOdds: number }>;
