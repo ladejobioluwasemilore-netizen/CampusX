@@ -2071,3 +2071,155 @@ button,.btn,.icon-btn,.nav-btn,.filter-chip,.price-pill,.outcome-btn{touch-actio
   .landing-feature, .preview-market-card, .trust-card { padding: 22px 18px !important; }
   .landing-footer { padding-left: 14px !important; padding-right: 14px !important; }
 }
+
+/* CampusX final mobile viewport correction — prevent oversized flex/grid children from shifting the page sideways. */
+@media screen and (max-width: 800px) {
+  html, body {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    overflow-x: hidden !important;
+  }
+  body, #app { position: relative; }
+  #app, #app > *,
+  .landing-shell, .landing-frame, .landing-below,
+  .landing-section, .landing-section-head,
+  .landing-about-grid, .landing-about-copy,
+  .landing-feature-grid, .landing-steps,
+  .preview-market-grid, .trust-grid,
+  .landing-faq, .faq-list, .landing-footer, .footer-grid {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  .landing-shell, .landing-frame, .landing-below,
+  .landing-section, .landing-section-head,
+  .landing-about-grid, .landing-about-copy,
+  .landing-feature-grid, .landing-steps,
+  .preview-market-grid, .trust-grid, .landing-footer {
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+  .landing-below { padding-left: 16px !important; padding-right: 16px !important; }
+  .landing-section {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    padding: 48px 0 !important;
+    text-align: center !important;
+    overflow: visible !important;
+  }
+  .landing-section > *,
+  .landing-section-head > *,
+  .landing-about-grid > *,
+  .landing-about-copy > *,
+  .landing-feature-grid > *,
+  .landing-steps > *,
+  .preview-market-grid > *,
+  .trust-grid > *,
+  .faq-list > * {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+  .landing-section-head {
+    display: flex !important;
+    flex: 0 1 auto !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 14px !important;
+    text-align: center !important;
+    margin: 0 auto 28px !important;
+  }
+  .landing-section-head > div,
+  .landing-section-head > p {
+    display: block !important;
+    flex: 0 1 auto !important;
+    width: 100% !important;
+    max-width: 680px !important;
+    min-width: 0 !important;
+    text-align: center !important;
+  }
+  .landing-section h2,
+  .landing-section-head h2,
+  .landing-about-copy .lead,
+  .landing-about-copy p,
+  .landing-section p,
+  .landing-feature h3,
+  .landing-step h3,
+  .landing-step p,
+  .preview-market-card h3,
+  .preview-market-card p,
+  .trust-card h3,
+  .trust-card p,
+  .faq-item summary,
+  .faq-item p {
+    display: block;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    text-align: center !important;
+    white-space: normal !important;
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+    hyphens: auto;
+  }
+  .landing-section h2, .landing-section-head h2 {
+    font-size: clamp(27px, 7.5vw, 39px) !important;
+    line-height: 1.16 !important;
+    letter-spacing: -1.1px !important;
+  }
+  .landing-about-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    justify-items: center !important;
+    gap: 28px !important;
+  }
+  .landing-about-copy {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    text-align: center !important;
+  }
+  .landing-about-copy .lead {
+    font-size: clamp(20px, 5.3vw, 25px) !important;
+    line-height: 1.42 !important;
+  }
+  .landing-about-copy p { font-size: 15px !important; line-height: 1.7 !important; }
+  .landing-about-copy .btn { align-self: center !important; max-width: 100% !important; white-space: normal !important; }
+  .about-market-card { width: 100% !important; max-width: 100% !important; min-width: 0 !important; }
+  .about-market-card h3, .about-market-sub, .about-market-note { text-align: center !important; overflow-wrap: anywhere !important; }
+  .landing-feature-grid, .landing-steps, .preview-market-grid, .trust-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    justify-items: center !important;
+    justify-content: center !important;
+    gap: 14px !important;
+  }
+  .landing-feature, .landing-step, .preview-market-card, .trust-card {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+  .feature-symbol { margin: 0 auto 10px !important; }
+  .landing-cta-panel, .landing-final-actions { width: 100% !important; max-width: 100% !important; margin-inline: auto !important; }
+  .landing-footer { text-align: center !important; }
+  .footer-grid { grid-template-columns: minmax(0, 1fr) !important; justify-items: center !important; }
+  .footer-brand, .footer-col { width: 100% !important; align-items: center !important; text-align: center !important; }
+}
+@media screen and (max-width: 420px) {
+  .landing-below { padding-left: 13px !important; padding-right: 13px !important; }
+  .landing-section { padding-top: 42px !important; padding-bottom: 42px !important; }
+  .landing-section h2, .landing-section-head h2 { font-size: clamp(26px, 7.6vw, 34px) !important; }
+  .landing-about-copy .lead { font-size: 19px !important; }
+  .landing-about-copy p { font-size: 14px !important; }
+}
