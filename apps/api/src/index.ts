@@ -58,7 +58,43 @@ app.use((req, res, next) => {
   }
 });
 
-app.use('/api', rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: true, legacyHeaders: false }));
+app.use(
+  '/api',
+  rateLimit({
+    windowMs: 60_000,
+    limit: 180,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => req.path === '/ping' || req.path === '/health',
+  })
+);
+
+const handlePing = (req: express.Request, res: express.Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method === 'HEAD') {
+    res.status(200).end();
+    return;
+  }
+  res.status(200).json({
+    ok: true,
+    status: 'alive',
+    service: 'CampusX 2.0 API',
+    uptime: Math.floor(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+};
+
+app.all('/', (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    handlePing(req, res);
+    return;
+  }
+  next();
+});
+app.get('/ping', handlePing);
+app.head('/ping', handlePing);
+app.get('/api/ping', handlePing);
+app.head('/api/ping', handlePing);
 
 app.get('/api/health', async (_req, res) => {
   let dbConnected = false;
