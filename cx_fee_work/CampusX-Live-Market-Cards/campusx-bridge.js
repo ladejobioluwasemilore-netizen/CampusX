@@ -217,17 +217,31 @@
     };
   }
 
+  let lastMarketsSig = '';
   async function syncMarketsFromBackend() {
     try {
       const res = await apiCall('/api/markets', { method: 'GET' });
       const list = Array.isArray(res?.markets) ? res.markets : [];
       if (!list.length || typeof markets === 'undefined') return;
       const mapped = list.map(mapBackendMarket);
+      const nextSig = JSON.stringify(mapped.map(m => [m.id, m.status, m.volume, m.outcomes.map(o => o.price)]));
+      if (nextSig === lastMarketsSig) return;
+      lastMarketsSig = nextSig;
+
       // Authoritative sync: PostgreSQL markets are the single source of truth across all accounts
       markets.length = 0;
       mapped.forEach(bm => markets.push(bm));
       if (typeof persist === 'function') persist();
-      if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
+
+      // Never wipe DOM while user is typing in an input/textarea/select or inside welcome/auth/modal
+      const activeTag = document.activeElement?.tagName;
+      const isEditing = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+      const modalOpen = Boolean(document.querySelector('#modalHost .modal-backdrop'));
+      if (!isEditing && !modalOpen && typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
+        const scrollY = window.scrollY;
+        render();
+        window.scrollTo(0, scrollY);
+      }
     } catch {
       // keep existing markets if offline
     }
