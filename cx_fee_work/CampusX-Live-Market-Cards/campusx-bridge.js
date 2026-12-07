@@ -213,6 +213,13 @@
       outcomes: outcomes.length ? outcomes : [{ name: 'YES', price: 50 }, { name: 'NO', price: 50 }],
       history: histArr.slice(-48),
       volume: Number(m.total_volume_kobo || 0) / 100,
+      resolvedAt: m.resolved_at || m.settled_at || m.proposed_at || null,
+      resolution: m.resolution_action === 'CANCEL_VOID' || m.status === 'CANCELLED'
+        ? 'VOIDED'
+        : (m.winning_outcome_label || m.winning_outcome_code || outcomes.find(o => o.isWinner)?.name || null),
+      resultRef: m.official_source_url || m.resolution_source || '',
+      resolutionNote: m.evidence_notes || '',
+      resolutionStatus: m.resolution_status || null,
       backendSynced: true
     };
   }
@@ -224,7 +231,7 @@
       const list = Array.isArray(res?.markets) ? res.markets : [];
       if (!list.length || typeof markets === 'undefined') return;
       const mapped = list.map(mapBackendMarket);
-      const nextSig = JSON.stringify(mapped.map(m => [m.id, m.title, m.description, m.rules, m.source, m.category, m.college, m.closeDate, m.status, m.volume, m.outcomes.map(o => [o.name, o.price])]));
+      const nextSig = JSON.stringify(mapped.map(m => [m.id, m.title, m.description, m.rules, m.source, m.category, m.college, m.closeDate, m.status, m.resolution, m.resolvedAt, m.volume, m.outcomes.map(o => [o.name, o.price])]));
       if (nextSig === lastMarketsSig) return;
       lastMarketsSig = nextSig;
 
@@ -257,7 +264,7 @@
         refreshMarketDetail(state.selectedMarket);
       }
       if (!isEditing && !otherModalOpen && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
-        if ((prevStruct !== nextStruct || ['markets', 'overview', 'admin', 'watchlist', 'calendar'].includes(state.page)) && typeof render === 'function') {
+        if ((prevStruct !== nextStruct || ['markets', 'overview', 'admin', 'watchlist', 'calendar', 'resolutions'].includes(state.page)) && typeof render === 'function') {
           const scrollY = window.scrollY;
           render();
           window.scrollTo(0, scrollY);
@@ -1821,6 +1828,16 @@
           method: 'POST',
           body: JSON.stringify({ action: 'CANCEL_VOID', evidenceNotes: 'Market voided from Admin Console' })
         }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+      } else if (token && op === 'approve-settlement') {
+        apiCall('/api/admin/markets/' + mid + '/approve-settlement', {
+          method: 'POST',
+          body: '{}'
+        }, token).then(() => {
+          syncMarketsFromBackend();
+          syncWalletFromBackend(token, true);
+          syncPortfolioFromBackend(token, true);
+          showMsg('Market settlement approved and payouts credited!');
+        }).catch(err => showMsg(err.message));
       } else if (token && op === 'confirm-delete') {
         apiCall('/api/admin/markets/' + mid, { method: 'DELETE' }, token)
           .then(() => syncMarketsFromBackend())

@@ -50,8 +50,11 @@ marketsRouter.get('/', wrap(async (req, res) => {
   const sql = `
     SELECT m.id, m.title, m.description, m.category_slug, m.market_type, m.status,
            m.liquidity_b, m.fee_bps, m.settlement_value_kobo, m.total_volume_kobo,
-           m.opens_at, m.closes_at, m.resolution_deadline, m.resolution_criteria,
+           m.opens_at, m.closes_at, m.resolution_deadline, m.resolved_at, m.resolution_criteria,
            m.resolution_source, m.metadata, m.image_url, m.created_at,
+           mr.resolution_action, mr.official_source_url, mr.evidence_notes,
+           mr.status AS resolution_status, mr.proposed_at, mr.settled_at,
+           win_o.label AS winning_outcome_label, win_o.code AS winning_outcome_code,
            COALESCE(
              (SELECT json_agg(mph.new_price ORDER BY mph.recorded_at ASC)
               FROM public.market_price_history mph
@@ -78,8 +81,10 @@ marketsRouter.get('/', wrap(async (req, res) => {
     FROM public.markets m
     LEFT JOIN public.market_outcomes mo ON mo.market_id = m.id
     LEFT JOIN public.market_prices mp ON mp.outcome_id = mo.id
+    LEFT JOIN public.market_resolutions mr ON mr.market_id = m.id
+    LEFT JOIN public.market_outcomes win_o ON win_o.id = mr.proposed_outcome_id
     WHERE ${conditions.join(' AND ')}
-    GROUP BY m.id
+    GROUP BY m.id, mr.resolution_action, mr.official_source_url, mr.evidence_notes, mr.status, mr.proposed_at, mr.settled_at, win_o.label, win_o.code
     ORDER BY m.closes_at ASC
   `;
 
