@@ -6,6 +6,7 @@ import { seedQuantitiesFromProbabilities, lmsrPrices } from '@campusx/shared';
 import { calculateOutcomeOdds } from '@campusx/shared';
 import { executeMarketSettlement } from '../services/settlement.js';
 import { postLedgerEntry } from '../services/ledger.js';
+import { initiatePaystackBankPayout } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -628,11 +629,17 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       id: string;
       user_id: string;
       amount_kobo: string;
+      net_kobo: string;
+      bank_name: string;
+      account_number: string;
+      account_name: string;
       reference: string;
       status: string;
-    }>(`SELECT id, user_id, amount_kobo, reference, status FROM public.withdrawals WHERE id = $1 FOR UPDATE`, [
-      withdrawalId,
-    ]);
+    }>(
+      `SELECT id, user_id, amount_kobo, net_kobo, bank_name, account_number, account_name, reference, status
+       FROM public.withdrawals WHERE id = $1 FOR UPDATE`,
+      [withdrawalId]
+    );
     if (!wRes.rowCount) throw Object.assign(new Error('Withdrawal not found'), { status: 404 });
     const w = wRes.rows[0];
     if (w.status !== 'PENDING') {
@@ -666,8 +673,20 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
           : `Your withdrawal ${w.reference} was rejected and refunded to your wallet.`,
       ]
     );
-    return { id: w.id, status: nextStatus };
+    return w;
   });
+
+  let payout: { ok: boolean; transferCode?: string; status: string; message?: string } | undefined;
+  if (decision === 'APPROVE') {
+    payout = await initiatePaystackBankPayout({
+      bankName: updated.bank_name,
+      accountNumber: updated.account_number,
+      accountName: updated.account_name || 'CampusX User',
+      netKobo: Number(updated.net_kobo || updated.amount_kobo),
+      reference: updated.reference,
+      reason: `CampusX withdrawal ${updated.reference}`,
+    }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
+  }
 
   await logAudit({
     actorId: req.user!.id,
@@ -675,11 +694,11 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
     action: `WITHDRAWAL_${decision}`,
     entityType: 'WITHDRAWAL',
     entityId: withdrawalId,
-    afterState: { decision, reason },
+    afterState: { decision, reason, payout },
     ip: req.ip,
   });
 
-  res.json({ ok: true, withdrawal: updated });
+  res.json({ ok: true, withdrawal: { id: updated.id, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' }, payout });
 });
 
 // ----------------------------------------------------------------------------

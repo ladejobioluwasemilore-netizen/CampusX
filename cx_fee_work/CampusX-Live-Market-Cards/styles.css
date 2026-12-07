@@ -2511,3 +2511,10 @@ body.light .cx-subnav-btn.active{background:#075B3B;border-color:#075B3B;color:#
     flex: 0 0 19px !important;
   }
 }
+
+@keyframes cxShimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.cx-skeleton{position:relative;overflow:hidden;border-radius:14px;background:linear-gradient(90deg,rgba(255,255,255,.04) 25%,rgba(255,255,255,.11) 50%,rgba(255,255,255,.04) 75%);background-size:200% 100%;animation:cxShimmer 1.35s ease-in-out infinite}
+body.light .cx-skeleton{background:linear-gradient(90deg,#e7efe9 25%,#f4faf6 50%,#e7efe9 75%);background-size:200% 100%}
+.cx-skeleton-banner{display:grid;gap:12px;margin-bottom:14px}
+.cx-skeleton-row{height:58px}
+.cx-skeleton-card{height:108px}

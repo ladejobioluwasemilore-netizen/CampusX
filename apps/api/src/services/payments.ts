@@ -97,3 +97,88 @@ export async function verifyPaystackTransaction(reference: string): Promise<{
     status: data.data.status,
   };
 }
+
+const NIGERIAN_BANK_CODES: Record<string, string> = {
+  'access bank': '044',
+  'citibank nigeria': '023',
+  'ecobank nigeria': '050',
+  'fidelity bank': '070',
+  'first bank of nigeria': '011',
+  'fcmb': '214',
+  'globus bank': '00103',
+  'gtbank': '058',
+  'keystone bank': '082',
+  'kuda bank': '50211',
+  'moniepoint mfb': '50515',
+  'opay': '999992',
+  'polaris bank': '076',
+  'providus bank': '101',
+  'stanbic ibtc bank': '221',
+  'standard chartered bank': '068',
+  'sterling bank': '232',
+  'uba': '033',
+  'union bank': '032',
+  'unity bank': '215',
+  'wema bank': '035',
+  'zenith bank': '057',
+};
+
+export async function initiatePaystackBankPayout(params: {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  netKobo: number;
+  reference: string;
+  reason: string;
+}): Promise<{ ok: boolean; transferCode?: string; status: string; message?: string }> {
+  if (!env.PAYSTACK_SECRET_KEY) {
+    return { ok: false, status: 'SKIPPED', message: 'PAYSTACK_SECRET_KEY not configured' };
+  }
+  const bankCode = NIGERIAN_BANK_CODES[params.bankName.trim().toLowerCase()];
+  if (!bankCode) {
+    return { ok: false, status: 'MANUAL_REQUIRED', message: `Unsupported bank code for ${params.bankName}` };
+  }
+
+  const rcRes = await fetch('https://api.paystack.co/transferrecipient', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      type: 'nuban',
+      name: params.accountName,
+      account_number: params.accountNumber,
+      bank_code: bankCode,
+      currency: 'NGN',
+    }),
+  });
+  const rcData = (await rcRes.json()) as { status: boolean; message?: string; data?: { recipient_code: string } };
+  if (!rcRes.ok || !rcData.status || !rcData.data?.recipient_code) {
+    return { ok: false, status: 'RECIPIENT_FAILED', message: rcData.message || 'Could not create transfer recipient' };
+  }
+
+  const trRes = await fetch('https://api.paystack.co/transfer', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      source: 'balance',
+      amount: params.netKobo,
+      recipient: rcData.data.recipient_code,
+      reference: params.reference,
+      reason: params.reason,
+    }),
+  });
+  const trData = (await trRes.json()) as {
+    status: boolean;
+    message?: string;
+    data?: { transfer_code: string; status: string };
+  };
+  if (!trRes.ok || !trData.status || !trData.data) {
+    return { ok: false, status: 'TRANSFER_FAILED', message: trData.message || 'Paystack transfer initiation failed' };
+  }
+  return { ok: true, transferCode: trData.data.transfer_code, status: trData.data.status || 'pending' };
+}

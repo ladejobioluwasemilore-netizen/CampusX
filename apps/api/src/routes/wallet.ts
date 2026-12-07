@@ -8,6 +8,7 @@ import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempot
 import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
 import {
   initializePaystackCheckout,
+  initiatePaystackBankPayout,
   verifyFlutterwaveSignature,
   verifyPaystackSignature,
   verifyPaystackTransaction,
@@ -329,6 +330,17 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
   });
 
   const body = { ok: true, ...result };
+  if (result.status === 'APPROVED') {
+    const payout = await initiatePaystackBankPayout({
+      bankName: d.bankName,
+      accountNumber: d.accountNumber,
+      accountName: d.accountName || req.user!.fullName,
+      netKobo,
+      reference: ref,
+      reason: `CampusX withdrawal ${ref}`,
+    }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
+    Object.assign(body, { payout });
+  }
   await saveIdempotencyResponse(req, res, 201, body);
   res.status(201).json(body);
 }));

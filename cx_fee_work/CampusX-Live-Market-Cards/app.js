@@ -518,7 +518,7 @@ function startMarketSimulation(){
   if(marketSimulationTimer) return;
   const tick=()=>{
     if(!currentUser || document.visibilityState==='hidden')return;
-    markets.forEach(m=>{if(m.status==='Open')simulateMarketTick(m.id);});
+    markets.forEach(m=>{if(m.status==='Open'&&!m.backendSynced)simulateMarketTick(m.id);});
     persist();
     if(state.selectedMarket)refreshMarketDetail(state.selectedMarket);
     refreshMarketCardsLive();refreshSlipLive();refreshOverviewMarketChart();checkPriceAlerts();

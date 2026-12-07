@@ -1173,8 +1173,59 @@
     }
   }
 
+  function initMobileSwipeTabs() {
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+    document.addEventListener('touchstart', function (e) {
+      if (!e.touches || e.touches.length !== 1) return;
+      if (e.target.closest('.cx-bottom-nav, .cx-subnav, input, textarea, select')) return;
+      if (!document.querySelector('.cx-subnav .cx-subnav-btn')) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+      tracking = true;
+    }, { passive: true });
+
+    document.addEventListener('touchend', function (e) {
+      if (!tracking || !e.changedTouches || !e.changedTouches.length) return;
+      tracking = false;
+      const dx = e.changedTouches[0].clientX - startX;
+      const dy = e.changedTouches[0].clientY - startY;
+      if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      const btns = Array.from(document.querySelectorAll('.cx-subnav .cx-subnav-btn'));
+      if (btns.length < 2) return;
+      const activeIdx = btns.findIndex(b => b.classList.contains('active'));
+      if (activeIdx === -1) return;
+      const nextIdx = dx < 0 ? activeIdx + 1 : activeIdx - 1;
+      if (nextIdx >= 0 && nextIdx < btns.length) btns[nextIdx].click();
+    }, { passive: true });
+  }
+
+  let initialHydrationDone = false;
+  function showHydrationSkeletonIfNeeded() {
+    if (initialHydrationDone) return;
+    const content = document.querySelector('.content');
+    if (!content || document.getElementById('cxHydrationSkeleton')) return;
+    const activePage = typeof state !== 'undefined' ? state.page : '';
+    if (activePage !== 'overview' && activePage !== 'wallet' && activePage !== 'markets') return;
+    const sk = document.createElement('div');
+    sk.id = 'cxHydrationSkeleton';
+    sk.className = 'cx-skeleton-banner';
+    sk.innerHTML = '<div class="cx-skeleton cx-skeleton-row"></div><div class="cx-skeleton cx-skeleton-card"></div>';
+    content.prepend(sk);
+    setTimeout(() => {
+      initialHydrationDone = true;
+      document.getElementById('cxHydrationSkeleton')?.remove();
+    }, 8000);
+  }
+
   window.addEventListener('DOMContentLoaded', async function () {
-    syncMarketsFromBackend();
+    initMobileSwipeTabs();
+    showHydrationSkeletonIfNeeded();
+    Promise.resolve(syncMarketsFromBackend()).finally(() => {
+      initialHydrationDone = true;
+      document.getElementById('cxHydrationSkeleton')?.remove();
+    });
     connectLiveWs();
     setInterval(() => {
       if (document.visibilityState === 'visible') {
