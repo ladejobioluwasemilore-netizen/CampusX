@@ -14,6 +14,8 @@ const WATCHLIST_KEY = 'cx_watchlists_v1';
 const ELECTION_CONFIG_KEY = 'cx_election_config_v1';
 const OVERVIEW_MARKET_KEY = 'cx_overview_featured_market_v1';
 const THEME_PREFERENCE_KEY = 'cx_theme_preference_v1';
+const isMobileViewport = () => Boolean((window.matchMedia && window.matchMedia('(max-width: 980px)').matches) || window.innerWidth <= 980);
+const defaultThemePreference = () => (isMobileViewport() ? 'light' : 'system');
 const systemThemeQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 const resolveTheme = preference => preference === 'system' ? (systemThemeQuery?.matches ? 'dark' : 'light') : preference;
 const defaultElectionDate = () => { const d=new Date(); d.setDate(d.getDate()+95); return d.toISOString(); };
@@ -106,7 +108,7 @@ const PAYMENT_CONFIG_KEY='cx_payment_config_v1';
 let paymentConfig=read(PAYMENT_CONFIG_KEY,{bankName:'',accountName:'',accountNumber:'',accountType:'Business'});
 const BENEFICIARIES_KEY='cx_saved_beneficiaries_v1';
 let savedBeneficiaries=read(BENEFICIARIES_KEY,{});
-let state = {page:'landing',filter:'All',search:'',selectedMarket:null,slip:[],slipOpen:false,mobileNav:false,theme:resolveTheme(read(THEME_PREFERENCE_KEY,'system')),themePreference:read(THEME_PREFERENCE_KEY,'system'),welcomeTimer:null,walletHidden:false,walletIdHidden:true,txFilter:'All',txSearch:'',marketSort:'trending',marketChartRange:'ALL',overviewMarketId:read(OVERVIEW_MARKET_KEY,''),overviewTab:'summary',walletTab:'balance'};
+let state = {page:'landing',filter:'All',search:'',selectedMarket:null,slip:[],slipOpen:false,mobileNav:false,theme:resolveTheme(read(THEME_PREFERENCE_KEY,defaultThemePreference())),themePreference:read(THEME_PREFERENCE_KEY,defaultThemePreference()),welcomeTimer:null,walletHidden:false,walletIdHidden:true,txFilter:'All',txSearch:'',marketSort:'trending',marketChartRange:'ALL',overviewMarketId:read(OVERVIEW_MARKET_KEY,''),overviewTab:'summary',walletTab:'balance'};
 function applyTheme(){
  state.theme=resolveTheme(state.themePreference||'system');
  document.body.classList.toggle('light',state.theme==='light');

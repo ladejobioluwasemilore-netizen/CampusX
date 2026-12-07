@@ -967,10 +967,12 @@
       if (typeof currentUser !== 'undefined') currentUser = mappedUser;
       if (typeof wallet !== 'undefined') wallet[mappedUser.id] = wallet[mappedUser.id] || { balance: 0 };
 
-      // Apply persisted settings from database to user account
+      // Apply persisted settings from database to user account (keep mobile light-first unless user explicitly chose light/dark)
       if (me?.display_preferences?.theme && typeof setThemePreference === 'function') {
         const dbTheme = me.display_preferences.theme;
-        if (['system', 'light', 'dark'].includes(dbTheme) && typeof state !== 'undefined' && state.themePreference !== dbTheme) {
+        const isMob = typeof isMobileViewport === 'function' ? isMobileViewport() : window.innerWidth <= 980;
+        const allowDbTheme = dbTheme === 'light' || dbTheme === 'dark' || (dbTheme === 'system' && !isMob);
+        if (allowDbTheme && ['system', 'light', 'dark'].includes(dbTheme) && typeof state !== 'undefined' && state.themePreference !== dbTheme) {
           state.themePreference = dbTheme;
           if (typeof write === 'function' && typeof THEME_PREFERENCE_KEY !== 'undefined') write(THEME_PREFERENCE_KEY, dbTheme);
           if (typeof applyTheme === 'function') applyTheme();
