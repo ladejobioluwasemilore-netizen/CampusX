@@ -229,8 +229,10 @@
       lastMarketsSig = nextSig;
 
       // Authoritative sync: PostgreSQL markets are the single source of truth across all accounts
+      const prevStruct = markets.map(m => `${m.id}:${m.status}:${m.title}`).join('|');
       markets.length = 0;
       mapped.forEach(bm => markets.push(bm));
+      const nextStruct = markets.map(m => `${m.id}:${m.status}:${m.title}`).join('|');
       if (typeof persist === 'function') persist();
 
       // Never wipe DOM while user is typing in an input/textarea/select or inside welcome/auth
@@ -238,13 +240,19 @@
       const isEditing = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
       const detailModalOpen = Boolean(document.querySelector('#modalHost .market-detail-modal'));
       const otherModalOpen = Boolean(document.querySelector('#modalHost .modal-backdrop')) && !detailModalOpen;
-      if (detailModalOpen && typeof marketDetailModal === 'function' && typeof state !== 'undefined' && state.selectedMarket) {
-        marketDetailModal(state.selectedMarket, true);
+      if (detailModalOpen && typeof refreshMarketDetail === 'function' && typeof state !== 'undefined' && state.selectedMarket) {
+        refreshMarketDetail(state.selectedMarket);
       }
-      if (!isEditing && !otherModalOpen && typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
-        const scrollY = window.scrollY;
-        render();
-        window.scrollTo(0, scrollY);
+      if (!isEditing && !otherModalOpen && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
+        if (prevStruct !== nextStruct && typeof render === 'function') {
+          const scrollY = window.scrollY;
+          render();
+          window.scrollTo(0, scrollY);
+        } else {
+          if (typeof refreshMarketCardsLive === 'function') refreshMarketCardsLive();
+          if (typeof refreshOverviewMarketChart === 'function') refreshOverviewMarketChart();
+          if (typeof refreshSlipLive === 'function') refreshSlipLive();
+        }
       }
     } catch {
       // keep existing markets if offline
@@ -384,8 +392,11 @@
           id: n.id,
           userIds: [currentUser.id],
           title: n.title,
-          body: n.message,
-          date: n.created_at,
+          message: n.message,
+          type: String(n.type || 'announcement').toLowerCase(),
+          priority: String(n.type || '').toUpperCase() === 'URGENT' ? 'urgent' : 'normal',
+          sender: 'CampusX Admin',
+          createdAt: n.created_at,
           readBy: n.is_read ? [currentUser.id] : []
         };
         if (idx >= 0) notifications[idx] = mapped;
@@ -397,7 +408,8 @@
         }
       });
       if (typeof write === 'function' && typeof STORE !== 'undefined') write(STORE.notifications, notifications);
-      if (typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
+      if (typeof renderNotificationBadge === 'function') renderNotificationBadge();
+      if (typeof render === 'function' && typeof state !== 'undefined' && state.page === 'notifications') {
         const activeTag = document.activeElement?.tagName;
         if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
           const scrollY = window.scrollY;
@@ -425,7 +437,12 @@
               m.volume = Number(msg.totalVolumeKobo || 0) / 100;
               m.history = (m.history || []).concat(m.outcomes[0]?.price ?? 50).slice(-48);
               if (typeof persist === 'function') persist();
-              if (typeof render === 'function' && typeof state !== 'undefined' && state.page !== 'welcome') render();
+              if (typeof refreshMarketCardsLive === 'function') refreshMarketCardsLive();
+              if (typeof refreshOverviewMarketChart === 'function') refreshOverviewMarketChart();
+              if (typeof refreshSlipLive === 'function') refreshSlipLive();
+              if (typeof state !== 'undefined' && state.selectedMarket === m.id && typeof refreshMarketDetail === 'function') {
+                refreshMarketDetail(m.id);
+              }
             } else {
               syncMarketsFromBackend();
             }
@@ -444,7 +461,20 @@
     } catch {}
   }
 
+  let lastSyncedSessionToken = '';
+  let sessionSyncInFlight = false;
   async function syncSessionToApp(session, enterWorkspace) {
+    if (!session || !session.access_token || !session.user) return;
+    if (sessionSyncInFlight || (session.access_token === lastSyncedSessionToken && typeof currentUser !== 'undefined' && currentUser)) return;
+    sessionSyncInFlight = true;
+    lastSyncedSessionToken = session.access_token;
+    try {
+      return await _syncSessionToAppInner(session, enterWorkspace);
+    } finally {
+      sessionSyncInFlight = false;
+    }
+  }
+  async function _syncSessionToAppInner(session, enterWorkspace) {
     if (!session || !session.access_token || !session.user) return;
     if (enterWorkspace) showImmediateWelcome(session.user);
 
@@ -572,12 +602,16 @@
                 id: n.id,
                 userIds: [mappedUser.id],
                 title: n.title,
-                body: n.message,
-                date: n.created_at,
+                message: n.message,
+                type: String(n.type || 'announcement').toLowerCase(),
+                priority: String(n.type || '').toUpperCase() === 'URGENT' ? 'urgent' : 'normal',
+                sender: 'CampusX Admin',
+                createdAt: n.created_at,
                 readBy: n.is_read ? [mappedUser.id] : []
               });
             }
           });
+          if (typeof renderNotificationBadge === 'function') renderNotificationBadge();
         }
         if (Array.isArray(sg?.suggestions) && typeof suggestions !== 'undefined') {
           sg.suggestions.forEach(s => {
@@ -1232,7 +1266,15 @@
         syncMarketsFromBackend();
         syncNotificationsFromBackend();
       }
-    }, 3000);
+    }, 10000);
+
+    document.addEventListener('click', function (ev) {
+      if (ev.target.closest('.notification-bell') || ev.target.closest('[data-page="notifications"]')) {
+        getToken().then(token => {
+          if (token) apiCall('/api/community/notifications/read-all', { method: 'POST', body: '{}' }, token).catch(() => {});
+        });
+      }
+    });
 
     if (!sb) return;
     const isRecovery = window.location.hash.includes('type=recovery');
@@ -1286,6 +1328,7 @@
         await syncSessionToApp(session, true);
       }
       if (event === 'SIGNED_OUT') {
+        lastSyncedSessionToken = '';
         welcomeTriggeredForSession = false;
         if (typeof currentUser !== 'undefined') currentUser = null;
         if (typeof state !== 'undefined') state.page = 'landing';
