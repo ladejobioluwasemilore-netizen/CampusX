@@ -294,21 +294,25 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
       [userId]
     ),
     pool.query(
-      `SELECT id, bank_name, account_number, account_name, amount_kobo, fee_kobo, net_kobo, status, rejection_reason, created_at
+      `SELECT id, COALESCE(bank_name, bank_code, 'Bank') AS bank_name,
+              COALESCE(account_number, account_number_masked, '') AS account_number,
+              account_name, amount_kobo, fee_kobo,
+              COALESCE(net_kobo, amount_kobo - fee_kobo) AS net_kobo,
+              status, rejection_reason, created_at
        FROM public.withdrawals
        WHERE user_id = $1
        ORDER BY created_at DESC
        LIMIT 30`,
       [userId]
-    ),
+    ).catch((err) => { console.error('admin user withdrawals query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT action, entity_type, entity_id, created_at
        FROM public.audit_logs
-       WHERE actor_id = $1 OR entity_id = $1
+       WHERE actor_id = $1::uuid OR entity_id = $1::text
        ORDER BY created_at DESC
        LIMIT 30`,
       [userId]
-    ),
+    ).catch((err) => { console.error('admin user audit_logs query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT d.id, d.market_id, m.title AS market_title, d.reason, d.status, d.created_at
        FROM public.disputes d
@@ -317,7 +321,7 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
        ORDER BY d.created_at DESC
        LIMIT 20`,
       [userId]
-    ),
+    ).catch((err) => { console.error('admin user disputes query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT id, title, category_slug, status, created_at
        FROM public.market_suggestions
@@ -325,7 +329,7 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
        ORDER BY created_at DESC
        LIMIT 20`,
       [userId]
-    ),
+    ).catch((err) => { console.error('admin user suggestions query error:', err.message); return { rows: [] }; }),
   ]);
 
   res.json({
@@ -398,7 +402,7 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
        LEFT JOIN public.markets m ON m.id = d.market_id
        ORDER BY d.created_at DESC
        LIMIT 50`
-    ),
+    ).catch((err) => { console.error('admin disputes query error:', err.message); return { rows: [] }; }),
   ]);
 
   res.json({

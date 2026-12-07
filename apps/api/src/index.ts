@@ -177,10 +177,16 @@ app.use((err: Error & { status?: number; code?: string }, _req: express.Request,
   res.status(status).json({ error: status >= 500 ? 'Unexpected server error' : err.message });
 });
 
-async function ensureTestingCreditReady() {
+async function ensureSchemaReady() {
   if (!env.DATABASE_URL) return;
   try {
     await pool.query(`ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS test_credit_kobo bigint NOT NULL DEFAULT 0;`);
+    await pool.query(`
+      ALTER TABLE public.withdrawals
+        ADD COLUMN IF NOT EXISTS bank_name text,
+        ADD COLUMN IF NOT EXISTS account_number text,
+        ADD COLUMN IF NOT EXISTS net_kobo bigint;
+    `);
     await pool.query(`
       CREATE OR REPLACE FUNCTION public.grant_testing_trade_credit_on_wallet_insert()
       RETURNS trigger LANGUAGE plpgsql AS $$
@@ -211,7 +217,7 @@ async function ensureTestingCreditReady() {
       WHERE COALESCE(test_credit_kobo, 0) = 0;
     `);
   } catch (err) {
-    console.warn('Testing credit schema sync warning:', (err as Error).message);
+    console.warn('Schema sync warning:', (err as Error).message);
   }
 }
 
@@ -219,9 +225,10 @@ if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   process.on('unhandledRejection', (reason) => console.error('Unhandled rejection:', reason));
   const server = http.createServer(app);
   initLiveMarketWs(server);
-  ensureTestingCreditReady();
-  server.listen(env.PORT, () => {
-    console.log(`CampusX 2.0 API listening on port ${env.PORT} (paymentsMode=${env.PAYMENTS_MODE})`);
+  ensureSchemaReady().finally(() => {
+    server.listen(env.PORT, () => {
+      console.log(`CampusX 2.0 API listening on port ${env.PORT} (paymentsMode=${env.PAYMENTS_MODE})`);
+    });
   });
 }
 

@@ -310,7 +310,7 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
             await client.query(`UPDATE public.price_alerts SET active = false, triggered_at = now() WHERE id = $1`, [al.id]);
             await client.query(
               `INSERT INTO public.notifications (user_id, title, message, type, related_market_id)
-               VALUES ($1, $2, $3, 'PRICE_ALERT', $4)`,
+               VALUES ($1, $2, $3, 'TRADE', $4)`,
               [al.user_id, `Price Alert: ${market.title}`, `${o.code} reached ${newPct.toFixed(1)}% (${al.direction} ${tPct}%)`, marketId]
             );
           }
