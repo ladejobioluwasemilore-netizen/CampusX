@@ -1775,7 +1775,7 @@
           if (m && o && o.id) {
             apiCall('/api/trades', {
               method: 'POST',
-              headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
+              headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + m.id.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 8) },
               body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'BUY', shares: Number(p.shares) || 1 })
             }, token).then(res => {
               if (res?.trade?.balanceAfterKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {

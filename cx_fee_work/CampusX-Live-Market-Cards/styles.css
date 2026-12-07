@@ -3786,12 +3786,20 @@ body:not(.light) .cx-admin-hero {
 .cx-slip-card{display:flex;flex-direction:column;gap:10px;padding:13px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
 body.light .cx-slip-card{background:#f7fbf8;border-color:rgba(7,91,59,.14)}
 .cx-slip-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
-.cx-slip-title-wrap{display:flex;flex-direction:column;gap:5px;min-width:0}
+.cx-slip-title-wrap{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
 .cx-slip-title{font-size:13px;line-height:1.35;color:var(--text)}
-.slip-outcome.is-yes{background:rgba(32,180,134,.18);color:#3be0a9;border:1px solid rgba(32,180,134,.35)}
-.slip-outcome.is-no{background:rgba(239,104,104,.16);color:#ff8a8a;border:1px solid rgba(239,104,104,.35)}
-body.light .slip-outcome.is-yes{background:#e3f6ee;color:#075B3B;border-color:rgba(7,91,59,.24)}
-body.light .slip-outcome.is-no{background:#fdecec;color:#b42318;border-color:rgba(180,35,24,.22)}
+.slip-outcome{display:inline-flex;align-items:center;width:fit-content;padding:3px 10px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.6px;border:none !important}
+.slip-outcome.is-yes{background:rgba(32,180,134,.18);color:#3be0a9;border:none !important}
+.slip-outcome.is-no{background:rgba(239,104,104,.16);color:#ff8a8a;border:none !important}
+body.light .slip-outcome.is-yes{background:#dff4ea;color:#075B3B;border:none !important}
+body.light .slip-outcome.is-no{background:#fde8e8;color:#b42318;border:none !important}
+.cx-slip-card-multi{padding:11px 12px;gap:8px}
+.cx-slip-multi-shares{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cx-slip-multi-shares label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.cx-slip-multi-shares label small{font-weight:500;text-transform:none;letter-spacing:0}
+.cx-slip-stepper.compact{grid-template-columns:34px 66px 34px;gap:5px}
+.cx-slip-stepper.compact .cx-slip-step-btn{height:34px;font-size:16px;border-radius:9px}
+.cx-slip-stepper.compact .cx-slip-qty-input{height:34px;font-size:14px;border-radius:9px}
 .cx-slip-price-line{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted)}
 .cx-slip-price-line strong{color:var(--text);font-size:12px}
 .cx-slip-qty-box{display:grid;gap:8px;padding:10px;border-radius:12px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.08)}
