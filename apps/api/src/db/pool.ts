@@ -10,6 +10,10 @@ export const pool = new pg.Pool({
   connectionTimeoutMillis: 10_000,
 });
 
+pool.on('error', (err) => {
+  console.error('PG pool idle client error:', err.message);
+});
+
 export const supabaseAdmin: SupabaseClient | null =
   env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
     ? createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {

@@ -477,7 +477,7 @@
           });
         });
         merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        merged.slice(0, 120).forEach(item => activityLog.push(item));
+        merged.slice(0, 250).forEach(item => activityLog.push(item));
       }
 
       if (typeof transactions !== 'undefined') {
@@ -610,7 +610,10 @@
         synced.forEach(entry => users.push(entry));
         res.users.forEach(u => {
           if (typeof wallet !== 'undefined') {
-            wallet[u.id] = Object.assign({}, wallet[u.id] || {}, { balance: Number(u.available_kobo || 0) / 100 });
+            const bal = Number(u.available_kobo || 0) / 100;
+            wallet[u.id] = Object.assign({}, wallet[u.id] || {}, {
+              balance: bal > 0 || Number(u.trade_count || 0) > 0 ? bal : 10000
+            });
           }
         });
         if (nextSig !== lastAdminUsersSig) {

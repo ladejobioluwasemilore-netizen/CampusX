@@ -62,7 +62,7 @@ app.use(
   '/api',
   rateLimit({
     windowMs: 60_000,
-    limit: 180,
+    limit: 600,
     standardHeaders: true,
     legacyHeaders: false,
     skip: (req) => req.path === '/ping' || req.path === '/health',

@@ -209,7 +209,13 @@ adminRouter.get('/users', requireAdmin('MANAGE_USERS'), async (_req, res) => {
   const q = await pool.query(
     `SELECT p.id, p.email, p.username, p.full_name, p.campus, p.department, p.level, p.status,
             p.created_at, p.last_login_at,
-            COALESCE(w.available_kobo, 1000000) AS available_kobo,
+            CASE
+              WHEN COALESCE(w.available_kobo, 0) = 0
+                AND COALESCE(tr.trade_count, 0) = 0
+                AND NOT EXISTS (SELECT 1 FROM public.wallet_ledger wl WHERE wl.user_id = p.id)
+              THEN 1000000::bigint
+              ELSE COALESCE(w.available_kobo, 0)::bigint
+            END AS available_kobo,
             COALESCE(tr.trade_count, 0)::int AS trade_count,
             COALESCE(tr.traded_kobo, 0)::bigint AS traded_kobo,
             COALESCE(array_agg(ar.role_code) FILTER (WHERE ar.status = 'ACTIVE'), '{}') AS admin_roles
@@ -240,8 +246,7 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
             p.created_at, p.last_login_at,
             COALESCE(w.available_kobo, 0) AS available_kobo,
             COALESCE(w.reserved_kobo, 0) AS reserved_kobo,
-            COALESCE(w.pending_kobo, 0) AS pending_kobo,
-            COALESCE(w.test_credit_kobo, 0) AS test_credit_kobo
+            COALESCE(w.pending_kobo, 0) AS pending_kobo
      FROM public.profiles p
      LEFT JOIN public.wallets w ON w.user_id = p.id
      WHERE p.id = $1`,
@@ -262,9 +267,9 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
        JOIN public.market_outcomes mo ON mo.id = mp.outcome_id
        WHERE mp.user_id = $1
        ORDER BY mp.updated_at DESC
-       LIMIT 100`,
+       LIMIT 200`,
       [userId]
-    ),
+    ).catch((err) => { console.error('admin user positions query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT t.id, t.market_id, m.title AS market_title, mo.label AS outcome_label,
               t.side, t.shares, t.gross_amount_kobo AS gross_kobo, t.fee_kobo, t.net_amount_kobo AS net_kobo,
@@ -274,25 +279,25 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
        JOIN public.market_outcomes mo ON mo.id = t.outcome_id
        WHERE t.user_id = $1
        ORDER BY t.created_at DESC
-       LIMIT 60`,
+       LIMIT 200`,
       [userId]
-    ),
+    ).catch((err) => { console.error('admin user trades query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT id, entry_type, direction, amount_kobo, balance_after_kobo, reference, created_at
        FROM public.wallet_ledger
        WHERE user_id = $1
        ORDER BY created_at DESC
-       LIMIT 60`,
+       LIMIT 200`,
       [userId]
-    ),
+    ).catch((err) => { console.error('admin user ledger query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT id, provider, reference, amount_kobo, status, created_at
        FROM public.deposits
        WHERE user_id = $1
        ORDER BY created_at DESC
-       LIMIT 30`,
+       LIMIT 100`,
       [userId]
-    ),
+    ).catch((err) => { console.error('admin user deposits query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT id, COALESCE(bank_name, bank_code, 'Bank') AS bank_name,
               COALESCE(account_number, account_number_masked, '') AS account_number,
@@ -332,8 +337,13 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
     ).catch((err) => { console.error('admin user suggestions query error:', err.message); return { rows: [] }; }),
   ]);
 
+  const userRow = { ...userRes.rows[0] };
+  if (Number(userRow.available_kobo || 0) === 0 && ledgerRes.rows.length === 0 && tradesRes.rows.length === 0) {
+    userRow.available_kobo = 1000000;
+  }
+
   res.json({
-    user: userRes.rows[0],
+    user: userRow,
     positions: positionsRes.rows,
     trades: tradesRes.rows,
     ledger: ledgerRes.rows,
@@ -357,24 +367,24 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
        JOIN public.markets m ON m.id = t.market_id
        JOIN public.market_outcomes mo ON mo.id = t.outcome_id
        ORDER BY t.created_at DESC
-       LIMIT 100`
-    ),
+       LIMIT 250`
+    ).catch((err) => { console.error('admin activity trades query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT wl.id, wl.user_id, p.full_name AS user_name, p.email AS user_email,
               wl.entry_type, wl.direction, wl.amount_kobo, wl.balance_after_kobo, wl.reference, wl.created_at
        FROM public.wallet_ledger wl
        JOIN public.profiles p ON p.id = wl.user_id
        ORDER BY wl.created_at DESC
-       LIMIT 100`
-    ),
+       LIMIT 250`
+    ).catch((err) => { console.error('admin activity ledger query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT d.id, d.user_id, p.full_name AS user_name, p.email AS user_email,
               d.provider, d.reference, d.amount_kobo, d.status, d.created_at
        FROM public.deposits d
        JOIN public.profiles p ON p.id = d.user_id
        ORDER BY d.created_at DESC
-       LIMIT 50`
-    ),
+       LIMIT 100`
+    ).catch((err) => { console.error('admin activity deposits query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT mp.id, mp.user_id, p.full_name AS user_name, mp.market_id, m.title AS market_title,
               m.status AS market_status, mo.label AS outcome_label, mp.shares,
@@ -384,16 +394,16 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
        JOIN public.markets m ON m.id = mp.market_id
        JOIN public.market_outcomes mo ON mo.id = mp.outcome_id
        ORDER BY mp.updated_at DESC
-       LIMIT 200`
-    ),
+       LIMIT 300`
+    ).catch((err) => { console.error('admin activity positions query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT al.id, al.actor_id, p.full_name AS actor_name, p.email AS actor_email,
               al.action, al.entity_type, al.entity_id, al.created_at
        FROM public.audit_logs al
        LEFT JOIN public.profiles p ON p.id = al.actor_id
        ORDER BY al.created_at DESC
-       LIMIT 100`
-    ),
+       LIMIT 250`
+    ).catch((err) => { console.error('admin activity audit query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT d.id, d.user_id, p.full_name AS user_name, d.market_id, m.title AS market_title,
               d.reason, d.status, d.resolution_notes, d.created_at
