@@ -230,8 +230,21 @@
 
       // Authoritative sync: PostgreSQL markets are the single source of truth across all accounts
       const prevStruct = markets.map(m => `${m.id}:${m.status}:${m.title}`).join('|');
+      const prevById = new Map(markets.map(m => [m.id, m]));
       markets.length = 0;
-      mapped.forEach(bm => markets.push(bm));
+      mapped.forEach(bm => {
+        const prev = prevById.get(bm.id);
+        const serverPricesKey = bm.outcomes.map(o => `${o.name}:${o.price}`).join(',');
+        if (prev && prev._serverPricesKey === serverPricesKey) {
+          bm.outcomes = prev.outcomes;
+          bm.history = prev.history;
+          bm.outcomeHistory = prev.outcomeHistory;
+          bm.referencePrices = prev.referencePrices;
+          bm.lastMove = prev.lastMove;
+        }
+        bm._serverPricesKey = serverPricesKey;
+        markets.push(bm);
+      });
       const nextStruct = markets.map(m => `${m.id}:${m.status}:${m.title}`).join('|');
       if (typeof persist === 'function') persist();
 
@@ -548,8 +561,13 @@
 
       apiCall('/api/wallet', { method: 'GET' }, token).then(w => {
         if (w?.wallet && typeof wallet !== 'undefined') {
+          const serverTestCredit = Number(w.wallet.test_credit_kobo || 0) / 100;
+          const baseBal = Number(w.wallet.available_kobo || 0) / 100;
+          const testingCredit = typeof TESTING_TRADE_CREDIT_NGN !== 'undefined' ? TESTING_TRADE_CREDIT_NGN : 10000;
           wallet[mappedUser.id] = Object.assign({}, wallet[mappedUser.id], {
-            balance: Number(w.wallet.available_kobo || 0) / 100
+            balance: serverTestCredit > 0 ? baseBal : baseBal + testingCredit,
+            testCreditApplied: true,
+            nonWithdrawableTestCredit: serverTestCredit > 0 ? serverTestCredit : testingCredit
           });
           if (Array.isArray(w.ledger) && typeof transactions !== 'undefined') {
             w.ledger.forEach(l => {

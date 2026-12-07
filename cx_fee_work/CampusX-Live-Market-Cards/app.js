@@ -86,6 +86,22 @@ let communityPosts=read(COMMUNITY_KEY,[]), disputes=read(DISPUTES_KEY,[]), price
 let tourStep=0;
 let marketLiveTimer=null;
 const WITHDRAWAL_FEE_RATE=0.08;
+// Temporary testing trade credit — remove when going live
+const TESTING_TRADE_CREDIT_NGN=10000;
+function ensureTestingTradeCredit(userId){
+ if(!userId)return;
+ wallet[userId]=wallet[userId]||{balance:0};
+ if(!wallet[userId].testCreditApplied){
+  wallet[userId].balance=Math.max(0,Number(wallet[userId].balance)||0)+TESTING_TRADE_CREDIT_NGN;
+  wallet[userId].testCreditApplied=true;
+  wallet[userId].nonWithdrawableTestCredit=TESTING_TRADE_CREDIT_NGN;
+  write(STORE.wallet,wallet);
+ }else if(wallet[userId].nonWithdrawableTestCredit==null){
+  wallet[userId].nonWithdrawableTestCredit=TESTING_TRADE_CREDIT_NGN;
+ }
+}
+users.forEach(u=>ensureTestingTradeCredit(u.id));
+if(currentUser?.id)ensureTestingTradeCredit(currentUser.id);
 const PAYMENT_CONFIG_KEY='cx_payment_config_v1';
 let paymentConfig=read(PAYMENT_CONFIG_KEY,{bankName:'',accountName:'',accountNumber:'',accountType:'Business'});
 const BENEFICIARIES_KEY='cx_saved_beneficiaries_v1';
@@ -367,7 +383,7 @@ function walletPage(){
  <section class="cx-wallet-hero cx-wallet-hero-premium">
   <div class="cx-wallet-hero-top"><div><span class="cx-wallet-kicker">${icon('shield',13)} CAMPUSX WALLET</span><span class="cx-wallet-status"><i></i> Account active</span></div><button class="cx-wallet-eye" data-action="toggle-wallet-balance" aria-label="${state.walletHidden?'Show':'Hide'} balance">${icon('eye',17)} ${state.walletHidden?'Show balance':'Hide balance'}</button></div>
   <div class="cx-wallet-label">AVAILABLE TO USE</div><div class="cx-wallet-balance">${shown}</div>
-  <div class="cx-wallet-balance-meta">Spendable funds in your CampusX wallet</div>
+  <div class="cx-wallet-balance-meta">Spendable funds in your CampusX wallet · Includes ₦10,000 testing credit (trade simulation only, non-withdrawable)</div>
   <div class="cx-wallet-hero-bottom"><div><small>WALLET HOLDER</small><strong>${esc(currentUser.name)}</strong></div><div class="cx-wallet-id-block"><small>WALLET ID</small><strong>${state.walletIdHidden?'••••••••••':walletId}</strong><button type="button" class="cx-wallet-id-toggle" data-action="toggle-wallet-id" aria-label="${state.walletIdHidden?'Show':'Hide'} wallet ID" title="${state.walletIdHidden?'Show':'Hide'} wallet ID">${icon(state.walletIdHidden?'eye':'eye-off',15)}</button></div></div><div class="cx-wallet-watermark">₦</div>
  </section>
  <div class="cx-wallet-actions"><button class="cx-wallet-action primary" data-action="deposit"><span>${icon('arrow',19)}</span><b>Add money</b><small>Fund your wallet</small></button><button class="cx-wallet-action" data-action="withdraw"><span>${icon('arrow',19)}</span><b>Withdraw</b><small>Send funds to bank</small></button><button class="cx-wallet-action" data-page="transactions"><span>${icon('receipt',19)}</span><b>Activity</b><small>View transactions</small></button></div>
@@ -467,8 +483,41 @@ function helpPage(){const faqs=[['How do market prices work?','Prices represent 
 function resolutionPage(){const resolved=markets.filter(m=>['Resolved','Voided'].includes(m.status)).sort((a,b)=>new Date(b.resolvedAt||b.closeDate)-new Date(a.resolvedAt||a.closeDate));return `${pageHead('OFFICIAL OUTCOMES','Results & <span>resolutions.</span>','Review completed markets, published outcomes and the stated resolution criteria.')}<div class="panel cx-essential-notice"><b>Resolution transparency</b><p>Each market should be settled using its published rules and official source. If a result is missing or disputed, contact support rather than assuming an outcome.</p></div>${resolved.length?resolved.map(m=>`<article class="cx-resolution-row"><div><span class="eyebrow">${esc(m.category)} · ${esc(m.college||'Campus-wide')}</span><h3>${esc(m.title)}</h3><p>${esc(m.rules||m.description||'Resolution criteria not supplied.')}</p><small>Source: ${esc(m.source||'Not recorded')}</small></div><div class="cx-resolution-status"><b>${esc(m.status)}</b><small>${m.resolvedAt?new Date(m.resolvedAt).toLocaleDateString('en-NG'):'Resolution date not recorded'}</small>${m.outcomes?.length?m.outcomes.map(o=>`<small>${esc(o.name)} · ${Number(o.price)}%</small>`).join(''):''}</div></article>`).join(''):'<div class="panel"><div class="empty-state"><div class="empty-icon">✓</div><h3>No resolved markets yet</h3><p>Official results and resolution records will appear here once markets are settled.</p><button class="btn secondary" data-page="markets">Explore markets</button></div></div>'}`;}
 function policiesPage(){return `${pageHead('CAMPUSX INFORMATION','Rules, fees & <span>policies.</span>','Understand participation, pricing, wallet handling and market resolution.')}<div class="cx-policy-stack"><section class="panel"><h3>Market participation rules</h3><ul><li>Read the full market question, closing date and resolution criteria before participating.</li><li>Only use the official result source stated on the market.</li><li>Market prices can move and are not guarantees of a particular result.</li><li>Resolved and voided positions are handled according to the market's published rules.</li></ul></section><section class="panel"><h3>Fees & wallet handling</h3><ul><li>Any applicable fee must be displayed before a wallet request is confirmed.</li><li>Pending deposits and withdrawals remain subject to review and payment-provider verification.</li><li>Never share your password, wallet PIN or full payment-card details with support.</li></ul></section><section class="panel"><h3>Responsible participation</h3><ul><li>Only participate if eligible under applicable law and CampusX rules.</li><li>Set personal limits and do not use money needed for essential expenses.</li><li>CampusX must not present outcomes as guaranteed returns.</li></ul></section><section class="panel"><h3>Privacy & service status</h3><p>These policy summaries are informational and do not replace the final legal terms and privacy notice. Before enabling real-money services, CampusX must publish reviewed legal terms, privacy disclosures, eligibility rules and applicable regulatory information.</p><button class="btn secondary" data-page="privacy">Privacy & account management</button></section></div>`;}
 
-function bottomNav(){const items=[['overview','home','Overview'],['markets','chart','Markets'],['positions','briefcase','Positions'],['wallet','wallet','Wallet'],['transactions','receipt','Activity']];return `<nav class="cx-bottom-nav" aria-label="Dashboard navigation">${items.map(([p,ic,label])=>`<button type="button" class="cx-bottom-nav-btn ${state.page===p?'active':''}" data-page="${p}">${icon(ic,18)}<span>${label}</span></button>`).join('')}</nav>`;}
-function render(){applyTheme();const app=$('#app');if(state.page==='landing'){app.innerHTML=landing();startHeroRotation();initScrollReveals();return;}if(state.page==='login'||state.page==='register'){app.innerHTML=authPage(state.page);bindPageEvents();return;}if(state.page==='welcome'){app.innerHTML=welcomePage();bindPageEvents();return;}if(!currentUser){state.page='login';app.innerHTML=authPage('login');return;}startMarketSimulation();if(state.page==='admin'&&!isAdmin())state.page='overview';const pages={overview:overviewPage,markets:marketsPage,watchlist:watchlistPage,calendar:calendarPage,leaderboard:leaderboardPage,community:communityPage,alerts:alertsPage,support:supportPage,positions:positionsPage,wallet:walletPage,transactions:transactionsPage,suggestion:suggestionPage,profile:profilePage,settings:settingsPage,activity:activityPage,notifications:notificationCentrePage,security:securityPage,privacy:privacyPage,help:helpPage,resolutions:resolutionPage,policies:policiesPage,admin:adminPage};app.innerHTML=`<div class="app-shell">${sidebar()}<main class="main-area">${topbar()}<div class="content">${(pages[state.page]||overviewPage)()}</div></main>${bottomNav()}<div class="mobile-overlay ${state.mobileNav?'show':''}" data-action="close-menu"></div>${state.slip.length?slipFab():''}${state.slip.length?slipPanel():''}</div>`;bindPageEvents();}
+function bottomNav(){const items=[['overview','home','Overview'],['markets','chart','Markets'],['positions','briefcase','Positions'],['wallet','wallet','Wallet'],['transactions','receipt','Activity']];return `<nav class="cx-bottom-nav" aria-label="Dashboard navigation"><span class="cx-bottom-nav-glass" aria-hidden="true"></span>${items.map(([p,ic,label])=>`<button type="button" class="cx-bottom-nav-btn ${state.page===p?'active':''}" data-page="${p}">${icon(ic,18)}<span>${label}</span></button>`).join('')}</nav>`;}
+function positionBottomNavGlass(animate=true){
+ const nav=$('.cx-bottom-nav');if(!nav)return;
+ const glass=nav.querySelector('.cx-bottom-nav-glass');
+ const active=nav.querySelector('.cx-bottom-nav-btn.active')||nav.querySelector('.cx-bottom-nav-btn');
+ if(!glass||!active)return;
+ const place=(el)=>{
+  glass.style.width=`${el.offsetWidth}px`;
+  glass.style.height=`${el.offsetHeight}px`;
+  glass.style.transform=`translate3d(${el.offsetLeft}px, 0, 0)`;
+  glass.style.opacity='1';
+ };
+ const prevPage=state.prevBottomPage;
+ const prevBtn=prevPage?nav.querySelector(`.cx-bottom-nav-btn[data-page="${CSS.escape(prevPage)}"]`):null;
+ if(animate&&prevBtn&&prevBtn!==active){
+  const savedTransition=glass.style.transition;
+  glass.style.transition='none';
+  place(prevBtn);
+  void glass.offsetWidth;
+  glass.style.transition=savedTransition||'';
+  requestAnimationFrame(()=>{
+   place(active);
+   active.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+  });
+ }else{
+  const savedTransition=glass.style.transition;
+  glass.style.transition='none';
+  place(active);
+  void glass.offsetWidth;
+  glass.style.transition=savedTransition||'';
+ }
+ state.prevBottomPage=state.page;
+}
+window.addEventListener('resize',()=>positionBottomNavGlass(false));
+function render(){applyTheme();const app=$('#app');if(state.page==='landing'){app.innerHTML=landing();startHeroRotation();initScrollReveals();return;}if(state.page==='login'||state.page==='register'){app.innerHTML=authPage(state.page);bindPageEvents();return;}if(state.page==='welcome'){app.innerHTML=welcomePage();bindPageEvents();return;}if(!currentUser){state.page='login';app.innerHTML=authPage('login');return;}ensureTestingTradeCredit(currentUser.id);startMarketSimulation();if(state.page==='admin'&&!isAdmin())state.page='overview';const pages={overview:overviewPage,markets:marketsPage,watchlist:watchlistPage,calendar:calendarPage,leaderboard:leaderboardPage,community:communityPage,alerts:alertsPage,support:supportPage,positions:positionsPage,wallet:walletPage,transactions:transactionsPage,suggestion:suggestionPage,profile:profilePage,settings:settingsPage,activity:activityPage,notifications:notificationCentrePage,security:securityPage,privacy:privacyPage,help:helpPage,resolutions:resolutionPage,policies:policiesPage,admin:adminPage};app.innerHTML=`<div class="app-shell">${sidebar()}<main class="main-area">${topbar()}<div class="content">${(pages[state.page]||overviewPage)()}</div></main>${bottomNav()}<div class="mobile-overlay ${state.mobileNav?'show':''}" data-action="close-menu"></div>${state.slip.length?slipFab():''}${state.slip.length?slipPanel():''}</div>`;bindPageEvents();requestAnimationFrame(()=>positionBottomNavGlass(true));}
 let revealObserver=null;
 function initScrollReveals(){
  const app=$('#app');if(!app)return;
@@ -518,7 +567,7 @@ function startMarketSimulation(){
   if(marketSimulationTimer) return;
   const tick=()=>{
     if(!currentUser || document.visibilityState==='hidden')return;
-    markets.forEach(m=>{if(m.status==='Open'&&!m.backendSynced)simulateMarketTick(m.id);});
+    markets.forEach(m=>{if(m.status==='Open')simulateMarketTick(m.id);});
     persist();
     if(state.selectedMarket)refreshMarketDetail(state.selectedMarket);
     refreshMarketCardsLive();refreshSlipLive();refreshOverviewMarketChart();checkPriceAlerts();
@@ -589,9 +638,9 @@ function depositModal(){
  transactions.unshift(tx);transactionAudit(tx,'Submitted','Deposit request created');persist();logActivity('Deposit request submitted',`${tx.id} · ${money(amount)} · ${tx.method}`);closeModal();render();toast(`Request submitted · ${tx.id}`);};
 }
 function withdrawModal(){
- const bal=Math.max(0,Number(wallet[currentUser.id]?.balance||0)),maxGross=Math.floor(bal*100)/100,bankOptions=['Access Bank','Citibank Nigeria','Ecobank Nigeria','Fidelity Bank','First Bank of Nigeria','FCMB','Globus Bank','GTBank','Keystone Bank','Kuda Bank','Moniepoint MFB','OPay','Polaris Bank','Providus Bank','Stanbic IBTC Bank','Standard Chartered Bank','Sterling Bank','UBA','Union Bank','Unity Bank','Wema Bank','Zenith Bank','Other'];
- if(bal<500){modal(`<div class="money-flow-head"><div class="money-flow-icon withdraw">${icon('trendingUp',18)}</div><div><div class="eyebrow">CAMPUSX · PAYOUT</div><h2>Withdraw funds</h2><p>Your available wallet balance is ${money(bal)}.</p></div></div><div class="money-config-warning"><strong>${bal<=0?'No available funds':'Minimum withdrawal is ₦500'}</strong><p>${bal<=0?'Add funds to your CampusX wallet before submitting a withdrawal.':'Your available balance is below the minimum withdrawal amount.'}</p></div><button class="btn money-submit" data-action="deposit">Add funds ${icon('arrowRight',15)}</button>`,'money-flow-modal');return;}
- modal(`<div class="money-flow-head"><div class="money-flow-icon withdraw">${icon('trendingUp',18)}</div><div><div class="eyebrow">CAMPUSX · PAYOUT</div><h2>Withdraw funds</h2><p>Choose where your available wallet funds should go.</p></div></div><div class="money-available-strip"><span>AVAILABLE TO WITHDRAW</span><strong>${money(bal)}</strong></div>
+ const bal=Math.max(0,Number(wallet[currentUser.id]?.balance||0)),nonWithdrawable=Math.max(0,Number(wallet[currentUser.id]?.nonWithdrawableTestCredit??TESTING_TRADE_CREDIT_NGN)),withdrawable=Math.max(0,bal-nonWithdrawable),maxGross=Math.floor(withdrawable*100)/100,bankOptions=['Access Bank','Citibank Nigeria','Ecobank Nigeria','Fidelity Bank','First Bank of Nigeria','FCMB','Globus Bank','GTBank','Keystone Bank','Kuda Bank','Moniepoint MFB','OPay','Polaris Bank','Providus Bank','Stanbic IBTC Bank','Standard Chartered Bank','Sterling Bank','UBA','Union Bank','Unity Bank','Wema Bank','Zenith Bank','Other'];
+ if(withdrawable<500){modal(`<div class="money-flow-head"><div class="money-flow-icon withdraw">${icon('trendingUp',18)}</div><div><div class="eyebrow">CAMPUSX · PAYOUT</div><h2>Withdraw funds</h2><p>Wallet balance: ${money(bal)} · Withdrawable: ${money(withdrawable)}.</p></div></div><div class="money-config-warning"><strong>${withdrawable<=0?'No withdrawable funds':'Minimum withdrawal is ₦500'}</strong><p>${nonWithdrawable>0?`Your ${money(nonWithdrawable)} testing trade credit is for simulating trades only and cannot be withdrawn. ` : ''}${withdrawable<=0?'Deposit real funds to withdraw.':'Your withdrawable balance is below ₦500.'}</p></div><button class="btn money-submit" data-action="deposit">Add funds ${icon('arrowRight',15)}</button>`,'money-flow-modal');return;}
+ modal(`<div class="money-flow-head"><div class="money-flow-icon withdraw">${icon('trendingUp',18)}</div><div><div class="eyebrow">CAMPUSX · PAYOUT</div><h2>Withdraw funds</h2><p>Choose where your withdrawable wallet funds should go.</p></div></div><div class="money-available-strip"><span>AVAILABLE TO WITHDRAW (${money(nonWithdrawable)} TEST CREDIT LOCKED)</span><strong>${money(withdrawable)}</strong></div>
  <form id="withdrawForm" class="money-flow-form"><div class="field"><label>Amount to withdraw</label><div class="money-input-wrap"><span>₦</span><input type="number" name="amount" min="500" max="${maxGross}" step="0.01" required placeholder="5,000"></div><small>Enter the total amount to deduct from your wallet · Minimum ₦500 · Maximum ${money(maxGross)}</small></div><div class="money-quick-amounts">${[1000,2000,5000,10000].filter(v=>v<=maxGross).map(v=>`<button type="button" data-withdraw-preset="${v}">${money(v).replace('.00','')}</button>`).join('')}<button type="button" data-withdraw-max>Max</button></div>
  <div class="field"><label>Withdrawal method</label><select name="method" id="withdrawMethod"><option value="bank">Bank Payout (Payment Gateway)</option></select></div><div id="withdrawMethodFields"></div>
  <div class="fee-breakdown money-fee-breakdown" id="withdrawFeePreview"><div><span>Amount to withdraw</span><strong>₦0.00</strong></div><div><span>Withdrawal fee (8%)</span><strong>₦0.00</strong></div><div class="money-fee-total"><span>You will receive</span><strong>₦0.00</strong></div></div>
@@ -602,7 +651,7 @@ function withdrawModal(){
  else if(method.value==='card'){fields.innerHTML=`<div class="money-config-warning"><strong>Card payouts require provider tokenisation.</strong><p>CampusX will use a provider-hosted flow. Do not enter or store card number, expiry, CVV or PIN in this browser-only version.</p></div><button type="button" class="btn secondary" disabled>Card withdrawals unavailable until provider integration</button>`;}
  else {fields.innerHTML=`<div class="field"><label>Recipient username or email</label><input name="recipient" required placeholder="@username or email"></div><div class="field"><label>Transfer note (optional)</label><input name="transferNote" maxlength="120" placeholder="Optional note"></div><p class="money-security-note">This is an internal CampusX wallet transfer and will remain pending until an admin approves it.</p>`;}};
  method.addEventListener('change',draw);draw();amountInput.addEventListener('input',update);$$('[data-withdraw-preset]').forEach(b=>b.addEventListener('click',()=>{amountInput.value=b.dataset.withdrawPreset;update();}));$('[data-withdraw-max]')?.addEventListener('click',()=>{amountInput.value=maxGross;update();});
- form.onsubmit=e=>{e.preventDefault();if(!wallet[currentUser.id]?.pinHash){toast('Set a wallet PIN before withdrawing.');return;}if(!form.reportValidity())return;const d=Object.fromEntries(new FormData(form));if(wallet[currentUser.id].pinHash!==hashPassword(d.walletPin||'')){toast('Wallet PIN is incorrect.');return;}const requestedAmount=Number(d.amount),fee=Math.round(requestedAmount*WITHDRAWAL_FEE_RATE*100)/100,amount=Math.max(0,requestedAmount-fee),totalDebit=requestedAmount;if(requestedAmount<500||requestedAmount>maxGross||totalDebit>bal){toast('The withdrawal amount exceeds your available wallet balance.');return;}if(d.method==='card'){toast('Card payouts will be enabled after payment-provider integration.');return;}let tx={id:makeTransactionId(),userId:currentUser.id,userName:currentUser.name,userEmail:currentUser.email,type:'Withdrawal',amount,requestedAmount,fee,totalDebit,status:'Pending',method:'Bank transfer',reference:'',createdAt:new Date().toISOString(),date:new Date().toISOString(),reviewHistory:[]};
+ form.onsubmit=e=>{e.preventDefault();if(!wallet[currentUser.id]?.pinHash){toast('Set a wallet PIN before withdrawing.');return;}if(!form.reportValidity())return;const d=Object.fromEntries(new FormData(form));if(wallet[currentUser.id].pinHash!==hashPassword(d.walletPin||'')){toast('Wallet PIN is incorrect.');return;}const requestedAmount=Number(d.amount),fee=Math.round(requestedAmount*WITHDRAWAL_FEE_RATE*100)/100,amount=Math.max(0,requestedAmount-fee),totalDebit=requestedAmount;if(requestedAmount<500||requestedAmount>maxGross||totalDebit>withdrawable){toast('The withdrawal amount exceeds your withdrawable balance (testing credit cannot be withdrawn).');return;}if(d.method==='card'){toast('Card payouts will be enabled after payment-provider integration.');return;}let tx={id:makeTransactionId(),userId:currentUser.id,userName:currentUser.name,userEmail:currentUser.email,type:'Withdrawal',amount,requestedAmount,fee,totalDebit,status:'Pending',method:'Bank transfer',reference:'',createdAt:new Date().toISOString(),date:new Date().toISOString(),reviewHistory:[]};
  if(d.method==='bank'){if(!/^[0-9]{10}$/.test(String(d.accountNumber||''))||!d.bank){toast('Enter a valid bank and 10-digit account number.');return;}tx.method=d.bank;tx.bank=d.bank;tx.accountNumber=d.accountNumber;tx.accountVerificationStatus='Awaiting provider verification';tx.status='Pending account verification';}
  else {const recipient=users.find(u=>normalizeEmail(u.email)===normalizeEmail(d.recipient)||String(u.username||'').toLowerCase()===String(d.recipient||'').replace(/^@/,'').toLowerCase());if(!recipient||recipient.id===currentUser.id){toast('Enter a valid CampusX recipient account.');return;}tx.method='CampusX internal transfer';tx.recipientId=recipient.id;tx.recipientName=recipient.name;tx.reference=d.transferNote?.trim()||'Internal wallet transfer';tx.status='Pending admin approval';}
  wallet[currentUser.id].balance-=totalDebit;transactionAudit(tx,'Submitted','Withdrawal request created; funds reserved from available balance');transactions.unshift(tx);persist();logActivity('Withdrawal request submitted',`${tx.id} · ${money(amount)} payout after ${money(fee)} fee · ${tx.method}`);closeModal();render();toast(`Withdrawal request submitted · ${tx.id}`);};

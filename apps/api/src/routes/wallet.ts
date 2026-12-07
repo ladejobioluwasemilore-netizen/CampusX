@@ -279,8 +279,8 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
   const ref = `wd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const result = await withTransaction(async (client) => {
-    const wRes = await client.query<{ id: string; available_kobo: string; wallet_pin_hash: string | null }>(
-      `SELECT id, available_kobo, wallet_pin_hash FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
+    const wRes = await client.query<{ id: string; available_kobo: string; test_credit_kobo?: string; wallet_pin_hash: string | null }>(
+      `SELECT id, available_kobo, COALESCE(test_credit_kobo, 0) AS test_credit_kobo, wallet_pin_hash FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
       [req.user!.id]
     );
     if (!wRes.rowCount) throw Object.assign(new Error('Wallet not found'), { status: 404 });
@@ -292,8 +292,16 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
     if (!pinOk) {
       throw Object.assign(new Error('Wallet PIN is incorrect'), { status: 403 });
     }
-    if (Number(w.available_kobo) < amountKobo) {
-      throw Object.assign(new Error('Insufficient wallet balance'), { status: 400 });
+    const withdrawableKobo = Math.max(0, Number(w.available_kobo) - Number(w.test_credit_kobo ?? 0));
+    if (withdrawableKobo < amountKobo) {
+      throw Object.assign(
+        new Error(
+          Number(w.test_credit_kobo ?? 0) > 0
+            ? 'The ₦10,000 testing credit is for simulating trades only and cannot be withdrawn.'
+            : 'Insufficient wallet balance'
+        ),
+        { status: 400 }
+      );
     }
 
     const ledger = await postLedgerEntry({

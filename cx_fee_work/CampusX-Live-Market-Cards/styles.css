@@ -3692,3 +3692,86 @@ body:not(.light) .cx-admin-hero {
                 0 2px 10px rgba(29, 138, 98, 0.08) !important;
   }
 }
+
+
+/* ==========================================================================
+   Scrollable Liquid Glass Bottom Nav Pill & Dashboard Polish
+   ========================================================================== */
+@media (max-width: 980px) {
+  .cx-bottom-nav {
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cx-bottom-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .cx-bottom-nav-glass {
+    position: absolute;
+    left: 0;
+    top: 6px;
+    z-index: 0;
+    border-radius: 22px;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(135deg, rgba(61, 184, 135, 0.24), rgba(114, 219, 174, 0.14));
+    border: 1px solid rgba(114, 219, 174, 0.25);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 14px rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    transition: transform 0.38s cubic-bezier(0.32, 1.35, 0.58, 1),
+                width 0.32s cubic-bezier(0.32, 1.35, 0.58, 1),
+                opacity 0.2s ease;
+  }
+  body.light .cx-bottom-nav-glass {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(229, 242, 235, 0.72));
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 14px rgba(24, 48, 36, 0.08);
+  }
+  .cx-bottom-nav-btn {
+    z-index: 1;
+    background: transparent !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
+  .cx-bottom-nav-btn.active {
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--cx-accent-text) !important;
+  }
+  body.light .cx-bottom-nav-btn.active {
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--cx-accent) !important;
+  }
+}
+
+/* Dashboard UI Refinements: smoother spacing, card consistency & hover states */
+.page-heading {
+  padding-bottom: 4px;
+}
+.market-card {
+  display: flex;
+  flex-direction: column;
+}
+.market-card .market-foot {
+  margin-top: auto;
+  padding-top: 12px;
+}
+.cx-wallet-summary,
+.cx-wallet-balance-breakdown > div {
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.cx-wallet-summary:hover,
+.cx-wallet-balance-breakdown > div:hover {
+  border-color: var(--cx-border-strong);
+}
+.cx-position-card {
+  border-radius: 18px;
+}
+.cx-position-status {
+  border-radius: 99px;
+  font-weight: 700;
+}
