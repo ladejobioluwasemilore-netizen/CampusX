@@ -359,7 +359,11 @@
       lastPortfolioSig = nextSig;
 
       for (let i = positions.length - 1; i >= 0; i--) {
-        if (positions[i].userId === currentUser.id && positions[i].__backendSelf) positions.splice(i, 1);
+        const pos = positions[i];
+        if (pos.userId !== currentUser.id) continue;
+        const hasUuidMarket = (Array.isArray(pos.marketIds) && pos.marketIds.some(id => UUID_RE.test(id || ''))) ||
+          (Array.isArray(pos.selections) && pos.selections.some(s => UUID_RE.test(s?.marketId || '')));
+        if (pos.__backendSelf || hasUuidMarket) positions.splice(i, 1);
       }
       pRes.positions.forEach(bp => {
         const idx = positions.findIndex(x => x.id === bp.id);
@@ -1723,7 +1727,13 @@
         syncWalletFromBackend(token, true);
         syncPortfolioFromBackend(token, true);
         showMsg(`Sold ${shares} shares · Proceeds ₦${(Number(res?.trade?.netKobo || 0) / 100).toLocaleString('en-NG')}`);
-      }).catch(err => showMsg(err.message));
+      }).catch(err => {
+        if (/insufficient shares/i.test(err?.message || '')) {
+          syncPortfolioFromBackend(token, true);
+          if (typeof closeModal === 'function') closeModal();
+        }
+        showMsg(err.message);
+      });
       return;
     }
 
