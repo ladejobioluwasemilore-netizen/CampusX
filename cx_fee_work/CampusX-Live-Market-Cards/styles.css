@@ -2518,3 +2518,987 @@ body.light .cx-skeleton{background:linear-gradient(90deg,#e7efe9 25%,#f4faf6 50%
 .cx-skeleton-banner{display:grid;gap:12px;margin-bottom:14px}
 .cx-skeleton-row{height:58px}
 .cx-skeleton-card{height:108px}
+
+
+/* ==========================================================================
+   CampusX Unified Soft Palette, Scrollable Nav & Dashboard UI Polish
+   ========================================================================== */
+:root {
+  --cx-bg: #0b1114;
+  --cx-surface: #121b1f;
+  --cx-surface-2: #172227;
+  --cx-surface-3: #1d2b31;
+  --cx-border: rgba(220, 235, 228, 0.09);
+  --cx-border-strong: rgba(220, 235, 228, 0.16);
+  --cx-text: #eaf1ed;
+  --cx-text-secondary: #b6c7bf;
+  --cx-muted: #82988e;
+  --cx-accent: #34c78d;
+  --cx-accent-hover: #42d49b;
+  --cx-accent-soft: rgba(52, 199, 141, 0.13);
+  --cx-accent-text: #6ee7b7;
+  --cx-danger: #e57373;
+  --cx-danger-soft: rgba(229, 115, 115, 0.13);
+  --cx-warn: #e6b95c;
+  --cx-shadow: 0 10px 30px rgba(0, 0, 0, 0.24);
+  --cx-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.16);
+
+  /* Remap legacy tokens so all existing rules inherit softer tones */
+  --panel: var(--cx-surface);
+  --panel2: var(--cx-surface-2);
+  --panel3: var(--cx-surface-3);
+  --line: var(--cx-border);
+  --text: var(--cx-text);
+  --muted: var(--cx-muted);
+  --lime: var(--cx-accent-text);
+  --mint: var(--cx-accent);
+  --red: var(--cx-danger);
+}
+
+body.light {
+  --cx-bg: #f4f7f5;
+  --cx-surface: #ffffff;
+  --cx-surface-2: #f7faf8;
+  --cx-surface-3: #edf4ef;
+  --cx-border: rgba(20, 45, 34, 0.08);
+  --cx-border-strong: rgba(20, 45, 34, 0.15);
+  --cx-text: #17241e;
+  --cx-text-secondary: #43594e;
+  --cx-muted: #6c8176;
+  --cx-accent: #128a5d;
+  --cx-accent-hover: #0f764f;
+  --cx-accent-soft: #e7f5ee;
+  --cx-accent-text: #0f764f;
+  --cx-danger: #cf4f4f;
+  --cx-danger-soft: #fdf1f0;
+  --cx-warn: #b57f1b;
+  --cx-shadow: 0 8px 26px rgba(18, 42, 30, 0.06);
+  --cx-shadow-sm: 0 3px 10px rgba(18, 42, 30, 0.04);
+
+  --panel: var(--cx-surface);
+  --panel2: var(--cx-surface-2);
+  --panel3: var(--cx-surface-3);
+  --line: var(--cx-border);
+  --text: var(--cx-text);
+  --muted: var(--cx-muted);
+  --lime: var(--cx-accent);
+  --mint: var(--cx-accent);
+  --red: var(--cx-danger);
+}
+
+/* Base App Shell & Canvas */
+body:not(.light) {
+  background: var(--cx-bg);
+  color: var(--cx-text);
+}
+.app-shell {
+  background: var(--cx-bg);
+  color: var(--cx-text);
+}
+body.light .app-shell,
+body.light .main-area,
+body.light .content {
+  background: var(--cx-bg);
+  color: var(--cx-text);
+}
+
+/* Global Typography & Buttons */
+.eyebrow,
+.terminal-overline {
+  color: var(--cx-muted);
+}
+.page-heading h1 span,
+.terminal-insight-panel h2 span,
+.cx-admin-hero h2 span {
+  color: var(--cx-accent-text);
+}
+body.light .page-heading h1 span,
+body.light .terminal-insight-panel h2 span,
+body.light .cx-admin-hero h2 span {
+  color: var(--cx-accent);
+}
+.positive { color: var(--cx-accent-text); }
+body.light .positive { color: var(--cx-accent); }
+.negative { color: var(--cx-danger); }
+
+.btn {
+  background: var(--cx-accent);
+  color: #072217;
+  border: 1px solid transparent;
+  box-shadow: var(--cx-shadow-sm);
+  font-weight: 700;
+}
+.btn:hover {
+  background: var(--cx-accent-hover);
+  filter: none;
+  box-shadow: 0 8px 20px rgba(52, 199, 141, 0.22);
+}
+body.light .btn {
+  background: var(--cx-accent);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(18, 138, 93, 0.16);
+}
+body.light .btn:hover {
+  background: var(--cx-accent-hover);
+  box-shadow: 0 6px 16px rgba(18, 138, 93, 0.22);
+}
+.btn.secondary {
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+  border: 1px solid var(--cx-border-strong);
+  box-shadow: none;
+}
+.btn.secondary:hover {
+  background: var(--cx-surface-3);
+  border-color: var(--cx-accent);
+}
+.btn.ghost {
+  background: transparent;
+  color: var(--cx-text);
+  border: 1px solid var(--cx-border-strong);
+  box-shadow: none;
+}
+.btn.danger {
+  background: var(--cx-danger-soft);
+  color: var(--cx-danger);
+  border: 1px solid rgba(229, 115, 115, 0.28);
+  box-shadow: none;
+}
+.icon-btn {
+  background: var(--cx-surface-2);
+  border: 1px solid var(--cx-border);
+  color: var(--cx-text-secondary);
+  box-shadow: none;
+}
+.icon-btn:hover {
+  background: var(--cx-surface-3);
+  border-color: var(--cx-border-strong);
+  color: var(--cx-accent-text);
+}
+body.light .icon-btn {
+  background: var(--cx-surface);
+  border-color: var(--cx-border-strong);
+  color: var(--cx-text-secondary);
+}
+body.light .icon-btn:hover {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+
+/* ==========================================================================
+   Scrollable Sidebar Navigation (Fixed Head + Smooth Scroll Middle + Pinned User)
+   ========================================================================== */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding: 18px 14px 14px;
+  background: var(--cx-surface);
+  border-right: 1px solid var(--cx-border);
+  box-shadow: none;
+}
+body.light .sidebar {
+  background: var(--cx-surface);
+  border-right: 1px solid var(--cx-border);
+  box-shadow: 4px 0 24px rgba(18, 42, 30, 0.03);
+}
+.sidebar-head {
+  flex: 0 0 auto;
+}
+.sidebar .brand {
+  padding: 2px 6px 16px;
+  margin-bottom: 0;
+}
+.school-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  margin-bottom: 14px;
+  border-radius: 13px;
+  background: var(--cx-surface-2);
+  border: 1px solid var(--cx-border);
+}
+.school-logo {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent-text);
+  border: 1px solid rgba(52, 199, 141, 0.2);
+}
+body.light .school-switch {
+  background: var(--cx-surface-2);
+  border-color: var(--cx-border);
+}
+body.light .school-logo {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+  border-color: rgba(18, 138, 93, 0.16);
+}
+.school-switch strong {
+  color: var(--cx-text) !important;
+  font-size: 11px;
+}
+.school-switch small {
+  color: var(--cx-muted) !important;
+  font-size: 9px;
+}
+
+.sidebar-nav-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 2px 4px 12px 0;
+  margin-right: -4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cx-border-strong) transparent;
+}
+.sidebar-nav-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.sidebar-nav-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-nav-scroll::-webkit-scrollbar-thumb {
+  background: var(--cx-border-strong);
+  border-radius: 99px;
+}
+.sidebar-nav-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--cx-muted);
+}
+
+.cx-nav-details {
+  margin-bottom: 10px;
+}
+.cx-nav-summary {
+  padding: 7px 10px 6px;
+  color: var(--cx-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.25px;
+  border-radius: 8px;
+  transition: color 0.18s ease, background 0.18s ease;
+}
+.cx-nav-summary:hover {
+  color: var(--cx-text-secondary);
+  background: var(--cx-surface-2);
+}
+.nav-group {
+  gap: 3px;
+  margin-bottom: 6px;
+}
+.nav-btn {
+  min-height: 38px;
+  height: auto;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  color: var(--cx-text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  gap: 10px;
+}
+.nav-btn .nav-icon {
+  color: var(--cx-muted);
+  transition: color 0.18s ease;
+}
+.nav-btn:hover {
+  background: var(--cx-surface-2);
+  border-color: transparent;
+  color: var(--cx-text);
+}
+.nav-btn:hover .nav-icon {
+  color: var(--cx-accent-text);
+}
+body.light .nav-btn:hover .nav-icon {
+  color: var(--cx-accent);
+}
+.nav-btn.active {
+  background: var(--cx-accent-soft);
+  border-color: rgba(52, 199, 141, 0.22);
+  color: var(--cx-accent-text);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--cx-accent);
+}
+.nav-btn.active .nav-icon {
+  color: var(--cx-accent-text);
+}
+body.light .nav-btn {
+  color: var(--cx-text-secondary);
+}
+body.light .nav-btn:hover {
+  background: var(--cx-surface-3);
+  color: var(--cx-text);
+}
+body.light .nav-btn.active {
+  background: var(--cx-accent-soft);
+  border-color: rgba(18, 138, 93, 0.16);
+  color: var(--cx-accent);
+  box-shadow: inset 3px 0 0 var(--cx-accent);
+}
+body.light .nav-btn.active .nav-icon {
+  color: var(--cx-accent);
+}
+
+.sidebar-user {
+  flex: 0 0 auto;
+  margin-top: 8px;
+  padding: 12px 6px 2px;
+  border-top: 1px solid var(--cx-border);
+}
+.sidebar-user .avatar {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent-text);
+  border: 1px solid rgba(52, 199, 141, 0.22);
+}
+body.light .sidebar-user .avatar {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+  border-color: rgba(18, 138, 93, 0.18);
+}
+
+/* Sticky Topbar */
+.topbar {
+  background: rgba(11, 17, 20, 0.84) !important;
+  border-bottom: 1px solid var(--cx-border) !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(18px);
+}
+body.light .topbar {
+  background: rgba(244, 247, 245, 0.88) !important;
+  border-bottom: 1px solid var(--cx-border) !important;
+  box-shadow: none !important;
+}
+.crumb {
+  color: var(--cx-muted);
+  font-size: 11px;
+}
+.crumb strong {
+  color: var(--cx-text);
+}
+.top-avatar {
+  background: var(--cx-accent-soft);
+  border: 1px solid rgba(52, 199, 141, 0.25);
+  color: var(--cx-accent-text);
+}
+body.light .top-avatar {
+  background: var(--cx-accent-soft);
+  border-color: rgba(18, 138, 93, 0.2);
+  color: var(--cx-accent);
+}
+.mobile-menu {
+  background: var(--cx-surface-2) !important;
+  border-color: var(--cx-border-strong) !important;
+  color: var(--cx-text) !important;
+}
+
+/* Scrollable Horizontal Subnav & Filter Chips */
+.cx-subnav {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 2px 10px;
+  margin-bottom: 16px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.cx-subnav-btn {
+  scroll-snap-align: start;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--cx-border);
+  background: var(--cx-surface);
+  color: var(--cx-text-secondary);
+  font: 600 12px Manrope, sans-serif;
+  box-shadow: none;
+}
+.cx-subnav-btn:hover {
+  background: var(--cx-surface-2);
+  border-color: var(--cx-border-strong);
+  color: var(--cx-text);
+}
+.cx-subnav-btn.active {
+  background: var(--cx-accent-soft);
+  border-color: rgba(52, 199, 141, 0.32);
+  color: var(--cx-accent-text);
+  box-shadow: none;
+}
+body.light .cx-subnav-btn {
+  background: var(--cx-surface);
+  border-color: var(--cx-border-strong);
+  color: var(--cx-text-secondary);
+}
+body.light .cx-subnav-btn:hover {
+  background: var(--cx-surface-3);
+  color: var(--cx-text);
+}
+body.light .cx-subnav-btn.active {
+  background: var(--cx-accent-soft);
+  border-color: rgba(18, 138, 93, 0.28);
+  color: var(--cx-accent);
+  box-shadow: none;
+}
+
+.filters {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cx-border-strong) transparent;
+  padding-bottom: 6px;
+}
+.filters::-webkit-scrollbar { height: 4px; }
+.filters::-webkit-scrollbar-thumb {
+  background: var(--cx-border-strong);
+  border-radius: 99px;
+}
+.filter-chip {
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-border);
+  color: var(--cx-text-secondary);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 8px 13px;
+}
+.filter-chip:hover {
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+  border-color: var(--cx-border-strong);
+}
+.filter-chip.active {
+  background: var(--cx-accent-soft);
+  border-color: rgba(52, 199, 141, 0.32);
+  color: var(--cx-accent-text);
+  font-weight: 700;
+}
+body.light .filter-chip {
+  background: var(--cx-surface);
+  border-color: var(--cx-border-strong);
+  color: var(--cx-text-secondary);
+}
+body.light .filter-chip.active {
+  background: var(--cx-accent-soft);
+  border-color: rgba(18, 138, 93, 0.28);
+  color: var(--cx-accent);
+}
+
+/* Mobile Scrollable Bottom Nav */
+@media (max-width: 980px) {
+  .cx-bottom-nav {
+    background: rgba(11, 17, 20, 0.92) !important;
+    border-top: 1px solid var(--cx-border) !important;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.28) !important;
+    scroll-snap-type: x proximity;
+  }
+  body.light .cx-bottom-nav {
+    background: rgba(255, 255, 255, 0.94) !important;
+    border-top: 1px solid var(--cx-border) !important;
+    box-shadow: 0 -4px 20px rgba(18, 42, 30, 0.06) !important;
+  }
+  .cx-bottom-nav-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    scroll-snap-align: start;
+    color: var(--cx-muted);
+  }
+  .cx-bottom-nav-btn.active {
+    background: var(--cx-accent-soft);
+    color: var(--cx-accent-text);
+  }
+  body.light .cx-bottom-nav-btn {
+    color: var(--cx-muted);
+  }
+  body.light .cx-bottom-nav-btn.active {
+    background: var(--cx-accent-soft);
+    color: var(--cx-accent);
+  }
+}
+
+/* ==========================================================================
+   Shared Dashboard Cards, Panels, Inputs & Tables
+   ========================================================================== */
+body:not(.light) .panel,
+body:not(.light) .stat-card,
+body:not(.light) .terminal-summary-card,
+body:not(.light) .terminal-panel,
+body:not(.light) .cx-admin-section,
+body:not(.light) .cx-admin-panel,
+body:not(.light) .cx-wallet-action,
+body:not(.light) .cx-wallet-summary,
+body:not(.light) .cx-wallet-activity,
+body:not(.light) .cx-wallet-info-card,
+body:not(.light) .cx-transactions-panel,
+body:not(.light) .cx-position-card,
+body:not(.light) .cx-profile-panel,
+body:not(.light) .cx-profile-quick,
+body:not(.light) .cx-profile-links,
+body:not(.light) .cx-settings-card,
+body:not(.light) .cx-resolution-row,
+body:not(.light) .calendar-event,
+body:not(.light) .leaderboard-panel {
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-border);
+  color: var(--cx-text);
+  box-shadow: var(--cx-shadow);
+}
+
+body.light .panel,
+body.light .stat-card,
+body.light .terminal-summary-card,
+body.light .terminal-panel,
+body.light .cx-admin-section,
+body.light .cx-admin-panel,
+body.light .cx-wallet-action,
+body.light .cx-wallet-summary,
+body.light .cx-wallet-activity,
+body.light .cx-wallet-info-card,
+body.light .cx-transactions-panel,
+body.light .cx-position-card,
+body.light .cx-profile-panel,
+body.light .cx-profile-quick,
+body.light .cx-profile-links,
+body.light .cx-settings-card,
+body.light .cx-resolution-row,
+body.light .calendar-event,
+body.light .leaderboard-panel {
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-border);
+  color: var(--cx-text);
+  box-shadow: var(--cx-shadow);
+}
+
+.field input,
+.field select,
+.field textarea,
+.cx-transactions-tools input,
+.cx-transactions-tools select,
+.cx-admin-search,
+.market-sort select {
+  background: var(--cx-surface-2) !important;
+  border: 1px solid var(--cx-border-strong) !important;
+  color: var(--cx-text) !important;
+}
+body.light .field input,
+body.light .field select,
+body.light .field textarea,
+body.light .cx-transactions-tools input,
+body.light .cx-transactions-tools select,
+body.light .cx-admin-search,
+body.light .market-sort select {
+  background: var(--cx-surface) !important;
+  border-color: var(--cx-border-strong) !important;
+  color: var(--cx-text) !important;
+}
+
+.data-table th,
+.cx-admin-table th {
+  background: var(--cx-surface-2) !important;
+  color: var(--cx-muted) !important;
+  border-bottom: 1px solid var(--cx-border) !important;
+}
+.data-table td,
+.cx-admin-table td {
+  color: var(--cx-text-secondary) !important;
+  border-bottom: 1px solid var(--cx-border) !important;
+}
+
+/* ==========================================================================
+   Overview Dashboard Sections
+   ========================================================================== */
+.terminal-dashboard {
+  color: var(--cx-text);
+}
+.terminal-welcome-row h1 {
+  color: var(--cx-text);
+}
+.terminal-welcome-row p,
+.terminal-panel-head p,
+.terminal-summary-card > small {
+  color: var(--cx-muted);
+}
+.terminal-date,
+.terminal-select {
+  background: var(--cx-surface-2);
+  border: 1px solid var(--cx-border);
+  color: var(--cx-text-secondary);
+}
+.terminal-select:hover {
+  background: var(--cx-surface-3);
+  border-color: var(--cx-border-strong);
+  color: var(--cx-text);
+}
+.terminal-card-icon,
+.terminal-metric-icon,
+.quick-action-icon {
+  background: var(--cx-accent-soft);
+  border: 1px solid rgba(52, 199, 141, 0.2);
+  color: var(--cx-accent-text);
+}
+body.light .terminal-card-icon,
+body.light .terminal-metric-icon,
+body.light .quick-action-icon {
+  border-color: rgba(18, 138, 93, 0.16);
+  color: var(--cx-accent);
+}
+.terminal-balance-card {
+  background: radial-gradient(circle at 100% 0%, rgba(52, 199, 141, 0.14), transparent 52%), var(--cx-surface) !important;
+  border-color: rgba(52, 199, 141, 0.24) !important;
+}
+.terminal-balance-actions button {
+  background: var(--cx-accent);
+  border-color: transparent;
+  color: #072217;
+}
+.terminal-balance-actions button + button {
+  background: var(--cx-surface-2);
+  border-color: var(--cx-border-strong);
+  color: var(--cx-text);
+}
+body.light .terminal-balance-card {
+  background: radial-gradient(circle at 100% 0%, rgba(18, 138, 93, 0.10), transparent 54%), linear-gradient(145deg, #f2fbf6, #ffffff) !important;
+  border-color: rgba(18, 138, 93, 0.22) !important;
+}
+body.light .terminal-balance-actions button {
+  background: var(--cx-accent);
+  color: #ffffff;
+}
+body.light .terminal-balance-actions button + button {
+  background: #ffffff;
+  border-color: var(--cx-border-strong);
+  color: var(--cx-text);
+}
+
+.cx-portfolio-strip {
+  background: radial-gradient(ellipse at 0 0, rgba(52, 199, 141, 0.10), transparent 48%), var(--cx-surface);
+  border: 1px solid var(--cx-border);
+  box-shadow: var(--cx-shadow);
+}
+body.light .cx-portfolio-strip {
+  background: radial-gradient(ellipse at 0 0, rgba(18, 138, 93, 0.08), transparent 48%), var(--cx-surface);
+  border-color: var(--cx-border);
+}
+.cx-portfolio-link {
+  background: var(--cx-accent-soft);
+  border-color: rgba(52, 199, 141, 0.24);
+  color: var(--cx-accent-text);
+}
+body.light .cx-portfolio-link {
+  border-color: rgba(18, 138, 93, 0.2);
+  color: var(--cx-accent);
+}
+.cx-dashboard-shortcuts button {
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-border);
+  color: var(--cx-text);
+  box-shadow: var(--cx-shadow-sm);
+}
+.cx-dashboard-shortcuts button:hover {
+  background: var(--cx-surface-2);
+  border-color: rgba(52, 199, 141, 0.35);
+}
+.cx-dashboard-shortcuts button > span {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent-text);
+}
+body.light .cx-dashboard-shortcuts button > span {
+  color: var(--cx-accent);
+}
+.terminal-insight-panel {
+  background: radial-gradient(circle at 100% 100%, rgba(52, 199, 141, 0.12), transparent 52%), var(--cx-surface) !important;
+}
+body.light .terminal-insight-panel {
+  background: radial-gradient(circle at 100% 100%, rgba(18, 138, 93, 0.09), transparent 52%), linear-gradient(145deg, #f3faf6, #ffffff) !important;
+}
+
+/* ==========================================================================
+   Wallet & Financial Sections (Softened Hero & Harmonious Light/Dark Surfaces)
+   ========================================================================== */
+.cx-wallet-hero {
+  background: radial-gradient(ellipse at 85% 12%, rgba(52, 199, 141, 0.18) 0%, transparent 45%),
+              linear-gradient(135deg, #132629 0%, #101d21 55%, #152b26 100%);
+  border: 1px solid rgba(110, 231, 183, 0.2);
+  box-shadow: var(--cx-shadow);
+  color: #eef6f2;
+}
+.cx-wallet-eye,
+.cx-wallet-id-toggle {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #eef6f2;
+}
+.cx-wallet-eye:hover,
+.cx-wallet-id-toggle:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(110, 231, 183, 0.45);
+}
+
+/* Light mode wallet hero: airy sage-emerald card instead of jarring dark green */
+body.light .cx-wallet-hero {
+  background: radial-gradient(ellipse at 85% 12%, rgba(18, 138, 93, 0.14) 0%, transparent 48%),
+              linear-gradient(135deg, #ebf6f0 0%, #f6fbf8 56%, #e3f2ea 100%);
+  border: 1px solid rgba(18, 138, 93, 0.18);
+  box-shadow: 0 12px 32px rgba(18, 52, 36, 0.07);
+  color: var(--cx-text);
+}
+body.light .cx-wallet-hero .cx-wallet-kicker,
+body.light .cx-wallet-hero .cx-wallet-balance,
+body.light .cx-wallet-hero .cx-wallet-hero-bottom strong {
+  color: var(--cx-text) !important;
+}
+body.light .cx-wallet-hero .cx-wallet-status,
+body.light .cx-wallet-hero .cx-wallet-label,
+body.light .cx-wallet-hero .cx-wallet-balance-meta,
+body.light .cx-wallet-hero .cx-wallet-hero-bottom small {
+  color: var(--cx-text-secondary) !important;
+}
+body.light .cx-wallet-hero .cx-wallet-status i {
+  background: var(--cx-accent);
+  box-shadow: 0 0 8px rgba(18, 138, 93, 0.35);
+}
+body.light .cx-wallet-hero .cx-wallet-eye,
+body.light .cx-wallet-hero .cx-wallet-id-toggle {
+  background: #ffffff;
+  border-color: var(--cx-border-strong);
+  color: var(--cx-text);
+}
+body.light .cx-wallet-hero .cx-wallet-watermark {
+  color: rgba(18, 138, 93, 0.06);
+}
+
+.cx-wallet-action > span,
+.cx-wallet-info-icon {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent-text);
+}
+.cx-wallet-action.primary > span {
+  background: var(--cx-accent);
+  color: #072217;
+}
+body.light .cx-wallet-action > span,
+body.light .cx-wallet-info-icon {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+body.light .cx-wallet-action.primary > span {
+  background: var(--cx-accent);
+  color: #ffffff;
+}
+.cx-wallet-action:hover {
+  border-color: rgba(52, 199, 141, 0.38);
+}
+
+.cx-wallet-balance-breakdown > div,
+.cx-wallet-monthly,
+.cx-wallet-analytics {
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-border);
+  box-shadow: var(--cx-shadow-sm);
+}
+
+.cx-wallet-virtual-card {
+  background: radial-gradient(circle at 90% 0%, rgba(52, 199, 141, 0.22), transparent 42%),
+              linear-gradient(135deg, #162e2b, #0e1e21 68%, #193830);
+  border: 1px solid rgba(110, 231, 183, 0.24);
+  box-shadow: var(--cx-shadow);
+}
+.cx-vcard-logo-wrap {
+  border-color: rgba(110, 231, 183, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+}
+.cx-wallet-bars i.in,
+.cx-wallet-chart-legend i.in {
+  background: #2ab884;
+}
+.cx-wallet-bars i.out,
+.cx-wallet-chart-legend i.out {
+  background: #df746f;
+}
+
+/* ==========================================================================
+   Markets, Positions, Community & Modals
+   ========================================================================== */
+.market-card .category-tag {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent-text);
+}
+body.light .market-card .category-tag {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+.market-card .price-pill {
+  background: var(--cx-surface-2);
+  border-color: var(--cx-border);
+}
+.market-pick-btn {
+  background: var(--cx-accent-soft);
+  border: 1px solid rgba(52, 199, 141, 0.25);
+  color: var(--cx-text);
+}
+.market-pick-btn strong {
+  color: var(--cx-accent-text);
+}
+.market-pick-btn:hover {
+  background: rgba(52, 199, 141, 0.2);
+  border-color: var(--cx-accent);
+}
+.market-pick-btn.no {
+  background: var(--cx-danger-soft);
+  border-color: rgba(229, 115, 115, 0.25);
+  color: var(--cx-text);
+}
+.market-pick-btn.no strong {
+  color: var(--cx-danger);
+}
+.market-pick-btn.no:hover {
+  background: rgba(229, 115, 115, 0.2);
+  border-color: var(--cx-danger);
+}
+body.light .market-pick-btn {
+  background: var(--cx-accent-soft);
+  border-color: rgba(18, 138, 93, 0.22);
+  color: var(--cx-text);
+}
+body.light .market-pick-btn strong {
+  color: var(--cx-accent);
+}
+body.light .market-pick-btn.no {
+  background: var(--cx-danger-soft);
+  border-color: rgba(207, 79, 79, 0.22);
+  color: var(--cx-text);
+}
+body.light .market-pick-btn.no strong {
+  color: var(--cx-danger);
+}
+
+/* Fix Market Detail Modal in both themes (keep light mode light!) */
+body:not(.light) .modal,
+body:not(.light) .modal.market-detail-modal {
+  background: var(--cx-surface) !important;
+  color: var(--cx-text) !important;
+  border: 1px solid var(--cx-border-strong) !important;
+}
+body:not(.light) .modal.market-detail-modal h2,
+body:not(.light) .modal.market-detail-modal h3,
+body:not(.light) .modal.market-detail-modal strong,
+body:not(.light) .modal.market-detail-modal b {
+  color: var(--cx-text) !important;
+}
+body:not(.light) .modal.market-detail-modal p,
+body:not(.light) .modal.market-detail-modal small,
+body:not(.light) .modal.market-detail-modal .stat-note {
+  color: var(--cx-muted) !important;
+}
+body:not(.light) .modal.market-detail-modal .detail-meta .meta-box,
+body:not(.light) .modal.market-detail-modal .market-detail-metrics > div,
+body:not(.light) .modal.market-detail-modal .panel,
+body:not(.light) .modal.market-detail-modal .detail-chart {
+  background: var(--cx-surface-2) !important;
+  border-color: var(--cx-border) !important;
+}
+body:not(.light) .modal.market-detail-modal .outcome-btn {
+  background: var(--cx-accent-soft) !important;
+  border-color: rgba(52, 199, 141, 0.28) !important;
+}
+body:not(.light) .modal.market-detail-modal .outcome-btn strong {
+  color: var(--cx-accent-text) !important;
+}
+body:not(.light) .modal.market-detail-modal .outcome-btn.no {
+  background: var(--cx-danger-soft) !important;
+  border-color: rgba(229, 115, 115, 0.28) !important;
+}
+body:not(.light) .modal.market-detail-modal .outcome-btn.no strong {
+  color: var(--cx-danger) !important;
+}
+body.light .modal.market-detail-modal {
+  background: #ffffff !important;
+  color: var(--cx-text) !important;
+  border: 1px solid var(--cx-border-strong) !important;
+}
+
+/* Order Slip */
+.slip-fab {
+  background: var(--cx-accent);
+  color: #072217;
+  border: 1px solid rgba(110, 231, 183, 0.35);
+}
+body.light .slip-fab {
+  background: var(--cx-accent);
+  color: #ffffff;
+  border-color: transparent;
+}
+.slip-count {
+  background: rgba(0, 0, 0, 0.22);
+  color: #ffffff;
+}
+.slip-panel {
+  background: var(--cx-surface);
+  border: 1px solid var(--cx-border-strong);
+}
+
+/* ==========================================================================
+   Profile, Settings & Admin Banners (Harmonious in Light & Dark)
+   ========================================================================== */
+.cx-profile-hero,
+.cx-admin-hero {
+  background: radial-gradient(ellipse at 82% 35%, rgba(52, 199, 141, 0.16), transparent 48%),
+              linear-gradient(135deg, #132528 0%, #101c20 60%, #162b26 100%);
+  border: 1px solid var(--cx-border-strong);
+  box-shadow: var(--cx-shadow);
+}
+.cx-settings-aside-card:not(.subtle) {
+  background: linear-gradient(145deg, #132925, #102022);
+  border: 1px solid rgba(52, 199, 141, 0.22);
+}
+
+body.light .cx-profile-hero,
+body.light .cx-admin-hero {
+  background: radial-gradient(ellipse at 82% 35%, rgba(18, 138, 93, 0.12), transparent 50%),
+              linear-gradient(135deg, #edf7f1 0%, #f7fbf9 58%, #e4f2ea 100%);
+  border: 1px solid rgba(18, 138, 93, 0.18);
+  box-shadow: var(--cx-shadow);
+  color: var(--cx-text);
+}
+body.light .cx-profile-hero h2,
+body.light .cx-admin-hero h1,
+body.light .cx-admin-hero h2,
+body.light .cx-admin-hero h3,
+body.light .cx-admin-hero strong {
+  color: var(--cx-text) !important;
+}
+body.light .cx-profile-hero p,
+body.light .cx-profile-hero .cx-profile-kicker,
+body.light .cx-admin-hero p,
+body.light .cx-admin-hero small,
+body.light .cx-admin-hero-meta {
+  color: var(--cx-text-secondary) !important;
+}
+body.light .cx-profile-role,
+body.light .cx-profile-member {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
+body.light .cx-profile-settings-btn {
+  background: #ffffff;
+  color: var(--cx-text);
+  border: 1px solid var(--cx-border-strong);
+}
+body.light .cx-admin-live {
+  color: var(--cx-accent);
+}
+body.light .cx-settings-aside-card:not(.subtle) {
+  background: linear-gradient(145deg, #edf7f1, #f6fbf8);
+  border-color: rgba(18, 138, 93, 0.2);
+  color: var(--cx-text);
+}
+body.light .cx-settings-aside-card:not(.subtle) p {
+  color: var(--cx-text-secondary);
+}
+body.light .cx-settings-aside-card:not(.subtle) .cx-settings-status {
+  border-top-color: var(--cx-border);
+  color: var(--cx-accent);
+}
+body.light .cx-settings-aside-icon {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent);
+}
