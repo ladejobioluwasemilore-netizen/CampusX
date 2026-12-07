@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
 import { quoteBuyShares, quoteSellShares, computeAmmExposureKobo, computeDynamicRegulatedFeeBps, calculateOutcomeOdds } from '@campusx/shared';
 import { postLedgerEntry } from '../services/ledger.js';
+import { verifyUserWalletPin } from '../services/walletPin.js';
 import { evaluateTradeRisk } from '../services/risk.js';
 import { broadcastGlobalSync, broadcastMarketUpdate } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -16,6 +17,7 @@ const tradeSchema = z.object({
   outcomeId: z.string().uuid(),
   side: z.enum(['BUY', 'SELL']),
   shares: z.number().positive().max(100_000),
+  walletPin: z.string().regex(/^\d{4}$/).optional(),
   maxCostKobo: z.number().int().positive().optional(),
   minProceedsKobo: z.number().int().nonnegative().optional(),
 });
@@ -27,7 +29,7 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
     return;
   }
 
-  const { marketId, outcomeId, side, shares, maxCostKobo, minProceedsKobo } = parsed.data;
+  const { marketId, outcomeId, side, shares, walletPin, maxCostKobo, minProceedsKobo } = parsed.data;
   const userId = req.user!.id;
   if (req.user!.status === 'RESTRICTED') {
     res.status(403).json({ error: 'Trading is restricted on this account' });
@@ -35,6 +37,12 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
   }
   if (req.user!.selfExcludedUntil && new Date(req.user!.selfExcludedUntil) > new Date()) {
     res.status(403).json({ error: `Account is self-excluded from trading until ${req.user!.selfExcludedUntil}` });
+    return;
+  }
+  try {
+    await verifyUserWalletPin(userId, walletPin);
+  } catch (err: any) {
+    res.status(err?.status || 400).json({ error: err?.message || 'Wallet PIN verification failed' });
     return;
   }
   const idempotencyHeader = typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'] : null;

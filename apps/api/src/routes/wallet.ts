@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
 import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
+import { verifyUserWalletPin } from '../services/walletPin.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializePaystackCheckout,
@@ -57,12 +58,13 @@ walletRouter.post('/sandbox-credit', requireAuth, checkIdempotency, asyncHandler
     res.status(403).json({ error: 'Sandbox credits are disabled in live mode' });
     return;
   }
-  const schema = z.object({ amountNgn: z.number().min(100).max(50_000) });
+  const schema = z.object({ amountNgn: z.number().min(100).max(50_000), walletPin: z.string().regex(/^\d{4}$/).optional() });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Amount must be between 100 and 50,000 Sandbox Credits' });
     return;
   }
+  await verifyUserWalletPin(req.user!.id, parsed.data.walletPin);
   const amountKobo = Math.round(parsed.data.amountNgn * 100);
   const ref = `sbx_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
@@ -103,12 +105,14 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
   const schema = z.object({
     amountNgn: z.number().min(100).max(1_000_000),
     callbackUrl: z.string().url(),
+    walletPin: z.string().regex(/^\d{4}$/).optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid deposit request' });
     return;
   }
+  await verifyUserWalletPin(req.user!.id, parsed.data.walletPin);
 
   const amountKobo = Math.round(parsed.data.amountNgn * 100);
   const reference = `dep_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
