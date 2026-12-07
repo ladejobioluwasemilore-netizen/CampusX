@@ -193,34 +193,25 @@ async function ensureSchemaReady() {
       ADD COLUMN IF NOT EXISTS account_number text,
       ADD COLUMN IF NOT EXISTS net_kobo bigint;
   `);
-  await runSafe('wallets.trigger', `
-    CREATE OR REPLACE FUNCTION public.grant_testing_trade_credit_on_wallet_insert()
-    RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN
-      IF COALESCE(NEW.test_credit_kobo, 0) = 0 THEN
-        NEW.available_kobo := COALESCE(NEW.available_kobo, 0) + 1000000;
-        NEW.test_credit_kobo := 1000000;
-      END IF;
-      RETURN NEW;
-    END;
-    $$;
+  await runSafe('wallets.drop_test_credit_trigger', `
     DROP TRIGGER IF EXISTS trg_wallets_testing_trade_credit ON public.wallets;
-    CREATE TRIGGER trg_wallets_testing_trade_credit
-      BEFORE INSERT ON public.wallets
-      FOR EACH ROW
-      EXECUTE FUNCTION public.grant_testing_trade_credit_on_wallet_insert();
+    DROP FUNCTION IF EXISTS public.grant_testing_trade_credit_on_wallet_insert();
   `);
-  await runSafe('wallets.insert_missing', `
-    INSERT INTO public.wallets (user_id)
-    SELECT id FROM public.profiles
-    ON CONFLICT (user_id) DO NOTHING;
-  `);
-  await runSafe('wallets.backfill_10k', `
-    UPDATE public.wallets
-    SET available_kobo = available_kobo + 1000000,
-        test_credit_kobo = 1000000,
-        updated_at = now()
-    WHERE COALESCE(test_credit_kobo, 0) = 0;
+  await runSafe('wallets.reset_all_once', `
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM public.system_settings WHERE key = 'wallets_cleared_zero_v1') THEN
+        UPDATE public.wallets
+        SET available_kobo = 0,
+            reserved_kobo = 0,
+            pending_kobo = 0,
+            test_credit_kobo = 0,
+            updated_at = now();
+        INSERT INTO public.system_settings (key, value)
+        VALUES ('wallets_cleared_zero_v1', '{"cleared":true}'::jsonb)
+        ON CONFLICT (key) DO NOTHING;
+      END IF;
+    END $$;
   `);
   await runSafe('markets.settlement_100ngn', `
     UPDATE public.markets

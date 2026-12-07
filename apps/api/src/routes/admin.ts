@@ -209,13 +209,7 @@ adminRouter.get('/users', requireAdmin('MANAGE_USERS'), async (_req, res) => {
   const q = await pool.query(
     `SELECT p.id, p.email, p.username, p.full_name, p.campus, p.department, p.level, p.status,
             p.created_at, p.last_login_at,
-            CASE
-              WHEN COALESCE(w.available_kobo, 0) = 0
-                AND COALESCE(tr.trade_count, 0) = 0
-                AND NOT EXISTS (SELECT 1 FROM public.wallet_ledger wl WHERE wl.user_id = p.id)
-              THEN 1000000::bigint
-              ELSE COALESCE(w.available_kobo, 0)::bigint
-            END AS available_kobo,
+            COALESCE(w.available_kobo, 0)::bigint AS available_kobo,
             COALESCE(tr.trade_count, 0)::int AS trade_count,
             COALESCE(tr.traded_kobo, 0)::bigint AS traded_kobo,
             COALESCE(array_agg(ar.role_code) FILTER (WHERE ar.status = 'ACTIVE'), '{}') AS admin_roles
@@ -338,9 +332,6 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
   ]);
 
   const userRow = { ...userRes.rows[0] };
-  if (Number(userRow.available_kobo || 0) === 0 && ledgerRes.rows.length === 0 && tradesRes.rows.length === 0) {
-    userRow.available_kobo = 1000000;
-  }
 
   res.json({
     user: userRow,

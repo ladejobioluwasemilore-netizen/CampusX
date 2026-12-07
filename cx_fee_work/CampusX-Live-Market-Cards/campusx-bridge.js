@@ -302,14 +302,11 @@
       if (!force && nextSig === lastWalletSig) return;
       lastWalletSig = nextSig;
 
-      const serverTestCredit = w.wallet.test_credit_kobo != null ? Number(w.wallet.test_credit_kobo) / 100 : 0;
       const baseBal = Number(w.wallet.available_kobo || 0) / 100;
-      const testingCredit = typeof TESTING_TRADE_CREDIT_NGN !== 'undefined' ? TESTING_TRADE_CREDIT_NGN : 10000;
-      const hasServerActivity = serverTestCredit > 0 || baseBal > 0 || (Array.isArray(w.ledger) && w.ledger.length > 0);
       wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
-        balance: hasServerActivity ? baseBal : baseBal + testingCredit,
+        balance: baseBal,
         testCreditApplied: true,
-        nonWithdrawableTestCredit: serverTestCredit > 0 ? serverTestCredit : testingCredit
+        nonWithdrawableTestCredit: 0
       });
 
       if (Array.isArray(w.ledger) && typeof transactions !== 'undefined') {
@@ -685,9 +682,8 @@
         synced.forEach(entry => users.push(entry));
         res.users.forEach(u => {
           if (typeof wallet !== 'undefined') {
-            const bal = Number(u.available_kobo || 0) / 100;
             wallet[u.id] = Object.assign({}, wallet[u.id] || {}, {
-              balance: bal > 0 || Number(u.trade_count || 0) > 0 ? bal : 10000
+              balance: Number(u.available_kobo || 0) / 100
             });
           }
         });

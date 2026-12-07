@@ -43,26 +43,6 @@ walletRouter.get('/', requireAuth, asyncHandler(async (req, res) => {
     [userId]
   );
 
-  if (
-    wRes.rows[0] &&
-    Number(wRes.rows[0].available_kobo) === 0 &&
-    Number(wRes.rows[0].test_credit_kobo || 0) === 0 &&
-    ledgerRes.rowCount === 0
-  ) {
-    await pool.query(
-      `UPDATE public.wallets
-       SET available_kobo = 1000000, test_credit_kobo = 1000000, updated_at = now()
-       WHERE user_id = $1 AND available_kobo = 0`,
-      [userId]
-    ).catch(() => {});
-    wRes = await pool.query(
-      `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo,
-              COALESCE(test_credit_kobo, 0) AS test_credit_kobo, is_sandbox, updated_at
-       FROM public.wallets WHERE user_id = $1`,
-      [userId]
-    ).catch(() => wRes);
-  }
-
   res.json({
     mode: env.PAYMENTS_MODE,
     modeLabel: env.PAYMENTS_MODE === 'sandbox' ? 'CampusX Sandbox Credits (Non-Monetary)' : 'Live NGN',
