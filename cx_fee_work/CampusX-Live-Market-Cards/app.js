@@ -497,9 +497,37 @@ function helpPage(){const faqs=[['How do market prices work?','Prices represent 
 function resolutionPage(){const resolved=markets.filter(m=>['Resolved','Voided'].includes(m.status)).sort((a,b)=>new Date(b.resolvedAt||b.closeDate)-new Date(a.resolvedAt||a.closeDate));const pendingRes=markets.filter(m=>m.status==='Review').sort((a,b)=>new Date(b.resolvedAt||b.closeDate)-new Date(a.resolvedAt||a.closeDate));const rowMarkup=(m,isPending)=>`<article class="cx-resolution-row" data-market="${esc(m.id)}" style="cursor:pointer"><div><span class="eyebrow">${esc(m.category)} · ${esc(m.college||'Campus-wide')}</span><h3>${esc(m.title)}</h3><p>${esc(m.resolutionNote||m.rules||m.description||'Resolution criteria not supplied.')}</p><small>Source: ${esc(m.resultRef||m.source||'Not recorded')}</small></div><div class="cx-resolution-status"><b>${isPending?'Pending verification':esc(m.status)}${m.resolution&&m.resolution!=='VOIDED'?` · ${esc(m.resolution)}`:''}</b><small>${m.resolvedAt?new Date(m.resolvedAt).toLocaleDateString('en-NG'):'Date pending'}</small>${m.outcomes?.length?m.outcomes.map(o=>`<small>${esc(o.name)} · ${Number(o.price)}%</small>`).join(''):''}</div></article>`;return `${pageHead('OFFICIAL OUTCOMES','Results & <span>resolutions.</span>','Review completed markets, published outcomes and the stated resolution criteria.')}<div class="panel cx-essential-notice"><b>Resolution transparency</b><p>Each market is settled using its published rules and official source. Settled outcomes and pending verifications update here in real time.</p></div>${pendingRes.length?`<div class="eyebrow" style="margin:14px 0 8px">PENDING VERIFICATION (${pendingRes.length})</div>${pendingRes.map(m=>rowMarkup(m,true)).join('')}`:''}${resolved.length?`<div class="eyebrow" style="margin:14px 0 8px">SETTLED RESULTS (${resolved.length})</div>${resolved.map(m=>rowMarkup(m,false)).join('')}`:(!pendingRes.length?'<div class="panel"><div class="empty-state"><div class="empty-icon">✓</div><h3>No resolved markets yet</h3><p>Official results and resolution records will appear here once markets are settled.</p><button class="btn secondary" data-page="markets">Explore markets</button></div></div>':'')}`;}
 function policiesPage(){return `${pageHead('CAMPUSX INFORMATION','Rules, fees & <span>policies.</span>','Understand participation, pricing, wallet handling and market resolution.')}<div class="cx-policy-stack"><section class="panel"><h3>Market participation rules</h3><ul><li>Read the full market question, closing date and resolution criteria before participating.</li><li>Only use the official result source stated on the market.</li><li>Market prices can move and are not guarantees of a particular result.</li><li>Resolved and voided positions are handled according to the market's published rules.</li></ul></section><section class="panel"><h3>Fees & wallet handling</h3><ul><li>Any applicable fee must be displayed before a wallet request is confirmed.</li><li>Pending deposits and withdrawals remain subject to review and payment-provider verification.</li><li>Never share your password, wallet PIN or full payment-card details with support.</li></ul></section><section class="panel"><h3>Responsible participation</h3><ul><li>Only participate if eligible under applicable law and CampusX rules.</li><li>Set personal limits and do not use money needed for essential expenses.</li><li>CampusX must not present outcomes as guaranteed returns.</li></ul></section><section class="panel"><h3>Privacy & service status</h3><p>These policy summaries are informational and do not replace the final legal terms and privacy notice. Before enabling real-money services, CampusX must publish reviewed legal terms, privacy disclosures, eligibility rules and applicable regulatory information.</p><button class="btn secondary" data-page="privacy">Privacy & account management</button></section></div>`;}
 
-function bottomNav(){const items=[['overview','home','Overview'],['markets','chart','Markets'],['positions','briefcase','Positions'],['wallet','wallet','Wallet'],['transactions','receipt','Activity']];return `<nav class="cx-bottom-nav" aria-label="Dashboard navigation"><span class="cx-bottom-nav-glass" aria-hidden="true"></span>${items.map(([p,ic,label])=>`<button type="button" class="cx-bottom-nav-btn ${state.page===p?'active':''}" data-page="${p}">${icon(ic,18)}<span>${label}</span></button>`).join('')}</nav>`;}
+function bottomNav(){const items=[['overview','home','Overview'],['markets','chart','Markets'],['positions','briefcase','Positions'],['wallet','wallet','Wallet'],['transactions','receipt','Activity'],['leaderboard','trophy','Rankings'],['resolutions','check','Results']];if(isAdmin())items.push(['admin','shield','Admin']);return `<nav class="cx-bottom-nav" aria-label="Dashboard navigation"><span class="cx-bottom-nav-glass" aria-hidden="true"></span>${items.map(([p,ic,label])=>`<button type="button" class="cx-bottom-nav-btn ${state.page===p?'active':''}" data-page="${p}">${icon(ic,18)}<span>${label}</span></button>`).join('')}</nav>`;}
+let bottomNavScrollTimer=null;
+function bindBottomNavScroll(){
+ const nav=$('.cx-bottom-nav');if(!nav||nav.dataset.scrollBound)return;
+ nav.dataset.scrollBound='1';
+ const glass=nav.querySelector('.cx-bottom-nav-glass');
+ const btns=()=>Array.from(nav.querySelectorAll('.cx-bottom-nav-btn'));
+ let isProgrammatic=false;
+ nav._setProgrammatic=(v)=>{isProgrammatic=v;};
+ nav.addEventListener('scroll',()=>{
+  if(isProgrammatic||!glass)return;
+  const navRect=nav.getBoundingClientRect();
+  const centerX=navRect.left+navRect.width/2;
+  let closest=null,minDist=Infinity;
+  btns().forEach(b=>{const r=b.getBoundingClientRect();const d=Math.abs(r.left+r.width/2-centerX);if(d<minDist){minDist=d;closest=b;}});
+  if(closest){
+   glass.style.width=`${closest.offsetWidth}px`;
+   glass.style.height=`${closest.offsetHeight}px`;
+   glass.style.transform=`translate3d(${closest.offsetLeft}px, 0, 0)`;
+  }
+  clearTimeout(bottomNavScrollTimer);
+  bottomNavScrollTimer=setTimeout(()=>{
+   if(closest&&closest.dataset.page&&closest.dataset.page!==state.page){
+    go(closest.dataset.page);
+   }
+  },160);
+ },{passive:true});
+}
 function positionBottomNavGlass(animate=true){
  const nav=$('.cx-bottom-nav');if(!nav)return;
+ bindBottomNavScroll();
  const glass=nav.querySelector('.cx-bottom-nav-glass');
  const active=nav.querySelector('.cx-bottom-nav-btn.active')||nav.querySelector('.cx-bottom-nav-btn');
  if(!glass||!active)return;
@@ -508,6 +536,12 @@ function positionBottomNavGlass(animate=true){
   glass.style.height=`${el.offsetHeight}px`;
   glass.style.transform=`translate3d(${el.offsetLeft}px, 0, 0)`;
   glass.style.opacity='1';
+ };
+ const scrollToBtn=(el,smooth)=>{
+  if(nav._setProgrammatic)nav._setProgrammatic(true);
+  const targetLeft=Math.max(0,el.offsetLeft-(nav.clientWidth-el.offsetWidth)/2);
+  nav.scrollTo({left:targetLeft,behavior:smooth?'smooth':'auto'});
+  setTimeout(()=>{if(nav._setProgrammatic)nav._setProgrammatic(false);},smooth?380:60);
  };
  const prevPage=state.prevBottomPage;
  const prevBtn=prevPage?nav.querySelector(`.cx-bottom-nav-btn[data-page="${CSS.escape(prevPage)}"]`):null;
@@ -519,12 +553,13 @@ function positionBottomNavGlass(animate=true){
   glass.style.transition=savedTransition||'';
   requestAnimationFrame(()=>{
    place(active);
-   active.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+   scrollToBtn(active,true);
   });
  }else{
   const savedTransition=glass.style.transition;
   glass.style.transition='none';
   place(active);
+  scrollToBtn(active,false);
   void glass.offsetWidth;
   glass.style.transition=savedTransition||'';
  }

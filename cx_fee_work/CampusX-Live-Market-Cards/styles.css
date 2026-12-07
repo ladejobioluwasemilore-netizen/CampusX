@@ -3701,12 +3701,19 @@ body:not(.light) .cx-admin-hero {
   .cx-bottom-nav {
     overflow-x: auto !important;
     overflow-y: hidden !important;
+    justify-content: flex-start !important;
+    scroll-snap-type: x proximity;
     scroll-behavior: smooth;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
   .cx-bottom-nav::-webkit-scrollbar {
     display: none;
+  }
+  .cx-bottom-nav-btn {
+    flex: 0 0 auto !important;
+    min-width: 72px !important;
+    scroll-snap-align: center;
   }
   .cx-bottom-nav-glass {
     position: absolute;
