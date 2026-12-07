@@ -1504,11 +1504,11 @@
     }
 
     if (form.id === 'disputeReviewForm') {
-      const token = await getToken();
       const eyebrow = document.querySelector('#modalHost .eyebrow')?.textContent || '';
       const idMatch = eyebrow.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+      const d = Object.fromEntries(new FormData(form));
+      const token = await getToken();
       if (token && idMatch) {
-        const d = Object.fromEntries(new FormData(form));
         const stMap = { Open: 'OPEN', 'Under review': 'UNDER_REVIEW', Resolved: 'RESOLVED', Rejected: 'DISMISSED' };
         apiCall('/api/admin/disputes/' + idMatch[0], {
           method: 'PATCH',
@@ -1522,11 +1522,12 @@
     }
 
     if (form.id === 'publishResultForm' && typeof state !== 'undefined' && UUID_RE.test(state.selectedMarket || '')) {
+      const targetMarketId = state.selectedMarket;
+      const d = Object.fromEntries(new FormData(form));
+      const m = (typeof markets !== 'undefined') && markets.find(x => x.id === targetMarketId);
+      const outcome = m && (m.outcomes || []).find(o => o.name === d.resolution);
       const token = await getToken();
       if (!token) return;
-      const d = Object.fromEntries(new FormData(form));
-      const m = (typeof markets !== 'undefined') && markets.find(x => x.id === state.selectedMarket);
-      const outcome = m && (m.outcomes || []).find(o => o.name === d.resolution);
       if (m && outcome?.id) {
         apiCall('/api/admin/markets/' + m.id + '/propose-resolution', {
           method: 'POST',
@@ -1886,12 +1887,16 @@
       if (typeof state !== 'undefined') { state.slip = []; state.page = 'landing'; }
       if (typeof render === 'function') render();
     } else if (action === 'place-slip' && typeof state !== 'undefined' && Array.isArray(state.slip)) {
-      const token = await getToken();
-      if (!token) return;
-      const backendPicks = state.slip.filter(p => UUID_RE.test(p.marketId || ''));
+      const slipSnapshot = state.slip.map(p => ({ ...p }));
+      const curBal = Number(typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser ? (wallet[currentUser.id]?.balance || 0) : 0);
+      const estCost = slipSnapshot.reduce((s, p) => s + (typeof currentPickPrice === 'function' ? currentPickPrice(p) : Number(p.price || 50)) * Math.max(1, Number(p.shares) || 1), 0);
+      if (!slipSnapshot.length || estCost <= 0 || estCost > curBal) return;
+      const backendPicks = slipSnapshot.filter(p => UUID_RE.test(p.marketId || ''));
       if (backendPicks.length) {
         (async () => {
           try {
+            const token = await getToken();
+            if (!token) return;
             let latestBalanceKobo = null;
             for (const p of backendPicks) {
               const m = (typeof markets !== 'undefined') && markets.find(x => x.id === p.marketId);
@@ -1925,8 +1930,12 @@
             syncPortfolioFromBackend(token, true);
           } catch (err) {
             showMsg(err?.message || 'Trade execution failed');
-            syncWalletFromBackend(token, true);
-            syncPortfolioFromBackend(token, true);
+            getToken().then(t => {
+              if (t) {
+                syncWalletFromBackend(t, true);
+                syncPortfolioFromBackend(t, true);
+              }
+            });
           }
         })();
       }
