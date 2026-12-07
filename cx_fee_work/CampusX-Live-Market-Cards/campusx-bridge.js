@@ -440,6 +440,60 @@
     }
   }
 
+  let lastUserSupportSig = '';
+  async function syncUserSupportFromBackend(tokenArg) {
+    try {
+      const token = tokenArg || (await getToken());
+      if (!token || typeof currentUser === 'undefined' || !currentUser || typeof disputes === 'undefined') return;
+      const [supRes, dspRes] = await Promise.all([
+        apiCall('/api/support', { method: 'GET' }, token).catch(() => null),
+        apiCall('/api/disputes', { method: 'GET' }, token).catch(() => null)
+      ]);
+      const tickets = Array.isArray(supRes?.tickets) ? supRes.tickets : [];
+      const userDisputes = Array.isArray(dspRes?.disputes) ? dspRes.disputes : [];
+      const nextSig = JSON.stringify([tickets.map(t => [t.id, t.status]), userDisputes.map(d => [d.id, d.status])]);
+      if (nextSig === lastUserSupportSig) return;
+      lastUserSupportSig = nextSig;
+
+      tickets.forEach(t => {
+        const entry = {
+          id: t.id,
+          __backendSelf: true,
+          userId: currentUser.id,
+          userName: currentUser.name,
+          type: t.subject || 'Support ticket',
+          reference: t.category || 'GENERAL',
+          detail: t.message || '',
+          status: t.status === 'OPEN' ? 'Open' : t.status === 'IN_PROGRESS' ? 'Under review' : t.status === 'RESOLVED' ? 'Resolved' : t.status,
+          adminNote: t.admin_reply || '',
+          createdAt: t.created_at
+        };
+        const idx = disputes.findIndex(x => x.id === t.id);
+        if (idx >= 0) disputes[idx] = Object.assign({}, disputes[idx], entry);
+        else disputes.unshift(entry);
+      });
+      userDisputes.forEach(d => {
+        const entry = {
+          id: d.id,
+          __backendSelf: true,
+          userId: currentUser.id,
+          userName: currentUser.name,
+          type: 'Market report',
+          reference: d.market_title || d.market_id,
+          detail: d.reason || '',
+          status: d.status === 'OPEN' ? 'Open' : d.status === 'UNDER_REVIEW' ? 'Under review' : d.status === 'RESOLVED' ? 'Resolved' : d.status,
+          adminNote: d.resolution_notes || '',
+          createdAt: d.created_at
+        };
+        const idx = disputes.findIndex(x => x.id === d.id);
+        if (idx >= 0) disputes[idx] = Object.assign({}, disputes[idx], entry);
+        else disputes.unshift(entry);
+      });
+      if (typeof persist === 'function') persist();
+      if (typeof state !== 'undefined' && state.page === 'support') safeRenderIfIdle();
+    } catch {}
+  }
+
   let lastLeaderboardSig = '';
   async function syncLeaderboardFromBackend() {
     try {
@@ -880,6 +934,7 @@
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
             } else if (ev === 'USER_ACTIVITY') {
               syncLeaderboardFromBackend();
+              syncUserSupportFromBackend();
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
             } else if (ev === 'MARKET_SETTLED') {
               syncMarketsFromBackend();
@@ -1164,6 +1219,7 @@
           if (typeof state !== 'undefined' && state.page === 'security') safeRenderIfIdle();
         }
       }).catch(() => {});
+      syncUserSupportFromBackend(token);
       apiCall('/api/wallet/beneficiaries', { method: 'GET' }, token).then(bRes => {
         if (Array.isArray(bRes?.beneficiaries) && typeof savedBeneficiaries !== 'undefined') {
           savedBeneficiaries[mappedUser.id] = bRes.beneficiaries.map(b => ({
@@ -2229,6 +2285,7 @@
         syncPortfolioFromBackend();
         syncCurrentUserFromBackend();
         syncLeaderboardFromBackend();
+        syncUserSupportFromBackend();
         if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) {
           syncAdminUsersFromBackend();
         }
