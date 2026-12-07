@@ -200,8 +200,59 @@ communityRouter.post('/posts', requireAuth, asyncHandler(async (req, res) => {
      RETURNING *`,
     [req.user!.id, d.marketId ?? null, d.marketTitle ?? null, d.eventTitle ?? null, d.body, JSON.stringify(d.images ?? [])]
   );
+  if (req.user!.isAdmin) {
+    const snippet = d.body.length > 140 ? d.body.slice(0, 137) + '...' : d.body;
+    await pool.query(
+      `INSERT INTO public.notifications (user_id, title, message, type, related_market_id)
+       SELECT id, $1, $2, 'ANNOUNCEMENT', $3
+       FROM public.profiles WHERE status <> 'CLOSED'`,
+      [d.marketTitle ? `New Post · ${d.marketTitle}` : 'New CampusX Admin Post', snippet, d.marketId ?? null]
+    ).catch(() => {});
+    broadcastGlobalSync('NOTIFICATION_PUSHED');
+  }
   broadcastGlobalSync('COMMUNITY_POST');
   res.status(201).json({ post: q.rows[0] });
+}));
+
+communityRouter.get('/leaderboard', asyncHandler(async (_req, res) => {
+  const q = await pool.query(
+    `SELECT p.id, p.full_name AS name, p.username,
+            COALESCE(tr.trades_count, 0)::int AS trades_count,
+            COALESCE(pos.positions_count, 0)::int AS positions_count,
+            COALESCE(st.won_count, 0)::int AS won,
+            COALESCE(pos.settled_count, 0)::int AS settled,
+            CASE
+              WHEN COALESCE(pos.settled_count, 0) > 0
+              THEN ROUND((COALESCE(st.won_count, 0)::numeric / pos.settled_count) * 100)::int
+              ELSE 0
+            END AS hit_rate
+     FROM public.profiles p
+     LEFT JOIN (
+       SELECT user_id, COUNT(*)::int AS trades_count
+       FROM public.trades
+       GROUP BY user_id
+     ) tr ON tr.user_id = p.id
+     LEFT JOIN (
+       SELECT user_id,
+              COUNT(*)::int AS positions_count,
+              COUNT(*) FILTER (WHERE status = 'SETTLED')::int AS settled_count
+       FROM public.market_positions
+       GROUP BY user_id
+     ) pos ON pos.user_id = p.id
+     LEFT JOIN (
+       SELECT user_id, COUNT(DISTINCT position_id)::int AS won_count
+       FROM public.settlements
+       WHERE settlement_type = 'WIN_PAYOUT' AND payout_kobo > 0
+       GROUP BY user_id
+     ) st ON st.user_id = p.id
+     WHERE p.status <> 'CLOSED'
+     ORDER BY (COALESCE(tr.trades_count, 0) + COALESCE(pos.positions_count, 0)) DESC,
+              COALESCE(st.won_count, 0) DESC,
+              COALESCE(pos.settled_count, 0) DESC,
+              p.created_at ASC
+     LIMIT 10`
+  );
+  res.json({ leaderboard: q.rows });
 }));
 
 // Campus Event Calendar & Election Countdown Config

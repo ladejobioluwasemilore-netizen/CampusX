@@ -424,6 +424,28 @@
     }
   }
 
+  let lastLeaderboardSig = '';
+  async function syncLeaderboardFromBackend() {
+    try {
+      const res = await apiCall('/api/community/leaderboard', { method: 'GET' });
+      if (!Array.isArray(res?.leaderboard)) return;
+      const nextSig = JSON.stringify(res.leaderboard.map(r => [r.id, r.trades_count, r.won, r.settled, r.hit_rate]));
+      if (nextSig === lastLeaderboardSig) return;
+      lastLeaderboardSig = nextSig;
+      window.__cxLeaderboard = res.leaderboard.map(r => ({
+        id: r.id,
+        name: r.name || r.username || 'Member',
+        username: r.username || 'member',
+        trades: Number(r.trades_count || 0),
+        positions: Number(r.positions_count || 0),
+        won: Number(r.won || 0),
+        settled: Number(r.settled || 0),
+        hitRate: Number(r.hit_rate || 0)
+      }));
+      if (typeof state !== 'undefined' && state.page === 'leaderboard') safeRenderIfIdle();
+    } catch {}
+  }
+
   let lastAdminActivitySig = '';
   async function syncAdminActivityFromBackend(tokenArg) {
     try {
@@ -794,6 +816,7 @@
               }
             } else {
               syncMarketsFromBackend();
+      syncLeaderboardFromBackend();
             }
           } else if (msg.type === 'MARKETS_SYNC') {
             const ev = msg.eventType;
@@ -807,12 +830,15 @@
               syncCurrentUserFromBackend();
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
             } else if (ev === 'USER_ACTIVITY') {
+              syncLeaderboardFromBackend();
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
             } else if (ev === 'MARKET_SETTLED') {
               syncMarketsFromBackend();
+      syncLeaderboardFromBackend();
               syncWalletFromBackend();
               syncPortfolioFromBackend();
               syncNotificationsFromBackend();
+              syncLeaderboardFromBackend();
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
             } else if (ev === 'WITHDRAWAL_SETTINGS_UPDATED') {
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
@@ -850,6 +876,7 @@
               });
             } else {
               syncMarketsFromBackend();
+      syncLeaderboardFromBackend();
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminActivityFromBackend();
             }
           }
@@ -857,6 +884,7 @@
       };
       wsSocket.onopen = function () {
         syncMarketsFromBackend();
+      syncLeaderboardFromBackend();
         syncNotificationsFromBackend();
         syncWalletFromBackend();
         syncCurrentUserFromBackend();
@@ -1072,6 +1100,7 @@
 
       if (typeof persist === 'function') persist();
       syncMarketsFromBackend();
+      syncLeaderboardFromBackend();
       if (!enterWorkspace && typeof render === 'function') {
         if (typeof state !== 'undefined' && ['landing', 'login', 'register'].includes(state.page)) {
           state.page = 'overview';
@@ -1853,6 +1882,7 @@
                 safeRenderIfIdle();
               }
               syncMarketsFromBackend();
+      syncLeaderboardFromBackend();
               syncWalletFromBackend(token, true);
               syncPortfolioFromBackend(token, true);
             }).catch(err => {
@@ -1931,10 +1961,12 @@
     setInterval(() => {
       if (document.visibilityState === 'visible') {
         syncMarketsFromBackend();
+      syncLeaderboardFromBackend();
         syncNotificationsFromBackend();
         syncWalletFromBackend();
         syncPortfolioFromBackend();
         syncCurrentUserFromBackend();
+        syncLeaderboardFromBackend();
         if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) {
           syncAdminUsersFromBackend();
         }
