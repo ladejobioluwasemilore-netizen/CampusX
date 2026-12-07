@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
+import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const communityRouter = Router();
@@ -95,6 +96,7 @@ communityRouter.post('/suggestions', requireAuth, asyncHandler(async (req, res) 
       req.user!.email,
     ]
   );
+  broadcastGlobalSync('USER_ACTIVITY');
   res.status(201).json({ ok: true, suggestion: q.rows[0] });
 }));
 
@@ -132,6 +134,7 @@ communityRouter.post('/disputes', requireAuth, asyncHandler(async (req, res) => 
      VALUES ($1, $2, $3, $4) RETURNING id, status, created_at`,
     [parsed.data.marketId, req.user!.id, parsed.data.reason, parsed.data.evidenceUrl ?? null]
   );
+  broadcastGlobalSync('USER_ACTIVITY');
   res.status(201).json({ ok: true, dispute: q.rows[0] });
 }));
 
@@ -160,6 +163,7 @@ communityRouter.post('/support', requireAuth, asyncHandler(async (req, res) => {
      VALUES ($1, $2, $3, $4) RETURNING id, status, created_at`,
     [req.user!.id, parsed.data.subject, parsed.data.category, parsed.data.message]
   );
+  broadcastGlobalSync('USER_ACTIVITY');
   res.status(201).json({ ok: true, ticket: q.rows[0] });
 }));
 
@@ -196,6 +200,7 @@ communityRouter.post('/posts', requireAuth, asyncHandler(async (req, res) => {
      RETURNING *`,
     [req.user!.id, d.marketId ?? null, d.marketTitle ?? null, d.eventTitle ?? null, d.body, JSON.stringify(d.images ?? [])]
   );
+  broadcastGlobalSync('COMMUNITY_POST');
   res.status(201).json({ post: q.rows[0] });
 }));
 
@@ -234,6 +239,7 @@ communityRouter.post('/events', requireAuth, asyncHandler(async (req, res) => {
      VALUES ($1, $2, $3, $4::timestamptz, $5, $6) RETURNING *`,
     [d.title, d.category, d.college, d.eventDate, d.description ?? null, req.user!.id]
   );
+  broadcastGlobalSync('EVENT_UPDATED');
   res.status(201).json({ event: q.rows[0] });
 }));
 
@@ -254,6 +260,7 @@ communityRouter.put('/election-config', requireAuth, asyncHandler(async (req, re
      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
     [JSON.stringify({ electionAt: parsed.data.electionAt }), req.user!.id]
   );
+  broadcastGlobalSync('EVENT_UPDATED');
   res.json({ ok: true, electionAt: parsed.data.electionAt });
 }));
 

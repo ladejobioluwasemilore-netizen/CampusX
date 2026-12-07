@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
 import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
+import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializePaystackCheckout,
   initiatePaystackBankPayout,
@@ -20,7 +21,8 @@ export const walletRouter = Router();
 walletRouter.get('/', requireAuth, asyncHandler(async (req, res) => {
   const userId = req.user!.id;
   const wRes = await pool.query(
-    `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo, is_sandbox, updated_at
+    `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo,
+            COALESCE(test_credit_kobo, 0) AS test_credit_kobo, is_sandbox, updated_at
      FROM public.wallets WHERE user_id = $1`,
     [userId]
   );
@@ -73,6 +75,7 @@ walletRouter.post('/sandbox-credit', requireAuth, checkIdempotency, asyncHandler
   });
 
   const body = { ok: true, isSandbox: true, balanceAfterKobo: result.balanceAfterKobo, reference: ref };
+  broadcastGlobalSync('WALLET_UPDATED');
   await saveIdempotencyResponse(req, res, 201, body);
   res.status(201).json(body);
 }));
@@ -114,6 +117,7 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
   );
 
   const body = { ok: true, reference, authorizationUrl: session.authorizationUrl };
+  broadcastGlobalSync('WALLET_UPDATED');
   await saveIdempotencyResponse(req, res, 201, body);
   res.status(201).json(body);
 }));
@@ -172,6 +176,7 @@ walletRouter.get('/deposits/verify/:reference', requireAuth, asyncHandler(async 
     return { alreadyCredited: false, balanceAfterKobo: ledger.balanceAfterKobo };
   });
 
+  broadcastGlobalSync('WALLET_UPDATED');
   res.json({ ok: true, reference, ...out });
 }));
 
@@ -349,6 +354,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
     }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
     Object.assign(body, { payout });
   }
+  broadcastGlobalSync('WALLET_UPDATED');
   await saveIdempotencyResponse(req, res, 201, body);
   res.status(201).json(body);
 }));

@@ -167,6 +167,7 @@ adminRouter.post('/roles/assign', requireAdmin('MANAGE_ADMINS'), async (req, res
     ip: req.ip,
   });
 
+  broadcastGlobalSync('ROLE_UPDATED');
   res.status(201).json({ ok: true, message: `Assigned ${d.roleCode} to ${d.email}` });
 });
 
@@ -197,6 +198,7 @@ adminRouter.post('/roles/revoke', requireAdmin('MANAGE_ADMINS'), async (req, res
     ip: req.ip,
   });
 
+  broadcastGlobalSync('ROLE_UPDATED');
   res.json({ ok: true });
 });
 
@@ -229,7 +231,9 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
     `SELECT p.id, p.email, p.username, p.full_name, p.campus, p.department, p.level, p.status,
             p.created_at, p.last_login_at,
             COALESCE(w.available_kobo, 0) AS available_kobo,
-            COALESCE(w.locked_kobo, 0) AS locked_kobo
+            COALESCE(w.reserved_kobo, 0) AS reserved_kobo,
+            COALESCE(w.pending_kobo, 0) AS pending_kobo,
+            COALESCE(w.test_credit_kobo, 0) AS test_credit_kobo
      FROM public.profiles p
      LEFT JOIN public.wallets w ON w.user_id = p.id
      WHERE p.id = $1`,
@@ -243,8 +247,8 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
   const [positionsRes, tradesRes, ledgerRes, depositsRes, withdrawalsRes, auditRes] = await Promise.all([
     pool.query(
       `SELECT mp.id, mp.market_id, m.title AS market_title, m.status AS market_status,
-              mp.outcome_id, mo.label AS outcome_label, mp.shares, mp.average_cost_kobo,
-              mp.total_cost_kobo, mp.realized_pnl_kobo, mp.updated_at
+              mp.outcome_id, mo.label AS outcome_label, mp.shares, mp.avg_entry_price,
+              mp.total_cost_kobo, mp.realized_pnl_kobo, mp.status AS position_status, mp.updated_at
        FROM public.market_positions mp
        JOIN public.markets m ON m.id = mp.market_id
        JOIN public.market_outcomes mo ON mo.id = mp.outcome_id
@@ -255,7 +259,7 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
     ),
     pool.query(
       `SELECT t.id, t.market_id, m.title AS market_title, mo.label AS outcome_label,
-              t.side, t.shares, t.gross_kobo, t.fee_kobo, t.net_kobo,
+              t.side, t.shares, t.gross_amount_kobo AS gross_kobo, t.fee_kobo, t.net_amount_kobo AS net_kobo,
               t.price_before, t.price_after, t.created_at
        FROM public.trades t
        JOIN public.markets m ON m.id = t.market_id
@@ -275,15 +279,15 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
     ),
     pool.query(
       `SELECT id, provider, reference, amount_kobo, status, created_at
-       FROM public.deposit_intents
+       FROM public.deposits
        WHERE user_id = $1
        ORDER BY created_at DESC
        LIMIT 30`,
       [userId]
     ),
     pool.query(
-      `SELECT id, bank_name, account_number, account_name, amount_kobo, status, rejection_reason, created_at
-       FROM public.withdrawal_requests
+      `SELECT id, bank_name, account_number, account_name, amount_kobo, fee_kobo, net_kobo, status, rejection_reason, created_at
+       FROM public.withdrawals
        WHERE user_id = $1
        ORDER BY created_at DESC
        LIMIT 30`,
@@ -307,6 +311,76 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
     deposits: depositsRes.rows,
     withdrawals: withdrawalsRes.rows,
     auditEvents: auditRes.rows,
+  });
+});
+
+adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
+  const [tradesRes, ledgerRes, depositsRes, positionsRes, auditRes, disputesRes] = await Promise.all([
+    pool.query(
+      `SELECT t.id, t.user_id, p.full_name AS user_name, p.email AS user_email,
+              t.market_id, m.title AS market_title, mo.label AS outcome_label,
+              t.side, t.shares, t.gross_amount_kobo AS gross_kobo, t.fee_kobo, t.net_amount_kobo AS net_kobo,
+              t.created_at
+       FROM public.trades t
+       JOIN public.profiles p ON p.id = t.user_id
+       JOIN public.markets m ON m.id = t.market_id
+       JOIN public.market_outcomes mo ON mo.id = t.outcome_id
+       ORDER BY t.created_at DESC
+       LIMIT 100`
+    ),
+    pool.query(
+      `SELECT wl.id, wl.user_id, p.full_name AS user_name, p.email AS user_email,
+              wl.entry_type, wl.direction, wl.amount_kobo, wl.balance_after_kobo, wl.reference, wl.created_at
+       FROM public.wallet_ledger wl
+       JOIN public.profiles p ON p.id = wl.user_id
+       ORDER BY wl.created_at DESC
+       LIMIT 100`
+    ),
+    pool.query(
+      `SELECT d.id, d.user_id, p.full_name AS user_name, p.email AS user_email,
+              d.provider, d.reference, d.amount_kobo, d.status, d.created_at
+       FROM public.deposits d
+       JOIN public.profiles p ON p.id = d.user_id
+       ORDER BY d.created_at DESC
+       LIMIT 50`
+    ),
+    pool.query(
+      `SELECT mp.id, mp.user_id, p.full_name AS user_name, mp.market_id, m.title AS market_title,
+              m.status AS market_status, mo.label AS outcome_label, mp.shares,
+              mp.total_cost_kobo, mp.status AS position_status, mp.updated_at
+       FROM public.market_positions mp
+       JOIN public.profiles p ON p.id = mp.user_id
+       JOIN public.markets m ON m.id = mp.market_id
+       JOIN public.market_outcomes mo ON mo.id = mp.outcome_id
+       ORDER BY mp.updated_at DESC
+       LIMIT 200`
+    ),
+    pool.query(
+      `SELECT al.id, al.actor_id, p.full_name AS actor_name, p.email AS actor_email,
+              al.action, al.entity_type, al.entity_id, al.created_at
+       FROM public.audit_logs al
+       LEFT JOIN public.profiles p ON p.id = al.actor_id
+       ORDER BY al.created_at DESC
+       LIMIT 100`
+    ),
+    pool.query(
+      `SELECT d.id, d.user_id, p.full_name AS user_name, d.market_id, m.title AS market_title,
+              d.reason, d.status, d.resolution_notes, d.created_at
+       FROM public.disputes d
+       JOIN public.profiles p ON p.id = d.user_id
+       LEFT JOIN public.markets m ON m.id = d.market_id
+       ORDER BY d.created_at DESC
+       LIMIT 50`
+    ),
+  ]);
+
+  res.json({
+    trades: tradesRes.rows,
+    ledger: ledgerRes.rows,
+    deposits: depositsRes.rows,
+    positions: positionsRes.rows,
+    auditEvents: auditRes.rows,
+    disputes: disputesRes.rows,
   });
 });
 
@@ -347,6 +421,7 @@ adminRouter.patch('/users/:id/status', requireAdmin('MANAGE_USERS'), async (req,
     ip: req.ip,
   });
 
+  broadcastGlobalSync('USER_STATUS_UPDATED');
   res.json({ user: q.rows[0] });
 });
 
@@ -689,6 +764,7 @@ adminRouter.put('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (r
     afterState: payload,
     ip: req.ip,
   });
+  broadcastGlobalSync('WITHDRAWAL_SETTINGS_UPDATED');
   res.json(payload);
 });
 
@@ -790,6 +866,7 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
     ip: req.ip,
   });
 
+  broadcastGlobalSync('WITHDRAWAL_UPDATED');
   res.json({ ok: true, withdrawal: { id: updated.id, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' }, payout });
 });
 
@@ -877,6 +954,7 @@ adminRouter.post('/markets/:id/propose-resolution', requireAdmin('RESOLVE_MARKET
     ip: req.ip,
   });
 
+  broadcastGlobalSync('MARKET_STATUS', marketId);
   res.status(201).json({ resolution });
 });
 
@@ -900,6 +978,7 @@ adminRouter.post('/markets/:id/approve-settlement', requireAdmin('APPROVE_SETTLE
       ip: req.ip,
     });
 
+    broadcastGlobalSync('MARKET_SETTLED', String(req.params.id));
     res.json({ ok: true, settlement: result });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Settlement failed' });
@@ -958,5 +1037,6 @@ adminRouter.patch('/suggestions/:id', requireAdmin('MANAGE_MARKETS'), async (req
     [sug.user_id, `Market Suggestion ${sug.status}`, `Your suggestion "${sug.title}" is now ${sug.status}.`]
   );
 
+  broadcastGlobalSync('SUGGESTION_UPDATED');
   res.json({ suggestion: sug });
 });

@@ -6,7 +6,7 @@ import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempot
 import { quoteBuyShares, quoteSellShares, computeAmmExposureKobo, computeDynamicRegulatedFeeBps, calculateOutcomeOdds } from '@campusx/shared';
 import { postLedgerEntry } from '../services/ledger.js';
 import { evaluateTradeRisk } from '../services/risk.js';
-import { broadcastMarketUpdate } from '../ws/liveMarkets.js';
+import { broadcastGlobalSync, broadcastMarketUpdate } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const tradesRouter = Router();
@@ -341,6 +341,7 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
       prices: result.updatedPrices,
       totalVolumeKobo: result.totalVolumeKobo,
     });
+    broadcastGlobalSync('USER_ACTIVITY', marketId);
 
     const responseBody = { ok: true, trade: result };
     await saveIdempotencyResponse(req, res, 201, responseBody);

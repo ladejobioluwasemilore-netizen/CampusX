@@ -237,32 +237,54 @@ function updateMarketDemandPrice(m,step=.22){
    if(hasDemand){
      const a=Math.max(0,f.amount)/totalAmount;
      const u=Math.max(0,f.userCount)/Math.max(1,totalUsers);
-     return amountWeight*a+userWeight*u;
+     const baseShare=amountWeight*a+userWeight*u;
+     // Creator-protective spread: popular outcomes carry a slight upward bias (+1.5%)
+     // with a small live sentiment oscillation so charts tick without giving users cheap dips.
+     const creatorBias=baseShare>(1/m.outcomes.length)?0.015:-0.015/(Math.max(1,m.outcomes.length-1));
+     const microOsc=(Math.random()-0.46)*0.04;
+     return Math.max(.02,baseShare+creatorBias+microOsc);
    }
-   // Idle-market sentiment: a small, zero-sum simulated order-flow pulse keeps
-   // open markets moving when nobody has placed an order in this local build.
-   // Real paid demand always takes precedence; all existing liquidity,
-   // smoothing, concentration and per-tick risk controls remain unchanged.
-   const pulse=Math.random();
+   // Idle-market sentiment: subtle creator-favorable micro-oscillation keeps open markets
+   // ticking every 3 seconds while avoiding large user-exploitable swings.
+   const base=Math.max(.02,before[i]/100);
+   const creatorTilt=base>=0.5?0.008:-0.008;
+   const pulse=base+creatorTilt+(Math.random()-0.48)*0.06;
    return Math.max(.02,pulse);
  });
- if(!hasDemand){const pulseTotal=demandShares.reduce((a,b)=>a+b,0)||1;for(let i=0;i<demandShares.length;i++)demandShares[i]/=pulseTotal;}
+ const shareTotal=demandShares.reduce((a,b)=>a+b,0)||1;
+ for(let i=0;i<demandShares.length;i++)demandShares[i]/=shareTotal;
  const targetRaw=demandShares.map((share,i)=>reference[i]*(1-confidence)+(100*share)*confidence);
  const targetSum=targetRaw.reduce((a,b)=>a+b,0)||100;
  const targets=targetRaw.map(v=>v*100/targetSum);
  // Risk controls: reduce sensitivity in thin markets and when one outcome dominates.
  const concentration=Math.max(...demandShares);
  const concentrationDamp=concentration>.82?.55:concentration>.68?.75:1;
- const effectiveStep=Math.max(.04,Math.min(.18,Number(step)||.12))*concentrationDamp*(.55+.45*depth);
+ const effectiveStep=Math.max(.06,Math.min(.18,Number(step)||.14))*concentrationDamp*(.55+.45*depth);
  const raw=targets.map((target,i)=>before[i]+(target-before[i])*effectiveStep);
- // Clamp per-tick movement and keep every outcome tradable; total probability remains 100%.
- const maxStep=Number(m.maxPriceMovePerTick)||1;
+ // Clamp per-tick movement to 1 pt max (reduced volatility) and keep total probability 100%.
+ const maxStep=Math.min(1,Number(m.maxPriceMovePerTick)||1);
  const bounded=raw.map((v,i)=>Math.max(before[i]-maxStep,Math.min(before[i]+maxStep,v)));
  const floors=bounded.map(v=>Math.max(1,Math.min(99,v)));
  const sum=floors.reduce((a,b)=>a+b,0)||100;
  const scaled=floors.map(v=>v*100/sum);
  const next=[];let remaining=100;
  scaled.forEach((v,i)=>{if(i===scaled.length-1){next.push(remaining);return;}const min=1,max=remaining-(scaled.length-i-1);const n=Math.max(min,Math.min(max,Math.round(v)));next.push(n);remaining-=n;});
+ // Ensure a visible 1-pt creator-favorable tick every 3s if rounding produced no change.
+ if(!next.some((v,i)=>v!==before[i])&&next.length>=2){
+   let leadIdx=0;
+   if(hasDemand){
+     let maxAmt=-1;
+     flow.outcomes.forEach((f,i)=>{if((f?.amount||0)>maxAmt){maxAmt=f.amount;leadIdx=i;}});
+   }else{
+     leadIdx=Math.random()<0.6?0:Math.floor(Math.random()*next.length);
+   }
+   const dir=next[leadIdx]<98&&(Math.random()<0.62||next[leadIdx]<=2)?1:-1;
+   const otherIdx=(leadIdx+1)%next.length;
+   if(next[leadIdx]+dir>=1&&next[leadIdx]+dir<=99&&next[otherIdx]-dir>=1&&next[otherIdx]-dir<=99){
+     next[leadIdx]+=dir;
+     next[otherIdx]-=dir;
+   }
+ }
  m.outcomes.forEach((o,i)=>o.price=next[i]);
  m.lastMove=next[0]>before[0]?'up':next[0]<before[0]?'down':(m.lastMove||'flat');
  m.history=m.history||[before[0]];
@@ -449,7 +471,7 @@ function adminPage(){
  <div class="grid two-col cx-admin-lower"><section class="panel cx-admin-panel"><div class="eyebrow">CATEGORY DIRECTORY</div><h3>Market categories</h3><p class="cx-admin-panel-copy">Markets are grouped by category. Create markets under existing or custom categories.</p><div class="cx-admin-category-list">${categoryCounts.map(c=>`<div><span>${esc(c.name)}</span><b>${c.count}</b></div>`).join('')}</div></section><section class="panel cx-admin-panel"><div class="eyebrow">CREATOR SHORTCUTS</div><h3>Operations tools</h3><div class="cx-admin-tool-grid"><button data-action="new-market">${icon('plus',17)}<span><b>Create market</b><small>Publish a new listing</small></span></button><button data-action="admin-audit">${icon('receipt',17)}<span><b>Activity log</b><small>Review recent actions</small></span></button><button data-action="payment-settings">${icon('wallet',17)}<span><b>Payment settings</b><small>Configure deposit account</small></span></button><button data-action="admin-categories">${icon('layers',17)}<span><b>Category overview</b><small>View market distribution</small></span></button><button data-action="compose-notification">${icon('bell',17)}<span><b>Notify users</b><small>Publish an announcement</small></span></button></div></section></div>
  <div class="grid two-col cx-admin-lower"><section class="panel cx-admin-panel"><div class="eyebrow">DEPOSIT APPROVALS</div><h3>Pending deposits <span class="cx-admin-count">${pending.length}</span></h3>${pending.length?pending.map(t=>`<div class="position-card"><div class="position-main"><strong>${esc(t.userName)} · ${money(t.amount)}</strong><small>${esc(t.id)} · ${esc(t.method)} · ${new Date(t.createdAt||t.date).toLocaleString('en-NG')} · ${esc(t.status)}</small></div><div class="position-side"><button class="table-action" data-approve-deposit="${esc(t.id)}">Review</button></div></div>`).join(''):'<p class="cx-admin-panel-copy">No deposit requests awaiting review.</p>'}</section><section class="panel cx-admin-panel"><div class="eyebrow">WITHDRAWAL APPROVALS</div><h3>Pending withdrawals <span class="cx-admin-count">${pendingWithdrawals.length}</span></h3>${pendingWithdrawals.length?pendingWithdrawals.map(t=>`<div class="position-card"><div class="position-main"><strong>${esc(t.userName)} · ${money(t.amount)}</strong><small>${esc(t.id)} · ${esc(t.method)} · ${new Date(t.createdAt||t.date).toLocaleString('en-NG')} · ${esc(t.status)} · Fee ${money(t.fee||0)} · Total debit ${money(t.totalDebit||t.amount)}</small></div><div class="position-side"><button class="table-action" data-review-withdrawal="${esc(t.id)}">Review</button></div></div>`).join(''):'<p class="cx-admin-panel-copy">No withdrawal requests awaiting review.</p>'}</section></div>
  <section class="panel cx-admin-panel cx-admin-ledger"><div class="eyebrow">TRANSACTION REGISTER</div><h3>All wallet transactions</h3><p class="cx-admin-panel-copy">Every request and wallet movement is recorded with a unique reference and submission timestamp.</p><div class="cx-admin-table-wrap"><table class="data-table"><thead><tr><th>TRANSACTION ID</th><th>USER</th><th>TYPE / METHOD</th><th>AMOUNT</th><th>DATE & TIME</th><th>STATUS</th></tr></thead><tbody>${transactions.slice(0,100).map(t=>`<tr><td><strong>${esc(t.id)}</strong></td><td>${esc(t.userName||'—')}<small>${esc(t.userEmail||'')}</small></td><td>${esc(t.type)}<small>${esc(t.method||'—')}</small></td><td>${money(t.amount)}</td><td>${new Date(t.createdAt||t.date||Date.now()).toLocaleString('en-NG')}</td><td>${esc(t.status||'—')}</td></tr>`).join('')||'<tr><td colspan="6">No transactions recorded.</td></tr>'}</tbody></table></div></section><section class="panel cx-admin-panel cx-admin-users"><div class="eyebrow">ACCOUNT OVERSIGHT</div><h3>Campus accounts</h3>${isSuperAdmin()?`<p class="cx-admin-panel-copy">Super Admin controls administrator access. You can appoint up to two additional admins. ${users.filter(u=>isAdmin(u)&&!isSuperAdmin(u)).length}/2 admin positions are currently assigned.</p>`:`<p class="cx-admin-panel-copy">Administrators can manage CampusX operations. Only the Super Admin can appoint or remove administrators.</p>`}<label class="cx-admin-user-search">${icon('search',15)}<input id="adminUserSearch" type="search" placeholder="Search name, username or email…"></label><div class="cx-admin-table-wrap"><table class="data-table"><thead><tr><th>NAME</th><th>USERNAME</th><th>EMAIL</th><th>ACCESS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>${users.map(u=>`<tr><td><button class="cx-user-open" data-view-user="${esc(u.id)}">${esc(u.name)}<small>View account details ${icon('arrow',12)}</small></button></td><td>${esc(u.username)}</td><td>${esc(u.email||'—')}</td><td>${isSuperAdmin(u)?'Super Admin':(isAdmin(u)?'Admin':'Member')}</td><td><span class="cx-user-status ${esc(u.accountStatus|| (u.active===false?'deactivated':'active')).toLowerCase()}">${esc(userStatusLabel(u))}</span></td><td>${u.id===currentUser.id?'Current account':`${isSuperAdmin()&&!isSuperAdmin(u)?`<button class="table-action" data-admin-role="${esc(u.id)}">${isAdmin(u)?'Remove admin':'Make admin'}</button> `:''}<button class="table-action" data-view-user="${esc(u.id)}">Open profile</button>`}</td></tr>`).join('')}</tbody></table></div></section>
- <section class="panel cx-admin-panel"><div class="eyebrow">AUDIT TRAIL</div><h3>Recent creator activity</h3>${activityLog.slice(0,10).map(a=>`<div class="position-card"><div class="position-main"><strong>${esc(a.type)} · ${esc(a.name)}</strong><small>${esc(a.detail)}</small></div><div class="position-side"><small>${new Date(a.date).toLocaleString('en-NG')}</small></div></div>`).join('')||'<p class="cx-admin-panel-copy">No activity recorded yet.</p>'}</section>
+ <section class="panel cx-admin-panel"><div class="eyebrow">AUDIT TRAIL</div><h3>All users & creator activity</h3>${activityLog.slice(0,30).map(a=>`<div class="position-card"><div class="position-main"><strong>${esc(a.type)} · ${esc(a.name||'Member')}</strong><small>${esc(a.detail)}</small></div><div class="position-side"><small>${new Date(a.date).toLocaleString('en-NG')}</small></div></div>`).join('')||'<p class="cx-admin-panel-copy">No activity recorded yet.</p>'}</section>
  <section class="panel cx-admin-panel cx-admin-disputes"><div class="eyebrow">SUPPORT OPERATIONS</div><h3>Disputes & reported issues <span class="cx-admin-count">${disputes.filter(d=>d.status==='Open'||d.status==='Under review').length}</span></h3><p class="cx-admin-panel-copy">Review user-submitted transaction concerns and market reports. Add a clear update before closing a case.</p>${disputes.length?disputes.slice(0,40).map(d=>`<div class="cx-dispute-row"><div><b>${esc(d.type)} · ${esc(d.id)}</b><small>${esc(d.userName||users.find(u=>u.id===d.userId)?.name||'Campus member')} · ${esc(d.reference||'No reference')} · ${new Date(d.createdAt).toLocaleString('en-NG')}</small><small>${esc(d.detail)}</small>${d.adminNote?`<small>Latest update: ${esc(d.adminNote)}</small>`:''}</div><div class="cx-dispute-admin-actions"><span class="cx-dispute-status">${esc(d.status)}</span><button class="table-action" data-review-dispute="${esc(d.id)}">Review / update</button></div></div>`).join(''):'<p class="cx-admin-panel-copy">No support cases have been submitted.</p>'}</section>
  <p class="cx-admin-footnote">Super Admin access is reserved for the authorised creator account. Up to two additional administrator accounts may be appointed.</p>`;
 }
