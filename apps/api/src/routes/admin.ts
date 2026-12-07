@@ -356,7 +356,15 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
 });
 
 adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
-  const [tradesRes, ledgerRes, depositsRes, positionsRes, auditRes, disputesRes] = await Promise.all([
+  const [summaryRes, tradesRes, ledgerRes, depositsRes, positionsRes, auditRes, disputesRes] = await Promise.all([
+    pool.query(
+      `SELECT
+         COALESCE((SELECT SUM(total_volume_kobo) FROM public.markets), 0)::bigint AS total_volume_kobo,
+         COALESCE((SELECT COUNT(*) FROM public.trades), 0)::int AS total_orders,
+         COALESCE((SELECT COUNT(DISTINCT user_id) FROM public.trades), 0)::int AS unique_participants,
+         COALESCE((SELECT COUNT(*) FROM public.deposits WHERE status = 'PENDING'), 0)::int AS pending_deposits,
+         COALESCE((SELECT COUNT(*) FROM public.withdrawals WHERE status = 'PENDING'), 0)::int AS pending_withdrawals`
+    ).catch((err) => { console.error('admin activity summary query error:', err.message); return { rows: [{}] }; }),
     pool.query(
       `SELECT t.id, t.user_id, p.full_name AS user_name, p.email AS user_email,
               t.market_id, m.title AS market_title, mo.label AS outcome_label,
@@ -416,6 +424,7 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
   ]);
 
   res.json({
+    summary: summaryRes.rows[0] || {},
     trades: tradesRes.rows,
     ledger: ledgerRes.rows,
     deposits: depositsRes.rows,

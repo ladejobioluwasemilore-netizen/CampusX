@@ -454,6 +454,9 @@
       const data = await apiCall('/api/admin/activity', { method: 'GET' }, token);
       if (!data) return;
       const nextSig = JSON.stringify([
+        data.summary?.total_volume_kobo,
+        data.summary?.total_orders,
+        data.summary?.unique_participants,
         (data.trades || []).slice(0, 10).map(t => t.id),
         (data.ledger || []).slice(0, 10).map(l => l.id),
         (data.deposits || []).slice(0, 10).map(d => [d.id, d.status]),
@@ -462,6 +465,16 @@
       ]);
       if (!force && nextSig === lastAdminActivitySig) return;
       lastAdminActivitySig = nextSig;
+
+      if (typeof window !== 'undefined' && data.summary) {
+        window.__cxAdminPerf = {
+          totalVolumeNgn: Number(data.summary.total_volume_kobo || 0) / 100,
+          totalOrders: Number(data.summary.total_orders || 0),
+          uniqueParticipants: Number(data.summary.unique_participants || 0),
+          pendingDeposits: Number(data.summary.pending_deposits || 0),
+          pendingWithdrawals: Number(data.summary.pending_withdrawals || 0)
+        };
+      }
 
       if (typeof activityLog !== 'undefined') {
         for (let i = activityLog.length - 1; i >= 0; i--) {
