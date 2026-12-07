@@ -197,6 +197,24 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
 
       const tradeRef = `trd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+      // Ensure ₦10,000 testing trade credit is present if wallet was freshly created at 0
+      await client.query(`INSERT INTO public.wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
+      const preW = await client.query<{ available_kobo: string }>(
+        `SELECT available_kobo FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
+        [userId]
+      );
+      if (preW.rowCount && Number(preW.rows[0].available_kobo) === 0) {
+        const lCnt = await client.query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM public.wallet_ledger WHERE user_id = $1`, [userId]);
+        if ((lCnt.rows[0]?.cnt ?? 0) === 0) {
+          await client.query(
+            `UPDATE public.wallets SET available_kobo = 1000000, test_credit_kobo = 1000000, updated_at = now() WHERE user_id = $1`,
+            [userId]
+          ).catch(() =>
+            client.query(`UPDATE public.wallets SET available_kobo = 1000000, updated_at = now() WHERE user_id = $1`, [userId])
+          );
+        }
+      }
+
       // Execute double-entry wallet ledger movement
       const { balanceAfterKobo } = await postLedgerEntry({
         client,

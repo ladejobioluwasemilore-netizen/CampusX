@@ -295,13 +295,14 @@
       if (!force && nextSig === lastWalletSig) return;
       lastWalletSig = nextSig;
 
-      const serverTestCredit = w.wallet.test_credit_kobo != null ? Number(w.wallet.test_credit_kobo) / 100 : null;
+      const serverTestCredit = w.wallet.test_credit_kobo != null ? Number(w.wallet.test_credit_kobo) / 100 : 0;
       const baseBal = Number(w.wallet.available_kobo || 0) / 100;
       const testingCredit = typeof TESTING_TRADE_CREDIT_NGN !== 'undefined' ? TESTING_TRADE_CREDIT_NGN : 10000;
+      const hasServerActivity = serverTestCredit > 0 || baseBal > 0 || (Array.isArray(w.ledger) && w.ledger.length > 0);
       wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
-        balance: serverTestCredit !== null ? baseBal : baseBal + testingCredit,
+        balance: hasServerActivity ? baseBal : baseBal + testingCredit,
         testCreditApplied: true,
-        nonWithdrawableTestCredit: serverTestCredit !== null ? serverTestCredit : testingCredit
+        nonWithdrawableTestCredit: serverTestCredit > 0 ? serverTestCredit : testingCredit
       });
 
       if (Array.isArray(w.ledger) && typeof transactions !== 'undefined') {

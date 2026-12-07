@@ -24,17 +24,44 @@ walletRouter.get('/', requireAuth, asyncHandler(async (req, res) => {
     `INSERT INTO public.wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
     [userId]
   );
-  const wRes = await pool.query(
+  let wRes = await pool.query(
     `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo,
             COALESCE(test_credit_kobo, 0) AS test_credit_kobo, is_sandbox, updated_at
      FROM public.wallets WHERE user_id = $1`,
     [userId]
+  ).catch(() =>
+    pool.query(
+      `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo,
+              0::bigint AS test_credit_kobo, is_sandbox, updated_at
+       FROM public.wallets WHERE user_id = $1`,
+      [userId]
+    )
   );
   const ledgerRes = await pool.query(
     `SELECT id, entry_type, direction, amount_kobo, balance_after_kobo, reference, market_id, created_at
      FROM public.wallet_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
     [userId]
   );
+
+  if (
+    wRes.rows[0] &&
+    Number(wRes.rows[0].available_kobo) === 0 &&
+    Number(wRes.rows[0].test_credit_kobo || 0) === 0 &&
+    ledgerRes.rowCount === 0
+  ) {
+    await pool.query(
+      `UPDATE public.wallets
+       SET available_kobo = 1000000, test_credit_kobo = 1000000, updated_at = now()
+       WHERE user_id = $1 AND available_kobo = 0`,
+      [userId]
+    ).catch(() => {});
+    wRes = await pool.query(
+      `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo,
+              COALESCE(test_credit_kobo, 0) AS test_credit_kobo, is_sandbox, updated_at
+       FROM public.wallets WHERE user_id = $1`,
+      [userId]
+    ).catch(() => wRes);
+  }
 
   res.json({
     mode: env.PAYMENTS_MODE,
