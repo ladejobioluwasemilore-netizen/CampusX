@@ -1900,16 +1900,20 @@
             let latestBalanceKobo = null;
             for (const p of backendPicks) {
               const m = (typeof markets !== 'undefined') && markets.find(x => x.id === p.marketId);
-              const o = m && (m.outcomes || []).find(x => x.name === p.selection);
-              if (m && o && o.id) {
-                const res = await apiCall('/api/trades', {
-                  method: 'POST',
-                  headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + m.id.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 8) },
-                  body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'BUY', shares: Number(p.shares) || 1 })
-                }, token);
-                if (res?.trade?.balanceAfterKobo != null) {
-                  latestBalanceKobo = Number(res.trade.balanceAfterKobo);
-                }
+              const selLow = String(p.selection || '').toLowerCase();
+              const o = m && (m.outcomes || []).find(x => x.name === p.selection || x.code === p.selection || String(x.name || '').toLowerCase() === selLow);
+              if (!m || !o || !o.id) {
+                showMsg('Market outcome out of sync — refreshing markets...');
+                syncMarketsFromBackend();
+                continue;
+              }
+              const res = await apiCall('/api/trades', {
+                method: 'POST',
+                headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + m.id.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 8) },
+                body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'BUY', shares: Math.max(1, Math.floor(Number(p.shares) || 1)) })
+              }, token);
+              if (res?.trade?.balanceAfterKobo != null) {
+                latestBalanceKobo = Number(res.trade.balanceAfterKobo);
               }
             }
             if (latestBalanceKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
@@ -1923,6 +1927,7 @@
                 render();
                 window.scrollTo(0, scrollY);
               }
+              showMsg('Trade confirmed · Balance: ₦' + (latestBalanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
             }
             syncMarketsFromBackend();
             syncLeaderboardFromBackend();
