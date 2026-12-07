@@ -218,6 +218,98 @@ adminRouter.get('/users', requireAdmin('MANAGE_USERS'), async (_req, res) => {
   res.json({ users: q.rows });
 });
 
+adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req, res) => {
+  const userId = String(req.params.id || '');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
+    res.status(400).json({ error: 'Invalid user id' });
+    return;
+  }
+
+  const userRes = await pool.query(
+    `SELECT p.id, p.email, p.username, p.full_name, p.campus, p.department, p.level, p.status,
+            p.created_at, p.last_login_at,
+            COALESCE(w.available_kobo, 0) AS available_kobo,
+            COALESCE(w.locked_kobo, 0) AS locked_kobo
+     FROM public.profiles p
+     LEFT JOIN public.wallets w ON w.user_id = p.id
+     WHERE p.id = $1`,
+    [userId]
+  );
+  if (!userRes.rowCount) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
+
+  const [positionsRes, tradesRes, ledgerRes, depositsRes, withdrawalsRes, auditRes] = await Promise.all([
+    pool.query(
+      `SELECT mp.id, mp.market_id, m.title AS market_title, m.status AS market_status,
+              mp.outcome_id, mo.label AS outcome_label, mp.shares, mp.average_cost_kobo,
+              mp.total_cost_kobo, mp.realized_pnl_kobo, mp.updated_at
+       FROM public.market_positions mp
+       JOIN public.markets m ON m.id = mp.market_id
+       JOIN public.market_outcomes mo ON mo.id = mp.outcome_id
+       WHERE mp.user_id = $1
+       ORDER BY mp.updated_at DESC
+       LIMIT 100`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT t.id, t.market_id, m.title AS market_title, mo.label AS outcome_label,
+              t.side, t.shares, t.gross_kobo, t.fee_kobo, t.net_kobo,
+              t.price_before, t.price_after, t.created_at
+       FROM public.trades t
+       JOIN public.markets m ON m.id = t.market_id
+       JOIN public.market_outcomes mo ON mo.id = t.outcome_id
+       WHERE t.user_id = $1
+       ORDER BY t.created_at DESC
+       LIMIT 60`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT id, entry_type, direction, amount_kobo, balance_after_kobo, reference, created_at
+       FROM public.wallet_ledger
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 60`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT id, provider, reference, amount_kobo, status, created_at
+       FROM public.deposit_intents
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 30`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT id, bank_name, account_number, account_name, amount_kobo, status, rejection_reason, created_at
+       FROM public.withdrawal_requests
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 30`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT action, entity_type, entity_id, created_at
+       FROM public.audit_logs
+       WHERE actor_id = $1 OR entity_id = $1
+       ORDER BY created_at DESC
+       LIMIT 30`,
+      [userId]
+    ),
+  ]);
+
+  res.json({
+    user: userRes.rows[0],
+    positions: positionsRes.rows,
+    trades: tradesRes.rows,
+    ledger: ledgerRes.rows,
+    deposits: depositsRes.rows,
+    withdrawals: withdrawalsRes.rows,
+    auditEvents: auditRes.rows,
+  });
+});
+
 adminRouter.patch('/users/:id/status', requireAdmin('MANAGE_USERS'), async (req, res) => {
   const schema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'RESTRICTED', 'CLOSED']), reason: z.string().max(500).optional() });
   const parsed = schema.safeParse(req.body);

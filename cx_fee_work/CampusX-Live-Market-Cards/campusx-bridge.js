@@ -1090,6 +1090,123 @@
       }
     }
 
+    const viewUserBtn = e.target.closest('[data-view-user]');
+    if (viewUserBtn && UUID_RE.test(viewUserBtn.dataset.viewUser || '')) {
+      const uid = viewUserBtn.dataset.viewUser;
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/admin/users/' + uid + '/activity', { method: 'GET' }, token).then(data => {
+          if (data?.user && typeof wallet !== 'undefined') {
+            wallet[uid] = Object.assign({}, wallet[uid] || {}, {
+              balance: Number(data.user.available_kobo || 0) / 100
+            });
+          }
+          if (Array.isArray(data?.positions) && typeof positions !== 'undefined') {
+            for (let i = positions.length - 1; i >= 0; i--) {
+              if (positions[i].userId === uid && positions[i].__backend) positions.splice(i, 1);
+            }
+            data.positions.forEach(p => {
+              const shares = Number(p.shares || 0);
+              const costNgn = Number(p.total_cost_kobo || 0) / 100;
+              positions.push({
+                id: p.id,
+                __backend: true,
+                userId: uid,
+                marketId: p.market_id,
+                marketTitle: p.market_title,
+                stake: costNgn,
+                potentialReturn: shares * 100,
+                status: p.market_status === 'RESOLVED' ? 'Settled' : (p.market_status === 'VOIDED' ? 'Voided' : 'Open'),
+                date: p.updated_at || new Date().toISOString(),
+                selections: [{
+                  marketId: p.market_id,
+                  marketTitle: p.market_title,
+                  selection: p.outcome_label,
+                  shares,
+                  cost: costNgn,
+                  potentialPayout: shares * 100
+                }]
+              });
+            });
+          }
+          if (typeof transactions !== 'undefined') {
+            for (let i = transactions.length - 1; i >= 0; i--) {
+              if (transactions[i].userId === uid && transactions[i].__backend) transactions.splice(i, 1);
+            }
+            (data?.trades || []).forEach(t => {
+              transactions.push({
+                id: 'TRD-' + String(t.id).slice(0, 8).toUpperCase(),
+                __backend: true,
+                userId: uid,
+                type: (t.side === 'SELL' ? 'Sell' : 'Buy') + ' · ' + (t.outcome_label || 'Share'),
+                method: `${t.market_title || 'Market'} (${Number(t.shares || 0)} shares)`,
+                amount: Number(t.net_kobo || t.gross_kobo || 0) / 100,
+                status: 'Completed',
+                createdAt: t.created_at
+              });
+            });
+            (data?.deposits || []).forEach(d => {
+              transactions.push({
+                id: d.reference || String(d.id).slice(0, 8).toUpperCase(),
+                __backend: true,
+                userId: uid,
+                type: 'Deposit',
+                method: String(d.provider || 'PAYSTACK').toUpperCase(),
+                amount: Number(d.amount_kobo || 0) / 100,
+                status: d.status || 'PENDING',
+                createdAt: d.created_at
+              });
+            });
+            (data?.withdrawals || []).forEach(w => {
+              transactions.push({
+                id: 'WD-' + String(w.id).slice(0, 8).toUpperCase(),
+                __backend: true,
+                userId: uid,
+                type: 'Withdrawal',
+                method: `${w.bank_name || 'Bank'} · ${w.account_number || ''}`,
+                amount: Number(w.amount_kobo || 0) / 100,
+                status: w.status || 'PENDING',
+                createdAt: w.created_at
+              });
+            });
+          }
+          if (typeof activityLog !== 'undefined') {
+            for (let i = activityLog.length - 1; i >= 0; i--) {
+              if (activityLog[i].userId === uid && activityLog[i].__backend) activityLog.splice(i, 1);
+            }
+            (data?.trades || []).forEach(t => {
+              activityLog.push({
+                __backend: true,
+                userId: uid,
+                type: `${t.side === 'SELL' ? 'Sold' : 'Bought'} ${Number(t.shares || 0)} ${t.outcome_label || ''} shares`,
+                detail: `${t.market_title || 'Market'} · ₦${(Number(t.net_kobo || 0) / 100).toLocaleString('en-NG')}`,
+                date: t.created_at
+              });
+            });
+            (data?.ledger || []).forEach(l => {
+              activityLog.push({
+                __backend: true,
+                userId: uid,
+                type: String(l.entry_type || 'LEDGER').replace(/_/g, ' '),
+                detail: `${l.direction} ₦${(Number(l.amount_kobo || 0) / 100).toLocaleString('en-NG')} · Bal ₦${(Number(l.balance_after_kobo || 0) / 100).toLocaleString('en-NG')}`,
+                date: l.created_at
+              });
+            });
+            (data?.auditEvents || []).forEach(a => {
+              activityLog.push({
+                __backend: true,
+                userId: uid,
+                type: String(a.action || 'EVENT').replace(/_/g, ' '),
+                detail: `${a.entity_type || 'ACCOUNT'} · ${a.entity_id || ''}`,
+                date: a.created_at
+              });
+            });
+          }
+          if (typeof openAdminUser === 'function') openAdminUser(uid);
+        }).catch(() => {});
+      }
+    }
+
     const statusBtn = e.target.closest('[data-user-status]');
     if (statusBtn) {
       const token = await getToken();
