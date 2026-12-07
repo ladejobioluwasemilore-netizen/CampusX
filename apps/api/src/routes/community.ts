@@ -243,6 +243,26 @@ communityRouter.post('/events', requireAuth, asyncHandler(async (req, res) => {
   res.status(201).json({ event: q.rows[0] });
 }));
 
+communityRouter.delete('/events/:id', requireAuth, asyncHandler(async (req, res) => {
+  if (!req.user!.isAdmin) {
+    res.status(403).json({ error: 'Administrator access required' });
+    return;
+  }
+  await pool.query(`DELETE FROM public.campus_events WHERE id = $1`, [req.params.id]);
+  broadcastGlobalSync('EVENT_UPDATED');
+  res.json({ ok: true });
+}));
+
+communityRouter.patch('/posts/:id/hide', requireAuth, asyncHandler(async (req, res) => {
+  if (!req.user!.isAdmin) {
+    res.status(403).json({ error: 'Administrator access required' });
+    return;
+  }
+  await pool.query(`UPDATE public.community_posts SET hidden = true WHERE id = $1`, [req.params.id]);
+  broadcastGlobalSync('COMMUNITY_POST');
+  res.json({ ok: true });
+}));
+
 communityRouter.put('/election-config', requireAuth, asyncHandler(async (req, res) => {
   if (!req.user!.isAdmin) {
     res.status(403).json({ error: 'Administrator access required' });

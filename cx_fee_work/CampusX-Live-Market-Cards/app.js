@@ -298,7 +298,7 @@ function updateMarketDemandPrice(m,step=.22){
 
 function miniChart(m){const values=m.history||[m.outcomes[0].price];return `<div class="market-chart" data-market-mini-chart="${esc(m.id)}">${chartSvg(values,marketTrend(m)==='up'?'#20b486':'#e05252')}</div>`;}
 function marketCard(m){const binary=m.outcomes.length===2&&m.outcomes.some(o=>o.name.toUpperCase()==='YES')&&m.outcomes.some(o=>o.name.toUpperCase()==='NO');return `<article class="panel market-card" data-market="${esc(m.id)}"><div class="market-top"><span class="category-tag">${esc(m.category.toUpperCase())}</span><button class="market-watch-btn" data-watch-toggle="${esc(m.id)}" aria-label="Toggle watchlist">${isWatched(m.id)?'★':'☆'}</button><span class="market-status"><span class="dot"></span> ${esc(m.status)}</span></div><h3>${esc(m.title)}</h3><p>${esc(m.description)}</p><div class="market-prices ${m.outcomes.length===3?'three':''}">${m.outcomes.map((o,i)=>`<div class="price-pill ${i===0?'yes':i===1?'no':''}" data-card-outcome="${i}" data-last-price="${o.price}"><b>${esc(o.name)} · ${o.price}%</b><small>${money(o.price)} / share</small></div>`).join('')}</div>${m.temporaryPriceUntil&&Date.now()<Number(m.temporaryPriceUntil)?`<div class="stat-note">Temporary prices · ends ${new Date(Number(m.temporaryPriceUntil)).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</div>`:''}${binary?`<div class="market-quick-picks">${m.outcomes.map(o=>`<button type="button" class="market-pick-btn ${o.name.toUpperCase()==='NO'?'no':''}" data-pick="${esc(o.name)}" data-market-id="${esc(m.id)}" data-last-price="${o.price}"><span>${esc(o.name)}</span><strong>${money(o.price)}</strong></button>`).join('')}</div>`:`<div class="market-quick-picks multi">${m.outcomes.map(o=>`<button type="button" class="market-pick-btn" data-pick="${esc(o.name)}" data-market-id="${esc(m.id)}"><span>${esc(o.name)}</span><strong>${money(o.price)}</strong></button>`).join('')}</div>`}${miniChart(m)}<div class="market-foot"><span>${esc(m.department?`${m.college} · ${m.department}`:(m.college||'Campus-wide'))}</span><span>Closes ${formatDate(m.closeDate)}</span></div></article>`;}
-function filteredMarkets(){const list=markets.filter(m=>m.category!=='Elections'&&m.status==='Open'&&(state.filter==='All'||m.category===state.filter)&&(`${m.title} ${m.description} ${m.category} ${m.college}`).toLowerCase().includes(state.search.toLowerCase()));if(state.marketSort==='closing')list.sort((a,b)=>new Date(a.closeDate)-new Date(b.closeDate));else if(state.marketSort==='volume')list.sort((a,b)=>marketOrderFlow(b).totalAmount-marketOrderFlow(a).totalAmount);else list.sort((a,b)=>marketOrderFlow(b).totalAmount-marketOrderFlow(a).totalAmount);return list;}
+function filteredMarkets(){const list=markets.filter(m=>m.category!=='Elections'&&m.status==='Open'&&(state.filter==='All'||m.category===state.filter)&&(`${m.title} ${m.description} ${m.category} ${m.college}`).toLowerCase().includes(state.search.toLowerCase()));const mVol=m=>Math.max(Number(m.volume)||0,marketOrderFlow(m).totalAmount);if(state.marketSort==='closing')list.sort((a,b)=>new Date(a.closeDate)-new Date(b.closeDate));else list.sort((a,b)=>mVol(b)-mVol(a));return list;}
 function marketGrid(){const list=filteredMarkets();return list.length?`<div class="grid market-grid" id="marketCards">${list.map(marketCard).join('')}</div>`:`<div class="empty-state" id="marketCards"><div class="empty-icon">⌕</div><h3>No markets found</h3><p>Try another category or search term.</p><button class="btn secondary" data-action="clear-filter">Clear filters</button></div>`;}
 function overviewPage(){
  const userPositions=positions.filter(p=>p.userId===currentUser.id);
@@ -306,7 +306,7 @@ function overviewPage(){
  const bal=wallet[currentUser.id]?.balance||0;
  const activeMarkets=markets.filter(m=>m.status==='Open');
  const totalCommitted=openPositions.reduce((sum,p)=>sum+(Number(p.stake)||0),0);
- const featured=activeMarkets.slice().sort((a,b)=>marketOrderFlow(b).totalAmount-marketOrderFlow(a).totalAmount).slice(0,5);
+ const featured=activeMarkets.slice().sort((a,b)=>Math.max(Number(b.volume)||0,marketOrderFlow(b).totalAmount)-Math.max(Number(a.volume)||0,marketOrderFlow(a).totalAmount)).slice(0,5);
  let lead=markets.find(m=>m.id===state.overviewMarketId);
  if(!lead || !activeMarkets.includes(lead)){lead=activeMarkets[0]||markets[0];state.overviewMarketId=lead?.id||'';write(OVERVIEW_MARKET_KEY,state.overviewMarketId);}
  const leadOutcome=lead?.outcomes?.[0];
@@ -314,7 +314,7 @@ function overviewPage(){
  const chartTrend=chartValues.length>1?(chartValues.at(-1)>chartValues.at(-2)?'up':chartValues.at(-1)<chartValues.at(-2)?'down':'flat'):marketTrend(lead||{history:[1,2]});
  const chartColor=chartTrend==='down'?'#ef8b83':'#43d6a2';
  const marketRows=featured.map((m,i)=>{const yes=m.outcomes.find(o=>o.name==='YES')||m.outcomes[0];const trend=marketTrend(m);return `<button class="terminal-market-row" data-market="${esc(m.id)}" data-market-watch-row="${esc(m.id)}"><span class="terminal-market-symbol">${['EL','SG','SP','EN','FX'][i%5]}</span><span class="terminal-market-name"><strong>${esc(m.title)}</strong><small>${esc(m.category)} · ${esc(m.college||'Campus-wide')}</small></span><span class="terminal-market-price" data-watch-price>${yes.price}<small>kobo</small></span><span class="terminal-market-change ${trend}" data-watch-move>${trend==='up'?icon('trendingUp',13):icon('trendingDown',13)} ${Math.abs((m.history?.at(-1)||yes.price)-(m.history?.[0]||yes.price))} pts</span></button>`;}).join('');
- const totalVolume=activeMarkets.reduce((sum,m)=>sum+marketOrderFlow(m).totalAmount,0);
+ const totalVolume=activeMarkets.reduce((sum,m)=>sum+Math.max(Number(m.volume)||0,marketOrderFlow(m).totalAmount),0);
  const portfolio=userPositions.reduce((acc,p)=>{acc.invested+=Number(p.stake)||0;(p.selections||[]).forEach(sel=>{const status=selectionState(sel),shares=Number(sel.shares)||0,cost=Number(sel.cost??((Number(sel.price)||0)*shares))||0;const value=status==='Won'?Number(sel.potentialPayout??shares*100):status==='Lost'?0:status==='Voided'?cost:selectionPrice(sel)*shares;acc.value+=value;if(!['Won','Lost','Voided'].includes(status))acc.committed+=cost;});return acc;},{invested:0,value:0,committed:0});
  const portfolioChange=portfolio.value-portfolio.invested;
  const settledSelections=userPositions.flatMap(p=>p.selections||[]).filter(sel=>['Won','Lost'].includes(selectionState(sel)));
@@ -333,7 +333,7 @@ function overviewPage(){
   ${oTab==='summary'?`
   <section class="terminal-summary-grid cx-clean-summary-grid">
    <article class="terminal-summary-card terminal-balance-card is-clickable" data-page="wallet" role="link" tabindex="0" aria-label="Open wallet and available balance"><div class="terminal-card-top"><span>AVAILABLE BALANCE</span><span class="terminal-card-icon">${icon('wallet',17)}</span></div><strong>${money(bal)}</strong><div class="terminal-balance-actions"><button type="button" data-action="deposit">＋ Add funds</button><button type="button" data-action="withdraw">Withdraw ${icon('arrow',13)}</button></div></article>
-   <article class="terminal-summary-card is-clickable" data-page="positions" role="link" tabindex="0" aria-label="Open your positions"><div class="terminal-card-top"><span>PORTFOLIO VALUE</span><span class="terminal-metric-icon">${icon('chart',17)}</span></div><strong>${money(portfolio.value)}</strong><div class="terminal-metric-foot"><span class="terminal-metric-dot"></span> ${openPositions.length} open · ${portfolioChange>=0?'+':''}${money(portfolioChange)} P&amp;L</div></article>
+   <article class="terminal-summary-card is-clickable" data-page="positions" role="link" tabindex="0" aria-label="Open your positions"><div class="terminal-card-top"><span>PORTFOLIO VALUE</span><span class="terminal-metric-icon">${icon('chart',17)}</span></div><strong data-overview-portfolio-value>${money(portfolio.value)}</strong><div class="terminal-metric-foot"><span class="terminal-metric-dot"></span> <span data-overview-portfolio-pnl>${openPositions.length} open · ${portfolioChange>=0?'+':''}${money(portfolioChange)} P&amp;L</span></div></article>
    <article class="terminal-summary-card is-clickable" data-page="markets" role="link" tabindex="0" aria-label="Browse open markets"><div class="terminal-card-top"><span>LIVE MARKETS</span><span class="terminal-metric-icon">${icon('activity',17)}</span></div><strong>${activeMarkets.length}</strong><div class="terminal-metric-foot">${totalVolume>=1000000?'₦'+(totalVolume/1000000).toFixed(2)+'m':'₦'+Math.round(totalVolume/1000)+'k'} volume traded</div></article>
   </section>
   <section class="terminal-panel terminal-markets-panel"><div class="terminal-panel-head"><div><div class="terminal-overline">TOP MARKETS</div><h2>Trade live campus outcomes</h2></div><button class="terminal-select" data-page="markets">All markets ${icon('arrow',13)}</button></div><div class="terminal-market-table"><div class="terminal-market-header"><span>MARKET</span><span>YES PRICE</span><span>MOVE</span></div>${marketRows||'<div class="terminal-empty">No open markets are available right now.</div>'}</div></section>
@@ -573,6 +573,16 @@ function refreshMarketCardsLive(){
     if(sumEl)sumEl.textContent=money(sumVal);
     if(chgEl){const stake=Number(chgEl.dataset.posStake)||0;const diff=sumVal-stake;chgEl.className=diff>=0?'positive':'negative';chgEl.textContent=`${diff>=0?'+':''}${money(diff)}`;}
   });
+  const ovVal=document.querySelector('[data-overview-portfolio-value]');
+  const ovPnl=document.querySelector('[data-overview-portfolio-pnl]');
+  if((ovVal||ovPnl)&&typeof currentUser!=='undefined'&&currentUser){
+    const userPos=positions.filter(p=>p.userId===currentUser.id);
+    const openPos=userPos.filter(p=>p.status==='Open');
+    const pf=userPos.reduce((acc,p)=>{acc.invested+=Number(p.stake)||0;(p.selections||[]).forEach(sel=>{const st=selectionState(sel),sh=Number(sel.shares)||0,c=Number(sel.cost??((Number(sel.price)||0)*sh))||0;acc.value+=st==='Won'?Number(sel.potentialPayout??sh*100):st==='Lost'?0:st==='Voided'?c:selectionPrice(sel)*sh;});return acc;},{invested:0,value:0});
+    const diff=pf.value-pf.invested;
+    if(ovVal)ovVal.textContent=money(pf.value);
+    if(ovPnl)ovPnl.textContent=`${openPos.length} open · ${diff>=0?'+':''}${money(diff)} P&L`;
+  }
 }
 function refreshOverviewMarketChart(){
  const root=$('[data-overview-chart]');if(!root)return;

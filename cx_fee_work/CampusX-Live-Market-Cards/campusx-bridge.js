@@ -1736,6 +1736,22 @@
       }
     }
 
+    const delEventBtn = e.target.closest('[data-delete-campus-event]');
+    if (delEventBtn && UUID_RE.test(delEventBtn.dataset.deleteCampusEvent || '')) {
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/community/events/' + delEventBtn.dataset.deleteCampusEvent, { method: 'DELETE' }, token).catch(() => {});
+      }
+    }
+
+    const hidePostBtn = e.target.closest('[data-hide-post]');
+    if (hidePostBtn && UUID_RE.test(hidePostBtn.dataset.hidePost || '')) {
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/community/posts/' + hidePostBtn.dataset.hidePost + '/hide', { method: 'PATCH', body: '{}' }, token).catch(() => {});
+      }
+    }
+
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;

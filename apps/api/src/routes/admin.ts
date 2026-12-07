@@ -1088,3 +1088,36 @@ adminRouter.patch('/suggestions/:id', requireAdmin('MANAGE_MARKETS'), async (req
   broadcastGlobalSync('SUGGESTION_UPDATED');
   res.json({ suggestion: sug });
 });
+
+adminRouter.patch('/disputes/:id', requireAdmin('MANAGE_USERS'), async (req, res) => {
+  const schema = z.object({
+    status: z.enum(['OPEN', 'UNDER_REVIEW', 'RESOLVED', 'DISMISSED']),
+    resolutionNotes: z.string().max(1500).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid dispute update payload' });
+    return;
+  }
+  const q = await pool.query(
+    `UPDATE public.disputes
+     SET status = $1, resolution_notes = $2, reviewed_by = $3, updated_at = now()
+     WHERE id = $4 RETURNING *`,
+    [parsed.data.status, parsed.data.resolutionNotes ?? null, req.user!.id, req.params.id]
+  );
+  if (!q.rowCount) {
+    res.status(404).json({ error: 'Dispute not found' });
+    return;
+  }
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: `DISPUTE_${parsed.data.status}`,
+    entityType: 'DISPUTE',
+    entityId: String(req.params.id),
+    afterState: parsed.data,
+    ip: req.ip,
+  });
+  broadcastGlobalSync('USER_ACTIVITY');
+  res.json({ dispute: q.rows[0] });
+});

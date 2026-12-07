@@ -24,19 +24,18 @@ riskRouter.get(
 riskRouter.get(
   '/limits',
   asyncHandler(async (_req, res) => {
-    const r = await pool.query(`SELECT * FROM public.risk_limits ORDER BY created_at DESC`);
+    const r = await pool.query(`SELECT * FROM public.risk_limits ORDER BY updated_at DESC`);
     res.json({ limits: r.rows });
   })
 );
 
 const limitSchema = z.object({
-  scope: z.enum(['GLOBAL', 'MARKET', 'USER']),
-  targetId: z.string().uuid().optional().nullable(),
-  maxTradeKobo: z.number().int().positive(),
-  maxUserDailyVolumeKobo: z.number().int().positive(),
-  maxMarketExposureKobo: z.number().int().positive(),
-  amberThresholdPct: z.number().int().min(10).max(99).default(75),
-  redThresholdPct: z.number().int().min(20).max(100).default(95),
+  scope: z.enum(['GLOBAL', 'DEFAULT_MARKET']).default('GLOBAL'),
+  approvedRiskCapitalKobo: z.number().int().positive().default(500_000_000),
+  maxUserTradeKobo: z.number().int().positive(),
+  maxUserDailyKobo: z.number().int().positive(),
+  amberThresholdPct: z.number().min(10).max(99).default(70),
+  redThresholdPct: z.number().min(20).max(100).default(90),
 });
 
 riskRouter.post(
@@ -50,10 +49,18 @@ riskRouter.post(
     const d = parsed.data;
     const r = await pool.query(
       `INSERT INTO public.risk_limits
-         (scope, target_id, max_trade_kobo, max_user_daily_volume_kobo, max_market_exposure_kobo, amber_threshold_pct, red_threshold_pct, updated_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         (scope, approved_risk_capital_kobo, amber_threshold_pct, red_threshold_pct, max_user_trade_kobo, max_user_daily_kobo, updated_by, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+       ON CONFLICT (scope) DO UPDATE SET
+         approved_risk_capital_kobo = excluded.approved_risk_capital_kobo,
+         amber_threshold_pct = excluded.amber_threshold_pct,
+         red_threshold_pct = excluded.red_threshold_pct,
+         max_user_trade_kobo = excluded.max_user_trade_kobo,
+         max_user_daily_kobo = excluded.max_user_daily_kobo,
+         updated_by = excluded.updated_by,
+         updated_at = now()
        RETURNING *`,
-      [d.scope, d.targetId ?? null, d.maxTradeKobo, d.maxUserDailyVolumeKobo, d.maxMarketExposureKobo, d.amberThresholdPct, d.redThresholdPct, req.user!.id]
+      [d.scope, d.approvedRiskCapitalKobo, d.amberThresholdPct, d.redThresholdPct, d.maxUserTradeKobo, d.maxUserDailyKobo, req.user!.id]
     );
     res.status(201).json({ limit: r.rows[0] });
   })
