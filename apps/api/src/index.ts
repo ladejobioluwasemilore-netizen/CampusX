@@ -179,52 +179,55 @@ app.use((err: Error & { status?: number; code?: string }, req: express.Request, 
 
 async function ensureSchemaReady() {
   if (!env.DATABASE_URL) return;
-  try {
-    await pool.query(`ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS test_credit_kobo bigint NOT NULL DEFAULT 0;`);
-    await pool.query(`
-      ALTER TABLE public.withdrawals
-        ADD COLUMN IF NOT EXISTS bank_name text,
-        ADD COLUMN IF NOT EXISTS account_number text,
-        ADD COLUMN IF NOT EXISTS net_kobo bigint;
-    `);
-    await pool.query(`
-      CREATE OR REPLACE FUNCTION public.grant_testing_trade_credit_on_wallet_insert()
-      RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        IF COALESCE(NEW.test_credit_kobo, 0) = 0 THEN
-          NEW.available_kobo := COALESCE(NEW.available_kobo, 0) + 1000000;
-          NEW.test_credit_kobo := 1000000;
-        END IF;
-        RETURN NEW;
-      END;
-      $$;
-      DROP TRIGGER IF EXISTS trg_wallets_testing_trade_credit ON public.wallets;
-      CREATE TRIGGER trg_wallets_testing_trade_credit
-        BEFORE INSERT ON public.wallets
-        FOR EACH ROW
-        EXECUTE FUNCTION public.grant_testing_trade_credit_on_wallet_insert();
-    `);
-    await pool.query(`
-      INSERT INTO public.wallets (user_id)
-      SELECT id FROM public.profiles
-      ON CONFLICT (user_id) DO NOTHING;
-    `);
-    await pool.query(`
-      UPDATE public.wallets
-      SET available_kobo = available_kobo + 1000000,
-          test_credit_kobo = 1000000,
-          updated_at = now()
-      WHERE COALESCE(test_credit_kobo, 0) = 0;
-    `);
-    await pool.query(`
-      UPDATE public.markets
-      SET settlement_value_kobo = 10000,
-          updated_at = now()
-      WHERE settlement_value_kobo = 100;
-    `);
-  } catch (err) {
-    console.warn('Schema sync warning:', (err as Error).message);
-  }
+  const runSafe = async (label: string, sql: string) => {
+    try {
+      await pool.query(sql);
+    } catch (err) {
+      console.warn(`Schema sync (${label}):`, (err as Error).message);
+    }
+  };
+  await runSafe('wallets.test_credit_kobo', `ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS test_credit_kobo bigint NOT NULL DEFAULT 0;`);
+  await runSafe('withdrawals.columns', `
+    ALTER TABLE public.withdrawals
+      ADD COLUMN IF NOT EXISTS bank_name text,
+      ADD COLUMN IF NOT EXISTS account_number text,
+      ADD COLUMN IF NOT EXISTS net_kobo bigint;
+  `);
+  await runSafe('wallets.trigger', `
+    CREATE OR REPLACE FUNCTION public.grant_testing_trade_credit_on_wallet_insert()
+    RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF COALESCE(NEW.test_credit_kobo, 0) = 0 THEN
+        NEW.available_kobo := COALESCE(NEW.available_kobo, 0) + 1000000;
+        NEW.test_credit_kobo := 1000000;
+      END IF;
+      RETURN NEW;
+    END;
+    $$;
+    DROP TRIGGER IF EXISTS trg_wallets_testing_trade_credit ON public.wallets;
+    CREATE TRIGGER trg_wallets_testing_trade_credit
+      BEFORE INSERT ON public.wallets
+      FOR EACH ROW
+      EXECUTE FUNCTION public.grant_testing_trade_credit_on_wallet_insert();
+  `);
+  await runSafe('wallets.insert_missing', `
+    INSERT INTO public.wallets (user_id)
+    SELECT id FROM public.profiles
+    ON CONFLICT (user_id) DO NOTHING;
+  `);
+  await runSafe('wallets.backfill_10k', `
+    UPDATE public.wallets
+    SET available_kobo = available_kobo + 1000000,
+        test_credit_kobo = 1000000,
+        updated_at = now()
+    WHERE COALESCE(test_credit_kobo, 0) = 0;
+  `);
+  await runSafe('markets.settlement_100ngn', `
+    UPDATE public.markets
+    SET settlement_value_kobo = 10000,
+        updated_at = now()
+    WHERE settlement_value_kobo = 100;
+  `);
 }
 
 if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {

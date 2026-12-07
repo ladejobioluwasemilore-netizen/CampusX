@@ -208,10 +208,8 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
         const lCnt = await client.query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM public.wallet_ledger WHERE user_id = $1`, [userId]);
         if ((lCnt.rows[0]?.cnt ?? 0) === 0) {
           await client.query(
-            `UPDATE public.wallets SET available_kobo = 1000000, test_credit_kobo = 1000000, updated_at = now() WHERE user_id = $1`,
+            `UPDATE public.wallets SET available_kobo = 1000000, updated_at = now() WHERE user_id = $1`,
             [userId]
-          ).catch(() =>
-            client.query(`UPDATE public.wallets SET available_kobo = 1000000, updated_at = now() WHERE user_id = $1`, [userId])
           );
         }
       }
