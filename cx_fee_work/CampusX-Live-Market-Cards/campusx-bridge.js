@@ -477,10 +477,17 @@
         (data.ledger || []).slice(0, 10).map(l => l.id),
         (data.deposits || []).slice(0, 10).map(d => [d.id, d.status]),
         (data.auditEvents || []).slice(0, 10).map(a => a.id),
-        (data.disputes || []).slice(0, 10).map(d => [d.id, d.status])
+        (data.disputes || []).slice(0, 10).map(d => [d.id, d.status]),
+        (data.suggestions || []).slice(0, 10).map(s => [s.id, s.status]),
+        (data.supportTickets || []).slice(0, 10).map(t => [t.id, t.status])
       ]);
       if (!force && nextSig === lastAdminActivitySig) return;
       lastAdminActivitySig = nextSig;
+
+      if (typeof window !== 'undefined') {
+        window.__cxAdminSuggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
+        window.__cxAdminSupportTickets = Array.isArray(data.supportTickets) ? data.supportTickets : [];
+      }
 
       if (typeof window !== 'undefined' && data.summary) {
         window.__cxAdminPerf = {
@@ -694,12 +701,24 @@
         }
       }
 
-      // Sync withdrawal queue, approval mode, and all-users activity for admins
-      const [wdRes, wdSet] = await Promise.all([
+      // Sync withdrawal queue, approval mode, analytics, payment config, and all-users activity for admins
+      const [wdRes, wdSet, anRes, payCfg] = await Promise.all([
         apiCall('/api/admin/withdrawals', { method: 'GET' }, t).catch(() => null),
         apiCall('/api/admin/withdrawal-settings', { method: 'GET' }, t).catch(() => null),
+        apiCall('/api/analytics/summary', { method: 'GET' }, t).catch(() => null),
+        apiCall('/api/admin/payment-settings', { method: 'GET' }, t).catch(() => null),
         syncAdminActivityFromBackend(t)
       ]);
+      if (anRes && typeof window !== 'undefined') {
+        window.__cxAdminAnalytics = {
+          totalFeesNgn: Number(anRes.totalFeesKobo || 0) / 100,
+          depositsNgn: Number(anRes.depositsKobo || 0) / 100,
+          withdrawalsNgn: Number(anRes.withdrawalsKobo || 0) / 100
+        };
+      }
+      if (payCfg?.bankName && typeof paymentConfig !== 'undefined') {
+        Object.assign(paymentConfig, payCfg);
+      }
       if (Array.isArray(wdRes?.withdrawals) && typeof transactions !== 'undefined') {
         wdRes.withdrawals.forEach(w => {
           const mappedStatus = w.status === 'APPROVED' || w.status === 'COMPLETED' ? 'Approved' : w.status === 'REJECTED' ? 'Rejected' : 'Pending';
@@ -1139,6 +1158,20 @@
         }
         render();
       }
+      apiCall('/api/auth/sessions', { method: 'GET' }, token).then(sRes => {
+        if (Array.isArray(sRes?.sessions)) {
+          window.__cxUserSessions = sRes.sessions;
+          if (typeof state !== 'undefined' && state.page === 'security') safeRenderIfIdle();
+        }
+      }).catch(() => {});
+      apiCall('/api/wallet/beneficiaries', { method: 'GET' }, token).then(bRes => {
+        if (Array.isArray(bRes?.beneficiaries) && typeof savedBeneficiaries !== 'undefined') {
+          savedBeneficiaries[mappedUser.id] = bRes.beneficiaries.map(b => ({
+            id: b.id, bank: b.bank_name, accountNumber: b.account_number, accountName: b.account_name
+          }));
+          if (typeof write === 'function' && typeof BENEFICIARIES_KEY !== 'undefined') write(BENEFICIARIES_KEY, savedBeneficiaries);
+        }
+      }).catch(() => {});
     } catch (e) {
       console.error('CampusX bridge sync error:', e);
     }
@@ -1384,6 +1417,10 @@
             walletPin: String(d.walletPin || '')
           })
         }, token).then(res => {
+          apiCall('/api/wallet/beneficiaries', {
+            method: 'POST',
+            body: JSON.stringify({ bankName: String(d.bank || ''), accountNumber: String(d.accountNumber || '') })
+          }, token).catch(() => {});
           if (typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
             wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
               balance: Number(res.balanceAfterKobo || 0) / 100
@@ -1515,6 +1552,71 @@
             body: bodyText
           })
         }, token).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    if (form.id === 'supportCaseForm') {
+      const d = Object.fromEntries(new FormData(form));
+      const token = await getToken();
+      if (token && String(d.detail || '').trim().length >= 10) {
+        const catMap = { 'Deposit issue': 'WALLET', 'Withdrawal issue': 'WALLET', 'Market dispute': 'TRADING', 'Account access': 'ACCOUNT' };
+        apiCall('/api/support', {
+          method: 'POST',
+          body: JSON.stringify({
+            subject: String(d.type || 'Support request') + (d.reference ? ` (${d.reference})` : ''),
+            category: catMap[d.type] || 'GENERAL',
+            message: String(d.detail || '').trim()
+          })
+        }, token).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    if (form.id === 'paymentSettingsForm') {
+      const d = Object.fromEntries(new FormData(form));
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/admin/payment-settings', {
+          method: 'PUT',
+          body: JSON.stringify({
+            bankName: String(d.bankName || '').trim(),
+            accountName: String(d.accountName || '').trim(),
+            accountNumber: String(d.accountNumber || '').trim(),
+            accountType: String(d.accountType || 'Business')
+          })
+        }, token).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    if (form.id === 'selfExcludeForm') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const days = Number(new FormData(form).get('days') || 7);
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/auth/responsible-use', {
+          method: 'PUT',
+          body: JSON.stringify({ selfExcludeDays: days })
+        }, token).then(() => showMsg(`Trading pause activated for ${days} day(s).`)).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    if (form.id === 'closureRequestForm') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const reason = String(new FormData(form).get('reason') || '').trim();
+      const token = await getToken();
+      if (token && reason.length >= 5) {
+        apiCall('/api/auth/closure-request', {
+          method: 'POST',
+          body: JSON.stringify({ reason })
+        }, token).then(() => {
+          form.reset();
+          showMsg('Account closure request submitted for review.');
+        }).catch(err => showMsg(err.message));
       }
       return;
     }
@@ -1920,6 +2022,49 @@
       if (token) {
         apiCall('/api/trades/portfolio/' + delPosBtn.dataset.deletePosition, { method: 'DELETE' }, token)
           .then(() => syncPortfolioFromBackend(token, true))
+          .catch(err => showMsg(err.message));
+      }
+    }
+
+    const sugBtn = e.target.closest('[data-suggestion-op]');
+    if (sugBtn && UUID_RE.test(sugBtn.dataset.suggestionId || '')) {
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/admin/suggestions/' + sugBtn.dataset.suggestionId, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: sugBtn.dataset.suggestionOp })
+        }, token).then(() => {
+          syncAdminActivityFromBackend(token, true);
+          showMsg('Suggestion updated.');
+        }).catch(err => showMsg(err.message));
+      }
+    }
+
+    const supBtn = e.target.closest('[data-support-op]');
+    if (supBtn && UUID_RE.test(supBtn.dataset.supportId || '')) {
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/admin/support/' + supBtn.dataset.supportId, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: supBtn.dataset.supportOp })
+        }, token).then(() => {
+          syncAdminActivityFromBackend(token, true);
+          showMsg('Support ticket updated.');
+        }).catch(err => showMsg(err.message));
+      }
+    }
+
+    const revSessBtn = e.target.closest('[data-revoke-session]');
+    if (revSessBtn && UUID_RE.test(revSessBtn.dataset.revokeSession || '')) {
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/auth/sessions/' + revSessBtn.dataset.revokeSession, { method: 'DELETE' }, token)
+          .then(() => apiCall('/api/auth/sessions', { method: 'GET' }, token))
+          .then(sRes => {
+            if (Array.isArray(sRes?.sessions)) window.__cxUserSessions = sRes.sessions;
+            safeRenderIfIdle();
+            showMsg('Session revoked.');
+          })
           .catch(err => showMsg(err.message));
       }
     }

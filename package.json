@@ -4,17 +4,14 @@
   "private": true,
   "workspaces": [
     "packages/shared",
-    "apps/api",
-    "apps/web"
+    "apps/api"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=apps/api & npm run dev --workspace=apps/web",
+    "dev": "npm run dev --workspace=apps/api",
     "dev:api": "npm run dev --workspace=apps/api",
-    "dev:web": "npm run dev --workspace=apps/web",
-    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
-    "test": "npm test --workspace=packages/shared && npm test --workspace=apps/api && npm test --workspace=apps/web",
-    "test:api": "npm test --workspace=apps/api",
-    "test:web": "npm test --workspace=apps/web"
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api",
+    "test": "npm test --workspace=packages/shared && npm test --workspace=apps/api",
+    "test:api": "npm test --workspace=apps/api"
   },
   "engines": {
     "node": ">=20"

@@ -416,3 +416,40 @@ walletRouter.post('/pin', requireAuth, asyncHandler(async (req, res) => {
   );
   res.json({ ok: true, hasPin: true });
 }));
+
+walletRouter.get('/beneficiaries', requireAuth, asyncHandler(async (req, res) => {
+  const q = await pool.query(
+    `SELECT id, bank_name, account_number, account_name, created_at
+     FROM public.user_beneficiaries WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+    [req.user!.id]
+  ).catch(() => ({ rows: [] }));
+  res.json({ beneficiaries: q.rows });
+}));
+
+walletRouter.post('/beneficiaries', requireAuth, asyncHandler(async (req, res) => {
+  const schema = z.object({
+    bankName: z.string().trim().min(2).max(120),
+    accountNumber: z.string().trim().regex(/^\d{10}$/),
+    accountName: z.string().trim().max(120).default(''),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid beneficiary details' });
+    return;
+  }
+  const d = parsed.data;
+  const q = await pool.query(
+    `INSERT INTO public.user_beneficiaries (user_id, bank_name, account_number, account_name)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (user_id, bank_name, account_number)
+     DO UPDATE SET account_name = excluded.account_name
+     RETURNING *`,
+    [req.user!.id, d.bankName, d.accountNumber, d.accountName]
+  );
+  res.status(201).json({ beneficiary: q.rows[0] });
+}));
+
+walletRouter.delete('/beneficiaries/:id', requireAuth, asyncHandler(async (req, res) => {
+  await pool.query(`DELETE FROM public.user_beneficiaries WHERE id = $1 AND user_id = $2`, [req.params.id, req.user!.id]);
+  res.json({ ok: true });
+}));

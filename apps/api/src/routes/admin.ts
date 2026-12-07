@@ -347,7 +347,7 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
 });
 
 adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
-  const [summaryRes, tradesRes, ledgerRes, depositsRes, positionsRes, auditRes, disputesRes] = await Promise.all([
+  const [summaryRes, tradesRes, ledgerRes, depositsRes, positionsRes, auditRes, disputesRes, suggestionsRes, supportRes] = await Promise.all([
     pool.query(
       `SELECT
          COALESCE((SELECT SUM(total_volume_kobo) FROM public.markets), 0)::bigint AS total_volume_kobo,
@@ -412,6 +412,20 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
        ORDER BY d.created_at DESC
        LIMIT 50`
     ).catch((err) => { console.error('admin disputes query error:', err.message); return { rows: [] }; }),
+    pool.query(
+      `SELECT s.id, s.user_id, p.full_name AS student_name, s.title, s.category_slug, s.description, s.status, s.admin_notes, s.created_at
+       FROM public.market_suggestions s
+       JOIN public.profiles p ON p.id = s.user_id
+       ORDER BY s.created_at DESC
+       LIMIT 50`
+    ).catch((err) => { console.error('admin suggestions query error:', err.message); return { rows: [] }; }),
+    pool.query(
+      `SELECT st.id, st.user_id, p.full_name AS user_name, p.email AS user_email, st.subject, st.category, st.message, st.status, st.created_at
+       FROM public.support_tickets st
+       JOIN public.profiles p ON p.id = st.user_id
+       ORDER BY st.created_at DESC
+       LIMIT 50`
+    ).catch((err) => { console.error('admin support query error:', err.message); return { rows: [] }; }),
   ]);
 
   res.json({
@@ -422,6 +436,8 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
     positions: positionsRes.rows,
     auditEvents: auditRes.rows,
     disputes: disputesRes.rows,
+    suggestions: suggestionsRes.rows,
+    supportTickets: supportRes.rows,
   });
 });
 
@@ -1120,4 +1136,85 @@ adminRouter.patch('/disputes/:id', requireAdmin('MANAGE_USERS'), async (req, res
   });
   broadcastGlobalSync('USER_ACTIVITY');
   res.json({ dispute: q.rows[0] });
+});
+
+adminRouter.get('/support', requireAdmin('MANAGE_USERS'), async (_req, res) => {
+  const q = await pool.query(
+    `SELECT st.*, p.full_name AS user_name, p.email AS user_email
+     FROM public.support_tickets st
+     JOIN public.profiles p ON p.id = st.user_id
+     ORDER BY st.created_at DESC LIMIT 100`
+  );
+  res.json({ tickets: q.rows });
+});
+
+adminRouter.patch('/support/:id', requireAdmin('MANAGE_USERS'), async (req, res) => {
+  const schema = z.object({
+    status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']),
+    adminReply: z.string().max(1500).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid support ticket update' });
+    return;
+  }
+  const q = await pool.query(
+    `UPDATE public.support_tickets
+     SET status = $1, assigned_to = $2, updated_at = now()
+     WHERE id = $3 RETURNING *`,
+    [parsed.data.status, req.user!.id, req.params.id]
+  );
+  if (!q.rowCount) {
+    res.status(404).json({ error: 'Support ticket not found' });
+    return;
+  }
+  const ticket = q.rows[0];
+  await pool.query(
+    `INSERT INTO public.notifications (user_id, title, message, type)
+     VALUES ($1, $2, $3, 'SYSTEM')`,
+    [
+      ticket.user_id,
+      `Support Ticket ${ticket.status}`,
+      parsed.data.adminReply || `Your support ticket "${ticket.subject}" is now ${ticket.status}.`,
+    ]
+  ).catch(() => {});
+  broadcastGlobalSync('NOTIFICATION_PUSHED');
+  broadcastGlobalSync('USER_ACTIVITY');
+  res.json({ ticket });
+});
+
+adminRouter.get('/payment-settings', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
+  const q = await pool.query<{ value: Record<string, string> }>(
+    `SELECT value FROM public.system_settings WHERE key = 'payment_config' LIMIT 1`
+  );
+  res.json(q.rows[0]?.value ?? { bankName: '', accountName: '', accountNumber: '', accountType: 'Business' });
+});
+
+adminRouter.put('/payment-settings', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const schema = z.object({
+    bankName: z.string().trim().min(2).max(120),
+    accountName: z.string().trim().min(2).max(120),
+    accountNumber: z.string().trim().regex(/^\d{10}$/),
+    accountType: z.string().trim().max(40).default('Business'),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid payment settings' });
+    return;
+  }
+  await pool.query(
+    `INSERT INTO public.system_settings (key, value, updated_by, updated_at)
+     VALUES ('payment_config', $1::jsonb, $2, now())
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
+    [JSON.stringify(parsed.data), req.user!.id]
+  );
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'UPDATE_PAYMENT_SETTINGS',
+    entityType: 'SYSTEM_SETTINGS',
+    afterState: parsed.data,
+    ip: req.ip,
+  });
+  res.json({ ok: true, ...parsed.data });
 });

@@ -219,6 +219,17 @@ async function ensureSchemaReady() {
         updated_at = now()
     WHERE settlement_value_kobo = 100;
   `);
+  await runSafe('user_beneficiaries.table', `
+    CREATE TABLE IF NOT EXISTS public.user_beneficiaries (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+      bank_name text NOT NULL,
+      account_number text NOT NULL,
+      account_name text NOT NULL DEFAULT '',
+      created_at timestamptz NOT NULL DEFAULT now(),
+      UNIQUE (user_id, bank_name, account_number)
+    );
+  `);
 }
 
 if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
