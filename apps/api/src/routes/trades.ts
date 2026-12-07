@@ -373,14 +373,17 @@ tradesRouter.get('/portfolio', requireAuth, asyncHandler(async (req, res) => {
   const q = await pool.query(
     `SELECT p.id, p.market_id, m.title AS market_title, m.status AS market_status, m.category_slug,
             m.settlement_value_kobo, p.outcome_id, mo.code AS outcome_code, mo.label AS outcome_label,
+            COALESCE(mo.is_winner, (mr.proposed_outcome_id = p.outcome_id AND m.status = 'RESOLVED')) AS is_winner,
+            mr.official_source_url,
             p.shares, p.total_cost_kobo, p.avg_entry_price, p.realized_pnl_kobo, p.status AS position_status,
             mp.price AS current_price, mp.decimal_odds,
-            ROUND(p.shares * mp.price * m.settlement_value_kobo) AS current_value_kobo,
-            ROUND(p.shares * m.settlement_value_kobo) AS potential_settlement_kobo
+            ROUND(p.shares * mp.price * GREATEST(m.settlement_value_kobo, 10000)) AS current_value_kobo,
+            ROUND(p.shares * GREATEST(m.settlement_value_kobo, 10000)) AS potential_settlement_kobo
      FROM public.market_positions p
      JOIN public.markets m ON m.id = p.market_id
      JOIN public.market_outcomes mo ON mo.id = p.outcome_id
      LEFT JOIN public.market_prices mp ON mp.outcome_id = p.outcome_id
+     LEFT JOIN public.market_resolutions mr ON mr.market_id = m.id
      WHERE p.user_id = $1
      ORDER BY p.updated_at DESC`,
     [req.user!.id]
@@ -407,4 +410,29 @@ tradesRouter.get('/portfolio', requireAuth, asyncHandler(async (req, res) => {
     },
     positions: q.rows,
   });
+}));
+
+tradesRouter.delete('/portfolio/:id', requireAuth, asyncHandler(async (req, res) => {
+  const posId = String(req.params.id || '');
+  const q = await pool.query<{ id: string; status: string; market_status: string }>(
+    `SELECT p.id, p.status, m.status AS market_status
+     FROM public.market_positions p
+     JOIN public.markets m ON m.id = p.market_id
+     WHERE p.id = $1 AND p.user_id = $2`,
+    [posId, req.user!.id]
+  );
+  if (!q.rowCount) {
+    res.status(404).json({ error: 'Position not found' });
+    return;
+  }
+  const row = q.rows[0];
+  const isSettled =
+    ['SETTLED', 'REFUNDED', 'CLOSED'].includes(row.status) ||
+    ['RESOLVED', 'CANCELLED'].includes(row.market_status);
+  if (!isSettled) {
+    res.status(400).json({ error: 'Only settled or closed positions can be removed' });
+    return;
+  }
+  await pool.query(`DELETE FROM public.market_positions WHERE id = $1 AND user_id = $2`, [posId, req.user!.id]);
+  res.json({ ok: true });
 }));

@@ -350,7 +350,7 @@
       if (!token || typeof currentUser === 'undefined' || !currentUser || typeof positions === 'undefined') return;
       const pRes = await apiCall('/api/portfolio', { method: 'GET' }, token);
       if (!Array.isArray(pRes?.positions)) return;
-      const nextSig = JSON.stringify(pRes.positions.map(p => [p.id, p.shares, p.total_cost_kobo, p.market_status, p.position_status]));
+      const nextSig = JSON.stringify(pRes.positions.map(p => [p.id, p.shares, p.total_cost_kobo, p.market_status, p.position_status, p.is_winner]));
       if (!force && nextSig === lastPortfolioSig) return;
       lastPortfolioSig = nextSig;
 
@@ -359,6 +359,17 @@
       }
       pRes.positions.forEach(bp => {
         const idx = positions.findIndex(x => x.id === bp.id);
+        const mappedStatus =
+          bp.market_status === 'CANCELLED' || bp.position_status === 'REFUNDED'
+            ? 'Voided'
+            : bp.market_status === 'SUSPENDED'
+              ? 'Paused'
+              : bp.market_status === 'RESOLVED' || bp.position_status === 'SETTLED'
+                ? (bp.is_winner ? 'Won' : 'Lost')
+                : bp.position_status === 'CLOSED'
+                  ? 'Closed'
+                  : 'Open';
+        const selStatus = ['Won', 'Lost', 'Voided'].includes(mappedStatus) ? mappedStatus : undefined;
         const mapped = {
           id: bp.id,
           __backendSelf: true,
@@ -373,12 +384,13 @@
             shares: Number(bp.shares || 0),
             price: Math.round(Number(bp.avg_entry_price || 0.5) * 100),
             cost: Number(bp.total_cost_kobo || 0) / 100,
-            potentialPayout: Number(bp.potential_settlement_kobo || 0) / 100
+            potentialPayout: Number(bp.potential_settlement_kobo || 0) / 100,
+            ...(selStatus ? { status: selStatus } : {})
           }],
           stake: Number(bp.total_cost_kobo || 0) / 100,
           potentialReturn: Number(bp.potential_settlement_kobo || 0) / 100,
           shares: Number(bp.shares || 0),
-          status: bp.market_status === 'RESOLVED' ? 'Settled' : (bp.market_status === 'CANCELLED' ? 'Voided' : (bp.position_status === 'CLOSED' ? 'Closed' : 'Open')),
+          status: mappedStatus,
           date: bp.created_at || new Date().toISOString()
         };
         if (idx >= 0) positions[idx] = Object.assign({}, positions[idx], mapped);
@@ -819,6 +831,7 @@
                 const o = (m.outcomes || []).find(x => x.id === p.outcomeId || x.code === p.code);
                 if (o) o.price = Math.max(1, Math.min(99, Math.round(Number(p.price) * 100)));
               });
+              m.referencePrices = (m.outcomes || []).map(o => o.price);
               m.volume = Number(msg.totalVolumeKobo || 0) / 100;
               m.history = (m.history || []).concat(m.outcomes[0]?.price ?? 50).slice(-48);
               if (typeof persist === 'function') persist();
@@ -1503,6 +1516,36 @@
       return;
     }
 
+    if (form.id === 'sellPositionForm') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const marketId = form.dataset.marketId;
+      const outcomeName = form.dataset.outcome;
+      const shares = Math.max(1, Math.floor(Number(new FormData(form).get('shares') || 1)));
+      const token = await getToken();
+      if (!token || !UUID_RE.test(marketId || '')) return;
+      const m = (typeof markets !== 'undefined') && markets.find(x => x.id === marketId);
+      const selLow = String(outcomeName || '').toLowerCase();
+      const o = m && (m.outcomes || []).find(x => x.name === outcomeName || x.code === outcomeName || String(x.name || '').toLowerCase() === selLow);
+      if (!m || !o || !o.id) { showMsg('Could not match outcome for sale.'); return; }
+      apiCall('/api/trades', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': 'sell_' + Date.now() + '_' + m.id.slice(0, 6) },
+        body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'SELL', shares })
+      }, token).then(res => {
+        if (typeof closeModal === 'function') closeModal();
+        if (res?.trade?.balanceAfterKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+          wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, { balance: Number(res.trade.balanceAfterKobo) / 100 });
+          if (typeof persist === 'function') persist();
+        }
+        syncMarketsFromBackend();
+        syncWalletFromBackend(token, true);
+        syncPortfolioFromBackend(token, true);
+        showMsg(`Sold ${shares} shares · Proceeds ₦${(Number(res?.trade?.netKobo || 0) / 100).toLocaleString('en-NG')}`);
+      }).catch(err => showMsg(err.message));
+      return;
+    }
+
     if (form.id === 'disputeReviewForm') {
       const eyebrow = document.querySelector('#modalHost .eyebrow')?.textContent || '';
       const idMatch = eyebrow.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
@@ -1855,6 +1898,16 @@
       const token = await getToken();
       if (token) {
         apiCall('/api/community/price-alerts/' + removeAlertBtn.dataset.removeAlert, { method: 'DELETE' }, token).catch(() => {});
+      }
+    }
+
+    const delPosBtn = e.target.closest('[data-delete-position]');
+    if (delPosBtn && UUID_RE.test(delPosBtn.dataset.deletePosition || '')) {
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/trades/portfolio/' + delPosBtn.dataset.deletePosition, { method: 'DELETE' }, token)
+          .then(() => syncPortfolioFromBackend(token, true))
+          .catch(err => showMsg(err.message));
       }
     }
 
