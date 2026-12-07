@@ -1836,6 +1836,14 @@
       }
     }
 
+    const removeAlertBtn = e.target.closest('[data-remove-alert]');
+    if (removeAlertBtn && UUID_RE.test(removeAlertBtn.dataset.removeAlert || '')) {
+      const token = await getToken();
+      if (token) {
+        apiCall('/api/community/price-alerts/' + removeAlertBtn.dataset.removeAlert, { method: 'DELETE' }, token).catch(() => {});
+      }
+    }
+
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;
@@ -1869,33 +1877,45 @@
       if (!token) return;
       const backendPicks = state.slip.filter(p => UUID_RE.test(p.marketId || ''));
       if (backendPicks.length) {
-        for (const p of backendPicks) {
-          const m = (typeof markets !== 'undefined') && markets.find(x => x.id === p.marketId);
-          const o = m && (m.outcomes || []).find(x => x.name === p.selection);
-          if (m && o && o.id) {
-            apiCall('/api/trades', {
-              method: 'POST',
-              headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + m.id.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 8) },
-              body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'BUY', shares: Number(p.shares) || 1 })
-            }, token).then(res => {
-              if (res?.trade?.balanceAfterKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
-                wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
-                  balance: Number(res.trade.balanceAfterKobo) / 100
-                });
-                if (typeof persist === 'function') persist();
-                safeRenderIfIdle();
+        (async () => {
+          try {
+            let latestBalanceKobo = null;
+            for (const p of backendPicks) {
+              const m = (typeof markets !== 'undefined') && markets.find(x => x.id === p.marketId);
+              const o = m && (m.outcomes || []).find(x => x.name === p.selection);
+              if (m && o && o.id) {
+                const res = await apiCall('/api/trades', {
+                  method: 'POST',
+                  headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + m.id.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 8) },
+                  body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'BUY', shares: Number(p.shares) || 1 })
+                }, token);
+                if (res?.trade?.balanceAfterKobo != null) {
+                  latestBalanceKobo = Number(res.trade.balanceAfterKobo);
+                }
               }
-              syncMarketsFromBackend();
-      syncLeaderboardFromBackend();
-              syncWalletFromBackend(token, true);
-              syncPortfolioFromBackend(token, true);
-            }).catch(err => {
-              showMsg(err.message);
-              syncWalletFromBackend(token, true);
-              syncPortfolioFromBackend(token, true);
-            });
+            }
+            if (latestBalanceKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+              wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
+                balance: latestBalanceKobo / 100,
+                testCreditApplied: true
+              });
+              if (typeof persist === 'function') persist();
+              if (typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
+                const scrollY = window.scrollY;
+                render();
+                window.scrollTo(0, scrollY);
+              }
+            }
+            syncMarketsFromBackend();
+            syncLeaderboardFromBackend();
+            syncWalletFromBackend(token, true);
+            syncPortfolioFromBackend(token, true);
+          } catch (err) {
+            showMsg(err?.message || 'Trade execution failed');
+            syncWalletFromBackend(token, true);
+            syncPortfolioFromBackend(token, true);
           }
-        }
+        })();
       }
     }
   }, true);

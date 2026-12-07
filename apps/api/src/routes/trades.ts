@@ -80,7 +80,8 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
 
       const quantities = oRes.rows.map((o) => o.net_shares);
       const initialQuantities = oRes.rows.map((o) => o.initial_q);
-      const settlementValueKobo = Number(market.settlement_value_kobo);
+      const rawSettlement = Number(market.settlement_value_kobo);
+      const settlementValueKobo = rawSettlement <= 100 ? 10000 : rawSettlement;
 
       // Lock user's position row if exists
       const posRes = await client.query<{ id: string; shares: string; total_cost_kobo: string }>(
