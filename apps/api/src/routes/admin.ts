@@ -208,12 +208,20 @@ adminRouter.post('/roles/revoke', requireAdmin('MANAGE_ADMINS'), async (req, res
 adminRouter.get('/users', requireAdmin('MANAGE_USERS'), async (_req, res) => {
   const q = await pool.query(
     `SELECT p.id, p.email, p.username, p.full_name, p.campus, p.department, p.level, p.status,
-            p.created_at, p.last_login_at, w.available_kobo,
+            p.created_at, p.last_login_at,
+            COALESCE(w.available_kobo, 1000000) AS available_kobo,
+            COALESCE(tr.trade_count, 0)::int AS trade_count,
+            COALESCE(tr.traded_kobo, 0)::bigint AS traded_kobo,
             COALESCE(array_agg(ar.role_code) FILTER (WHERE ar.status = 'ACTIVE'), '{}') AS admin_roles
      FROM public.profiles p
      LEFT JOIN public.wallets w ON w.user_id = p.id
+     LEFT JOIN (
+       SELECT user_id, COUNT(*) AS trade_count, COALESCE(SUM(net_amount_kobo), 0) AS traded_kobo
+       FROM public.trades
+       GROUP BY user_id
+     ) tr ON tr.user_id = p.id
      LEFT JOIN public.admin_roles ar ON ar.user_id = p.id
-     GROUP BY p.id, w.available_kobo
+     GROUP BY p.id, w.available_kobo, tr.trade_count, tr.traded_kobo
      ORDER BY p.created_at DESC
      LIMIT 250`
   );
@@ -244,7 +252,7 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
     return;
   }
 
-  const [positionsRes, tradesRes, ledgerRes, depositsRes, withdrawalsRes, auditRes] = await Promise.all([
+  const [positionsRes, tradesRes, ledgerRes, depositsRes, withdrawalsRes, auditRes, disputesRes, suggestionsRes] = await Promise.all([
     pool.query(
       `SELECT mp.id, mp.market_id, m.title AS market_title, m.status AS market_status,
               mp.outcome_id, mo.label AS outcome_label, mp.shares, mp.avg_entry_price,
@@ -301,6 +309,23 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
        LIMIT 30`,
       [userId]
     ),
+    pool.query(
+      `SELECT d.id, d.market_id, m.title AS market_title, d.reason, d.status, d.created_at
+       FROM public.disputes d
+       LEFT JOIN public.markets m ON m.id = d.market_id
+       WHERE d.user_id = $1
+       ORDER BY d.created_at DESC
+       LIMIT 20`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT id, title, category_slug, status, created_at
+       FROM public.market_suggestions
+       WHERE user_id = $1
+       ORDER BY created_at DESC
+       LIMIT 20`,
+      [userId]
+    ),
   ]);
 
   res.json({
@@ -311,6 +336,8 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
     deposits: depositsRes.rows,
     withdrawals: withdrawalsRes.rows,
     auditEvents: auditRes.rows,
+    disputes: disputesRes.rows,
+    suggestions: suggestionsRes.rows,
   });
 });
 

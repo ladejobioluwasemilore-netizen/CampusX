@@ -20,6 +20,10 @@ export const walletRouter = Router();
 
 walletRouter.get('/', requireAuth, asyncHandler(async (req, res) => {
   const userId = req.user!.id;
+  await pool.query(
+    `INSERT INTO public.wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
+    [userId]
+  );
   const wRes = await pool.query(
     `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo,
             COALESCE(test_credit_kobo, 0) AS test_credit_kobo, is_sandbox, updated_at

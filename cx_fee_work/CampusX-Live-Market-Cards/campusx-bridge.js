@@ -224,7 +224,7 @@
       const list = Array.isArray(res?.markets) ? res.markets : [];
       if (!list.length || typeof markets === 'undefined') return;
       const mapped = list.map(mapBackendMarket);
-      const nextSig = JSON.stringify(mapped.map(m => [m.id, m.title, m.description, m.closeDate, m.status, m.volume, m.outcomes.map(o => [o.name, o.price])]));
+      const nextSig = JSON.stringify(mapped.map(m => [m.id, m.title, m.description, m.rules, m.source, m.category, m.college, m.closeDate, m.status, m.volume, m.outcomes.map(o => [o.name, o.price])]));
       if (nextSig === lastMarketsSig) return;
       lastMarketsSig = nextSig;
 
@@ -257,7 +257,7 @@
         refreshMarketDetail(state.selectedMarket);
       }
       if (!isEditing && !otherModalOpen && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
-        if (prevStruct !== nextStruct && typeof render === 'function') {
+        if ((prevStruct !== nextStruct || ['markets', 'overview', 'admin', 'watchlist', 'calendar'].includes(state.page)) && typeof render === 'function') {
           const scrollY = window.scrollY;
           render();
           window.scrollTo(0, scrollY);
@@ -388,6 +388,7 @@
     } catch {}
   }
 
+  let lastMeSig = '';
   async function syncCurrentUserFromBackend(tokenArg) {
     try {
       const token = tokenArg || (await getToken());
@@ -398,6 +399,10 @@
       const isSuper = Boolean(me.isSuperAdmin);
       const isAdm = Boolean(me.isAdmin || isSuper);
       const rawStatus = (me.status || 'ACTIVE').toUpperCase();
+      const nextSig = `${me.id}|${rawStatus}|${isSuper}|${isAdm}|${(me.roles || []).join(',')}|${me.full_name || ''}`;
+      if (nextSig === lastMeSig) return;
+      lastMeSig = nextSig;
+      currentUser.name = me.full_name || currentUser.name;
       currentUser.adminRole = isSuper ? 'Super Admin' : (isAdm ? (me.roles?.[0] || 'Admin') : '');
       currentUser.creatorAccess = isSuper;
       currentUser.adminAccess = isAdm;
@@ -578,7 +583,7 @@
       if (!t) return;
       const res = await apiCall('/api/admin/users', { method: 'GET' }, t);
       if (Array.isArray(res?.users) && typeof users !== 'undefined') {
-        const nextSig = JSON.stringify(res.users.map(u => [u.id, u.status, u.available_kobo, u.admin_roles]));
+        const nextSig = JSON.stringify(res.users.map(u => [u.id, u.status, u.available_kobo, u.trade_count, u.admin_roles]));
         const synced = res.users.map(u => {
           const roles = Array.isArray(u.admin_roles) ? u.admin_roles : [];
           const uSuper = roles.includes('SUPER_ADMIN') || roles.includes('CEO');
@@ -593,6 +598,8 @@
             adminRole: uSuper ? 'Super Admin' : (uAdm ? roles[0] : ''),
             creatorAccess: uSuper,
             adminAccess: uAdm,
+            tradeCount: Number(u.trade_count || 0),
+            tradedAmount: Number(u.traded_kobo || 0) / 100,
             active: st === 'ACTIVE' || st === 'RESTRICTED',
             accountStatus: st === 'SUSPENDED' ? 'suspended' : st === 'CLOSED' ? 'permanently_disabled' : st === 'RESTRICTED' ? 'deactivated' : 'active',
             createdAt: u.created_at
@@ -824,8 +831,15 @@
           }
         } catch {}
       };
+      wsSocket.onopen = function () {
+        syncMarketsFromBackend();
+        syncNotificationsFromBackend();
+        syncWalletFromBackend();
+        syncCurrentUserFromBackend();
+        if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
+      };
       wsSocket.onclose = function () {
-        setTimeout(connectLiveWs, 5000);
+        setTimeout(connectLiveWs, 3000);
       };
     } catch {}
   }
@@ -1409,7 +1423,7 @@
           }
           if (Array.isArray(data?.positions) && typeof positions !== 'undefined') {
             for (let i = positions.length - 1; i >= 0; i--) {
-              if (positions[i].userId === uid && positions[i].__backend) positions.splice(i, 1);
+              if (positions[i].userId === uid && (positions[i].__backend || positions[i].__backendAdmin)) positions.splice(i, 1);
             }
             data.positions.forEach(p => {
               const shares = Number(p.shares || 0);
@@ -1437,7 +1451,7 @@
           }
           if (typeof transactions !== 'undefined') {
             for (let i = transactions.length - 1; i >= 0; i--) {
-              if (transactions[i].userId === uid && transactions[i].__backend) transactions.splice(i, 1);
+              if (transactions[i].userId === uid && (transactions[i].__backend || transactions[i].__backendAdmin)) transactions.splice(i, 1);
             }
             (data?.trades || []).forEach(t => {
               transactions.push({
@@ -1478,7 +1492,7 @@
           }
           if (typeof activityLog !== 'undefined') {
             for (let i = activityLog.length - 1; i >= 0; i--) {
-              if (activityLog[i].userId === uid && activityLog[i].__backend) activityLog.splice(i, 1);
+              if (activityLog[i].userId === uid && (activityLog[i].__backend || activityLog[i].__backendAdmin)) activityLog.splice(i, 1);
             }
             (data?.trades || []).forEach(t => {
               activityLog.push({
@@ -1505,6 +1519,24 @@
                 type: String(a.action || 'EVENT').replace(/_/g, ' '),
                 detail: `${a.entity_type || 'ACCOUNT'} · ${a.entity_id || ''}`,
                 date: a.created_at
+              });
+            });
+            (data?.disputes || []).forEach(d => {
+              activityLog.push({
+                __backend: true,
+                userId: uid,
+                type: `Dispute (${d.status || 'OPEN'})`,
+                detail: `${d.market_title || 'Market'} · ${d.reason || ''}`,
+                date: d.created_at
+              });
+            });
+            (data?.suggestions || []).forEach(s => {
+              activityLog.push({
+                __backend: true,
+                userId: uid,
+                type: `Market suggestion (${s.status || 'PENDING'})`,
+                detail: `${s.title || ''} · ${s.category_slug || ''}`,
+                date: s.created_at
               });
             });
           }
@@ -1744,11 +1776,13 @@
         syncMarketsFromBackend();
         syncNotificationsFromBackend();
         syncWalletFromBackend();
+        syncPortfolioFromBackend();
+        syncCurrentUserFromBackend();
         if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) {
           syncAdminUsersFromBackend();
         }
       }
-    }, 8000);
+    }, 5000);
 
     document.addEventListener('click', function (ev) {
       if (ev.target.closest('.notification-bell') || ev.target.closest('[data-page="notifications"]')) {
