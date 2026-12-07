@@ -480,6 +480,10 @@
         merged.slice(0, 250).forEach(item => activityLog.push(item));
       }
 
+      if (typeof window !== 'undefined') {
+        window.__cxAdminTradeCount = Array.isArray(data.trades) ? data.trades.length : 0;
+      }
+
       if (typeof transactions !== 'undefined') {
         for (let i = transactions.length - 1; i >= 0; i--) {
           if (transactions[i].__backendAdmin) transactions.splice(i, 1);
@@ -513,6 +517,21 @@
             createdAt: d.created_at
           });
         });
+        (data.ledger || []).forEach(l => {
+          if (l.entry_type === 'TRADE_DEBIT' || l.entry_type === 'TRADE_CREDIT') return;
+          txMerged.push({
+            id: 'LDG-' + String(l.id).slice(0, 8).toUpperCase(),
+            __backendAdmin: true,
+            userId: l.user_id,
+            userName: l.user_name || l.user_email,
+            userEmail: l.user_email,
+            type: String(l.entry_type || 'LEDGER').replace(/_/g, ' '),
+            method: `${l.direction} · ${l.reference || 'Wallet'}`,
+            amount: Number(l.amount_kobo || 0) / 100,
+            status: 'Completed',
+            createdAt: l.created_at
+          });
+        });
         txMerged.forEach(entry => {
           if (!transactions.some(x => x.id === entry.id)) transactions.push(entry);
         });
@@ -524,29 +543,30 @@
           if (positions[i].__backendAdmin) positions.splice(i, 1);
         }
         data.positions.forEach(p => {
-          if (!positions.some(x => x.id === p.id)) {
-            const shares = Number(p.shares || 0);
-            const costNgn = Number(p.total_cost_kobo || 0) / 100;
-            positions.push({
-              id: p.id,
-              __backendAdmin: true,
-              userId: p.user_id,
+          const shares = Number(p.shares || 0);
+          const costNgn = Number(p.total_cost_kobo || 0) / 100;
+          const mappedPos = {
+            id: p.id,
+            __backendAdmin: true,
+            userId: p.user_id,
+            marketId: p.market_id,
+            marketTitle: p.market_title,
+            stake: costNgn,
+            potentialReturn: shares * 100,
+            status: p.market_status === 'RESOLVED' ? 'Settled' : (p.market_status === 'CANCELLED' ? 'Voided' : 'Open'),
+            date: p.updated_at || new Date().toISOString(),
+            selections: [{
               marketId: p.market_id,
               marketTitle: p.market_title,
-              stake: costNgn,
-              potentialReturn: shares * 100,
-              status: p.market_status === 'RESOLVED' ? 'Settled' : (p.market_status === 'CANCELLED' ? 'Voided' : 'Open'),
-              date: p.updated_at || new Date().toISOString(),
-              selections: [{
-                marketId: p.market_id,
-                marketTitle: p.market_title,
-                selection: p.outcome_label,
-                shares,
-                cost: costNgn,
-                potentialPayout: shares * 100
-              }]
-            });
-          }
+              selection: p.outcome_label,
+              shares,
+              cost: costNgn,
+              potentialPayout: shares * 100
+            }]
+          };
+          const existingIdx = positions.findIndex(x => x.id === p.id);
+          if (existingIdx >= 0) positions[existingIdx] = Object.assign({}, positions[existingIdx], mappedPos);
+          else positions.push(mappedPos);
         });
       }
 
@@ -1438,6 +1458,24 @@
       return;
     }
 
+    if (form.id === 'disputeReviewForm') {
+      const token = await getToken();
+      const eyebrow = document.querySelector('#modalHost .eyebrow')?.textContent || '';
+      const idMatch = eyebrow.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+      if (token && idMatch) {
+        const d = Object.fromEntries(new FormData(form));
+        const stMap = { Open: 'OPEN', 'Under review': 'UNDER_REVIEW', Resolved: 'RESOLVED', Rejected: 'DISMISSED' };
+        apiCall('/api/admin/disputes/' + idMatch[0], {
+          method: 'PATCH',
+          body: JSON.stringify({
+            status: stMap[d.status] || 'UNDER_REVIEW',
+            resolutionNotes: String(d.adminNote || '').trim()
+          })
+        }, token).then(() => syncAdminUsersFromBackend(token)).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
     if (form.id === 'publishResultForm' && typeof state !== 'undefined' && UUID_RE.test(state.selectedMarket || '')) {
       const token = await getToken();
       if (!token) return;
@@ -1572,6 +1610,19 @@
                 amount: Number(w.amount_kobo || 0) / 100,
                 status: w.status || 'PENDING',
                 createdAt: w.created_at
+              });
+            });
+            (data?.ledger || []).forEach(l => {
+              if (l.entry_type === 'TRADE_DEBIT' || l.entry_type === 'TRADE_CREDIT') return;
+              transactions.push({
+                id: 'LDG-' + String(l.id).slice(0, 8).toUpperCase(),
+                __backend: true,
+                userId: uid,
+                type: String(l.entry_type || 'LEDGER').replace(/_/g, ' '),
+                method: `${l.direction} · ${l.reference || 'Wallet'}`,
+                amount: Number(l.amount_kobo || 0) / 100,
+                status: 'Completed',
+                createdAt: l.created_at
               });
             });
           }
