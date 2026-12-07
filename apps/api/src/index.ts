@@ -165,16 +165,16 @@ app.use('/api/analytics', analyticsRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/settlements', adminRouter);
 
-app.use((err: Error & { status?: number; code?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+app.use((err: Error & { status?: number; code?: string }, req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (err.code === '22P02') {
     res.status(400).json({ error: 'Invalid identifier format' });
     return;
   }
   const status = typeof err.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
   if (status >= 500) {
-    console.error('Unhandled API error:', err);
+    console.error(`Unhandled API error [${req.method} ${req.originalUrl}]:`, err.code || '', err.message);
   }
-  res.status(status).json({ error: status >= 500 ? 'Unexpected server error' : err.message });
+  res.status(status).json({ error: status >= 500 ? (err.message || 'Unexpected server error') : err.message });
 });
 
 async function ensureSchemaReady() {

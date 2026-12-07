@@ -677,14 +677,21 @@ adminRouter.patch('/markets/:id', requireAdmin('MANAGE_MARKETS'), async (req, re
           const oid = oRes.rows[i].id;
           const p = prices[i];
           const odds = calculateOutcomeOdds(p).decimalOdds;
+          const prevRes = await client.query<{ price: string; probability: string }>(
+            `SELECT price, probability FROM public.market_prices WHERE outcome_id = $1`,
+            [oid]
+          );
+          const prevP = Number(prevRes.rows[0]?.price ?? p);
+          const prevProb = Number(prevRes.rows[0]?.probability ?? p);
           await client.query(`UPDATE public.market_outcomes SET net_shares = $1 WHERE id = $2`, [seededQ[i], oid]);
           await client.query(
             `UPDATE public.market_prices SET price = $1, probability = $2, decimal_odds = $3, updated_at = now() WHERE outcome_id = $4`,
             [p, p, odds, oid]
           );
           await client.query(
-            `INSERT INTO public.market_price_history (market_id, outcome_id, price, probability, decimal_odds) VALUES ($1, $2, $3, $4, $5)`,
-            [marketId, oid, p, p, odds]
+            `INSERT INTO public.market_price_history (market_id, outcome_id, prev_price, new_price, prev_probability, new_probability)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [marketId, oid, prevP, p, prevProb, p]
           );
         }
       }
