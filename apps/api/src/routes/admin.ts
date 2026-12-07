@@ -523,9 +523,9 @@ adminRouter.post('/markets', requireAdmin('MANAGE_MARKETS'), async (req, res) =>
     const mIns = await client.query<{ id: string }>(
       `INSERT INTO public.markets
         (category_slug, market_type, title, description, status, liquidity_b, fee_bps,
-         max_position_shares, max_exposure_kobo, closes_at, resolution_deadline,
+         settlement_value_kobo, max_position_shares, max_exposure_kobo, closes_at, resolution_deadline,
          resolution_criteria, resolution_source, metadata, created_by)
-       VALUES ($1, $2, $3, $4, 'OPEN', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       VALUES ($1, $2, $3, $4, 'OPEN', $5, $6, 10000, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING *`,
       [
         d.categorySlug,

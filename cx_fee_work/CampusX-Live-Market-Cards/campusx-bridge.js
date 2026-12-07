@@ -1378,6 +1378,87 @@
           body: JSON.stringify({ electionAt: new Date(String(d.electionAt)).toISOString() })
         }, token).catch(err => showMsg(err.message));
       }
+      return;
+    }
+
+    if (form.id === 'campusEventForm') {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      if (d.title && d.date) {
+        apiCall('/api/community/events', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: String(d.title).trim(),
+            category: String(d.category || 'Campus'),
+            college: String(d.college || 'Campus-wide'),
+            eventDate: new Date(String(d.date)).toISOString(),
+            description: String(d.description || '').trim()
+          })
+        }, token).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    if (form.id === 'suggestForm') {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      if (d.title && d.rules) {
+        apiCall('/api/community/suggestions', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: String(d.title).trim(),
+            description: String(d.rules).trim(),
+            categorySlug: String(d.category || 'campus').toLowerCase().replace(/\s+/g, '-'),
+            additionalInfo: String(d.source || '').trim() || undefined
+          })
+        }, token).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    if (form.id === 'communityPostForm') {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      const bodyText = String(d.body || '').trim();
+      if (bodyText.length >= 2) {
+        const linked = (typeof markets !== 'undefined') && markets.find(x => x.id === d.marketId);
+        apiCall('/api/community/posts', {
+          method: 'POST',
+          body: JSON.stringify({
+            marketId: UUID_RE.test(String(d.marketId || '')) ? String(d.marketId) : null,
+            marketTitle: linked?.title || null,
+            eventTitle: linked?.title || null,
+            body: bodyText
+          })
+        }, token).catch(err => showMsg(err.message));
+      }
+      return;
+    }
+
+    if (form.id === 'publishResultForm' && typeof state !== 'undefined' && UUID_RE.test(state.selectedMarket || '')) {
+      const token = await getToken();
+      if (!token) return;
+      const d = Object.fromEntries(new FormData(form));
+      const m = (typeof markets !== 'undefined') && markets.find(x => x.id === state.selectedMarket);
+      const outcome = m && (m.outcomes || []).find(o => o.name === d.resolution);
+      if (m && outcome?.id) {
+        apiCall('/api/admin/markets/' + m.id + '/propose-resolution', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'RESOLVE',
+            winningOutcomeId: outcome.id,
+            evidenceNotes: `${String(d.resultRef || '').trim()} — ${String(d.resolutionNote || '').trim()}`.slice(0, 2000)
+          })
+        }, token)
+          .then(() => apiCall('/api/admin/markets/' + m.id + '/approve-settlement', { method: 'POST', body: '{}' }, token).catch(() => {
+            showMsg('Resolution proposed — awaiting second admin approval to settle.');
+          }))
+          .then(() => syncMarketsFromBackend())
+          .catch(err => showMsg(err.message));
+      }
     }
   }, true);
 
@@ -1594,6 +1675,11 @@
         apiCall('/api/admin/markets/' + mid + '/status', {
           method: 'PATCH',
           body: JSON.stringify({ status: op === 'pause' ? 'SUSPENDED' : 'OPEN' })
+        }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+      } else if (token && op === 'confirm-void') {
+        apiCall('/api/admin/markets/' + mid + '/propose-resolution', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'CANCEL_VOID', evidenceNotes: 'Market voided from Admin Console' })
         }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
       } else if (token && op === 'confirm-delete') {
         apiCall('/api/admin/markets/' + mid, { method: 'DELETE' }, token)
