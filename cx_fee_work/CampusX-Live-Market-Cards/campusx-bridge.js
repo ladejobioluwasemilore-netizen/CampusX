@@ -447,7 +447,7 @@
   }
 
   let lastAdminActivitySig = '';
-  async function syncAdminActivityFromBackend(tokenArg) {
+  async function syncAdminActivityFromBackend(tokenArg, force) {
     try {
       const token = tokenArg || (await getToken());
       if (!token) return;
@@ -460,7 +460,7 @@
         (data.auditEvents || []).slice(0, 10).map(a => a.id),
         (data.disputes || []).slice(0, 10).map(d => [d.id, d.status])
       ]);
-      if (nextSig === lastAdminActivitySig) return;
+      if (!force && nextSig === lastAdminActivitySig) return;
       lastAdminActivitySig = nextSig;
 
       if (typeof activityLog !== 'undefined') {
@@ -500,6 +500,7 @@
         });
         merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
         merged.slice(0, 250).forEach(item => activityLog.push(item));
+        activityLog.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
       }
 
       if (typeof window !== 'undefined') {
@@ -1806,6 +1807,7 @@
     if (pageNav) {
       setTimeout(injectWithdrawalSettingsCard, 30);
       syncAdminUsersFromBackend();
+      syncAdminActivityFromBackend(null, true);
     }
 
     const watchBtn = e.target.closest('[data-watch-toggle]');
