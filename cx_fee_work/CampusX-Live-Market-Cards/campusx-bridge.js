@@ -242,7 +242,7 @@
       mapped.forEach(bm => {
         const prev = prevById.get(bm.id);
         const serverPricesKey = bm.outcomes.map(o => `${o.name}:${o.price}`).join(',');
-        if (prev && prev._serverPricesKey === serverPricesKey) {
+        if (prev && prev._serverPricesKey === serverPricesKey && Array.isArray(prev.outcomes) && prev.outcomes.every(o => Boolean(o.id))) {
           bm.outcomes = prev.outcomes;
           bm.history = prev.history;
           bm.outcomeHistory = prev.outcomeHistory;
@@ -384,6 +384,8 @@
           selections: [{
             marketId: bp.market_id,
             marketTitle: bp.market_title,
+            outcomeId: bp.outcome_id,
+            outcomeCode: bp.outcome_code,
             selection: bp.outcome_label,
             shares: Number(bp.shares || 0),
             price: Math.round(Number(bp.avg_entry_price || 0.5) * 100),
@@ -1682,17 +1684,35 @@
       e.stopImmediatePropagation();
       const marketId = form.dataset.marketId;
       const outcomeName = form.dataset.outcome;
+      let outcomeId = form.dataset.outcomeId || '';
       const shares = Math.max(1, Math.floor(Number(new FormData(form).get('shares') || 1)));
       const token = await getToken();
       if (!token || !UUID_RE.test(marketId || '')) return;
-      const m = (typeof markets !== 'undefined') && markets.find(x => x.id === marketId);
-      const selLow = String(outcomeName || '').toLowerCase();
-      const o = m && (m.outcomes || []).find(x => x.name === outcomeName || x.code === outcomeName || String(x.name || '').toLowerCase() === selLow);
-      if (!m || !o || !o.id) { showMsg('Could not match outcome for sale.'); return; }
+      const selLow = String(outcomeName || '').trim().toLowerCase();
+      if (!UUID_RE.test(outcomeId)) {
+        const m = (typeof markets !== 'undefined') && markets.find(x => x.id === marketId);
+        let o = m && (m.outcomes || []).find(x =>
+          x.id === outcomeId ||
+          String(x.name || '').trim().toLowerCase() === selLow ||
+          String(x.code || '').trim().toLowerCase() === selLow
+        );
+        if (!o || !o.id) {
+          try {
+            const mRes = await apiCall('/api/markets/' + marketId, { method: 'GET' });
+            const srvOutcomes = mRes?.market?.outcomes || [];
+            o = srvOutcomes.find(x =>
+              String(x.label || '').trim().toLowerCase() === selLow ||
+              String(x.code || '').trim().toLowerCase() === selLow
+            );
+          } catch {}
+        }
+        outcomeId = o?.id || '';
+      }
+      if (!UUID_RE.test(outcomeId)) { showMsg('Could not match outcome for sale.'); return; }
       apiCall('/api/trades', {
         method: 'POST',
-        headers: { 'Idempotency-Key': 'sell_' + Date.now() + '_' + m.id.slice(0, 6) },
-        body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'SELL', shares })
+        headers: { 'Idempotency-Key': 'sell_' + Date.now() + '_' + marketId.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 6) },
+        body: JSON.stringify({ marketId, outcomeId, side: 'SELL', shares })
       }, token).then(res => {
         if (typeof closeModal === 'function') closeModal();
         if (res?.trade?.balanceAfterKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
