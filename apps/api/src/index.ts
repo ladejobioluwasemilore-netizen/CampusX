@@ -213,6 +213,40 @@ async function ensureSchemaReady() {
       END IF;
     END $$;
   `);
+  await runSafe('wallets.super_admin_real_10k_v1', `
+    DO $$
+    DECLARE
+      sa_id uuid;
+      new_bal bigint;
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM public.system_settings WHERE key = 'super_admin_real_10k_v1') THEN
+        SELECT p.id INTO sa_id
+        FROM public.profiles p
+        LEFT JOIN public.user_roles ur ON ur.user_id = p.id AND ur.role_code = 'SUPER_ADMIN'
+        WHERE ur.user_id IS NOT NULL OR lower(p.email) = 'progjossytech@gmail.com'
+        ORDER BY (ur.user_id IS NOT NULL) DESC, p.created_at ASC
+        LIMIT 1;
+
+        IF sa_id IS NOT NULL THEN
+          INSERT INTO public.wallets (user_id, available_kobo, test_credit_kobo)
+          VALUES (sa_id, 1000000, 0)
+          ON CONFLICT (user_id)
+          DO UPDATE SET available_kobo = public.wallets.available_kobo + 1000000,
+                        test_credit_kobo = 0,
+                        updated_at = now()
+          RETURNING available_kobo INTO new_bal;
+
+          INSERT INTO public.wallet_ledger (user_id, entry_type, direction, amount_kobo, balance_after_kobo, reference, idempotency_key, metadata)
+          VALUES (sa_id, 'DEPOSIT', 'CREDIT', 1000000, new_bal, 'sa_real_10k_v1', 'super_admin_real_10k_v1', '{"source":"super_admin_grant","realMoney":true}'::jsonb)
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO public.system_settings (key, value)
+          VALUES ('super_admin_real_10k_v1', jsonb_build_object('userId', sa_id, 'amountKobo', 1000000))
+          ON CONFLICT (key) DO NOTHING;
+        END IF;
+      END IF;
+    END $$;
+  `);
   await runSafe('markets.settlement_100ngn', `
     UPDATE public.markets
     SET settlement_value_kobo = 10000,

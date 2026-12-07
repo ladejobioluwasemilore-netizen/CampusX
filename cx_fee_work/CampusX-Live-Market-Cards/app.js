@@ -94,6 +94,11 @@ function ensureTestingTradeCredit(userId){
  if(!userId)return;
  wallet[userId]=wallet[userId]||{balance:0};
  wallet[userId].nonWithdrawableTestCredit=0;
+ const u=users.find(x=>x.id===userId)||(currentUser?.id===userId?currentUser:null);
+ if(u&&isSuperAdmin(u)&&!wallet[userId].superAdmin10kApplied){
+  wallet[userId].balance=(Number(wallet[userId].balance)||0)+10000;
+  wallet[userId].superAdmin10kApplied=true;
+ }
 }
 users.forEach(u=>ensureTestingTradeCredit(u.id));
 if(currentUser?.id)ensureTestingTradeCredit(currentUser.id);
