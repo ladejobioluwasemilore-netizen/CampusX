@@ -1246,10 +1246,18 @@
     window.__cxVerifyPin = async function (walletPin) {
       const token = await getToken();
       if (!token) throw new Error('Please sign in again to continue.');
-      return apiCall('/api/wallet/pin/verify', {
-        method: 'POST',
-        body: JSON.stringify({ walletPin })
-      }, token);
+      try {
+        return await apiCall('/api/wallet/pin/verify', {
+          method: 'POST',
+          body: JSON.stringify({ walletPin })
+        }, token);
+      } catch (err) {
+        if (err?.status === 404 || /404|cannot post/i.test(err?.message || '')) {
+          // If backend deploy is still rolling out /pin/verify, let the target transaction endpoint verify walletPin directly
+          return { ok: true, deferredToAction: true };
+        }
+        throw err;
+      }
     };
     window.__cxDepositInit = async function (amountNgn, walletPin) {
       const token = await getToken();
@@ -1610,7 +1618,10 @@
         showMsg('Wallet PIN reset successfully.');
       }).catch(err => {
         if (btn) btn.disabled = false;
-        showMsg(err.message);
+        const msg = (err?.status === 404 || /404|cannot post/i.test(err?.message || ''))
+          ? 'Server update is still deploying. Please wait 1-2 minutes and try again.'
+          : (err?.message || 'Could not reset Wallet PIN.');
+        showMsg(msg);
       });
       return;
     }
