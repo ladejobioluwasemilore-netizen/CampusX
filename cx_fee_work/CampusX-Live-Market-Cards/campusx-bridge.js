@@ -236,7 +236,7 @@
       lastMarketsSig = nextSig;
 
       // Authoritative sync: PostgreSQL markets are the single source of truth across all accounts
-      const prevStruct = markets.map(m => `${m.id}:${m.status}:${m.title}`).join('|');
+      const prevStruct = markets.map(m => `${m.id}:${m.status}:${m.title}:${m.description}:${m.category}:${m.college}:${m.closeDate}:${m.resolution}`).join('|');
       const prevById = new Map(markets.map(m => [m.id, m]));
       markets.length = 0;
       mapped.forEach(bm => {
@@ -252,7 +252,7 @@
         bm._serverPricesKey = serverPricesKey;
         markets.push(bm);
       });
-      const nextStruct = markets.map(m => `${m.id}:${m.status}:${m.title}`).join('|');
+      const nextStruct = markets.map(m => `${m.id}:${m.status}:${m.title}:${m.description}:${m.category}:${m.college}:${m.closeDate}:${m.resolution}`).join('|');
       if (typeof persist === 'function') persist();
 
       // Never wipe DOM while user is typing in an input/textarea/select or inside welcome/auth
@@ -264,7 +264,7 @@
         refreshMarketDetail(state.selectedMarket);
       }
       if (!isEditing && !otherModalOpen && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
-        if ((prevStruct !== nextStruct || ['markets', 'overview', 'admin', 'watchlist', 'calendar', 'resolutions'].includes(state.page)) && typeof render === 'function') {
+        if (prevStruct !== nextStruct && typeof render === 'function') {
           const scrollY = window.scrollY;
           render();
           window.scrollTo(0, scrollY);
@@ -2381,13 +2381,12 @@
     setInterval(() => {
       if (document.visibilityState === 'visible') {
         syncMarketsFromBackend();
-      syncLeaderboardFromBackend();
         syncNotificationsFromBackend();
         syncWalletFromBackend();
         syncPortfolioFromBackend();
         syncCurrentUserFromBackend();
-        syncLeaderboardFromBackend();
-        syncUserSupportFromBackend();
+        if (typeof state !== 'undefined' && state.page === 'leaderboard') syncLeaderboardFromBackend();
+        if (typeof state !== 'undefined' && state.page === 'support') syncUserSupportFromBackend();
         if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) {
           syncAdminUsersFromBackend();
         }

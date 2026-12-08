@@ -3551,30 +3551,35 @@ body.light .cx-settings-aside-icon {
 }
 
 body.light {
-  --cx-bg: #dce5df;
-  --cx-surface: #eaf0ec;
-  --cx-surface-2: #dfeae3;
-  --cx-surface-3: #d0dfd6;
-  --cx-border: rgba(20, 48, 35, 0.11);
-  --cx-border-strong: rgba(20, 48, 35, 0.19);
-  --cx-text: #162920;
-  --cx-text-secondary: #395246;
-  --cx-muted: #587064;
-  --cx-accent: #13825a;
-  --cx-accent-hover: #0f6f4c;
-  --cx-accent-soft: #d5ebe0;
-  --cx-accent-text: #0f6e4b;
+  --cx-bg: #d7e6dd;
+  --cx-surface: #e6f0ea;
+  --cx-surface-2: #d8e8df;
+  --cx-surface-3: #c7ded1;
+  --cx-border: rgba(16, 78, 52, 0.14);
+  --cx-border-strong: rgba(16, 78, 52, 0.24);
+  --cx-text: #122a1f;
+  --cx-text-secondary: #2e5241;
+  --cx-muted: #4e705f;
+  --cx-accent: #108458;
+  --cx-accent-hover: #0c6e49;
+  --cx-accent-soft: #c5e8d5;
+  --cx-accent-text: #0b6b46;
   --cx-danger: #c44d4d;
   --cx-danger-soft: #f3dfdf;
-  --cx-shadow: 0 8px 24px rgba(18, 42, 30, 0.08);
-  --cx-shadow-sm: 0 3px 10px rgba(18, 42, 30, 0.05);
+  --cx-shadow: 0 8px 24px rgba(14, 52, 35, 0.09);
+  --cx-shadow-sm: 0 3px 10px rgba(14, 52, 35, 0.06);
   --panel: var(--cx-surface);
   --panel2: var(--cx-surface-2);
   --panel3: var(--cx-surface-3);
   --paper: var(--cx-bg);
 }
 
-body.light .sidebar,
+body.light .sidebar {
+  background: #dfece5 !important;
+  border-color: var(--cx-border) !important;
+  color: var(--cx-text);
+}
+
 body.light .panel,
 body.light .stat-card,
 body.light .position-card,
@@ -3590,13 +3595,13 @@ body.light .cx-position-card,
 body.light .modal,
 body.light .cx-creator-modal,
 body.light .slip-panel {
-  background: var(--cx-surface) !important;
+  background: linear-gradient(160deg, #ebf4ee 0%, #e1ede6 100%) !important;
   border-color: var(--cx-border) !important;
   color: var(--cx-text);
 }
 
 body.light .topbar {
-  background: rgba(234, 240, 236, 0.88) !important;
+  background: rgba(223, 236, 229, 0.9) !important;
   border-color: var(--cx-border) !important;
 }
 
@@ -3617,8 +3622,14 @@ body.light .table-action {
 
 body.light .filter-chip.active {
   background: var(--cx-accent-soft) !important;
-  border-color: rgba(19, 130, 90, 0.35) !important;
+  border-color: rgba(16, 132, 88, 0.42) !important;
   color: var(--cx-accent-text) !important;
+}
+
+/* Stop dashboard cards from flashing/re-animating on background data sync */
+body.cx-rendered .terminal-dashboard .terminal-summary-card,
+body.cx-rendered .terminal-dashboard .terminal-panel {
+  animation: none !important;
 }
 
 /* Soften light-mode hero/banner gradients so contrast is gentle & cohesive */
