@@ -192,6 +192,23 @@ async function ensureSchemaReady() {
       ADD COLUMN IF NOT EXISTS wallet_pin_failed_attempts integer NOT NULL DEFAULT 0,
       ADD COLUMN IF NOT EXISTS wallet_pin_locked_until timestamptz;
   `);
+  await runSafe('profiles.welcome_email_sent_at', `
+    ALTER TABLE public.profiles
+      ADD COLUMN IF NOT EXISTS welcome_email_sent_at timestamptz;
+  `);
+  await runSafe('email_logs.table', `
+    CREATE TABLE IF NOT EXISTS public.email_logs (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+      recipient_email text NOT NULL,
+      template text NOT NULL,
+      subject text NOT NULL,
+      status text NOT NULL,
+      provider_id text,
+      error_message text,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+  `);
   await runSafe('withdrawals.columns', `
     ALTER TABLE public.withdrawals
       ADD COLUMN IF NOT EXISTS bank_name text,

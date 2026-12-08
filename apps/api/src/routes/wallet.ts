@@ -7,6 +7,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
 import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
+import { sendWalletSecurityPinEmail } from '../services/email.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializePaystackCheckout,
@@ -420,6 +421,14 @@ walletRouter.post('/pin', requireAuth, asyncHandler(async (req, res) => {
      WHERE user_id = $2`,
     [nextHash, req.user!.id]
   );
+  if (req.user?.email) {
+    void sendWalletSecurityPinEmail({
+      userId: req.user.id,
+      to: req.user.email,
+      fullName: req.user.fullName || 'Member',
+      action: existingHash ? 'CHANGED' : 'SET',
+    });
+  }
   res.json({ ok: true, hasPin: true });
 }));
 
@@ -489,6 +498,14 @@ walletRouter.post('/pin/reset', requireAuth, asyncHandler(async (req, res) => {
      WHERE user_id = $2`,
     [nextHash, req.user.id]
   );
+  if (req.user?.email) {
+    void sendWalletSecurityPinEmail({
+      userId: req.user.id,
+      to: req.user.email,
+      fullName: req.user.fullName || 'Member',
+      action: 'RESET',
+    });
+  }
   res.json({ ok: true, hasPin: true });
 }));
 

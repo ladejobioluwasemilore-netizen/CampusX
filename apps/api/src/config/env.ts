@@ -14,6 +14,9 @@ const envSchema = z.object({
   FLUTTERWAVE_SECRET_KEY: z.string().optional().default(''),
   FLUTTERWAVE_WEBHOOK_HASH: z.string().optional().default(''),
   SUPER_ADMIN_EMAILS: z.string().optional().default(''),
+  RESEND_API_KEY: z.string().optional().default(''),
+  EMAIL_FROM: z.string().optional().default('CampusX <onboarding@campusx.site>'),
+  APP_URL: z.string().optional().default('https://campusx.site'),
   ALLOWED_ORIGINS: z.string().optional().default('http://localhost:8000,http://localhost:4000,https://campusx.site,https://www.campusx.site'),
 });
 

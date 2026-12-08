@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { pool, supabaseAdmin } from '../db/pool.js';
 import { env } from '../config/env.js';
+import { sendWelcomeEmail } from '../services/email.js';
 
 export type AdminPermission =
   | 'MANAGE_ADMINS'
@@ -94,6 +95,22 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       `INSERT INTO public.wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
       [sbUser.id]
     );
+
+    const welcomeClaim = await pool.query<{ email: string; full_name: string }>(
+      `UPDATE public.profiles
+       SET welcome_email_sent_at = now()
+       WHERE id = $1 AND welcome_email_sent_at IS NULL
+       RETURNING email, full_name`,
+      [sbUser.id]
+    ).catch(() => ({ rowCount: 0, rows: [] as Array<{ email: string; full_name: string }> }));
+
+    if (welcomeClaim.rowCount && welcomeClaim.rows[0]?.email) {
+      void sendWelcomeEmail({
+        userId: sbUser.id,
+        to: welcomeClaim.rows[0].email,
+        fullName: welcomeClaim.rows[0].full_name || fullName,
+      });
+    }
 
     // Bootstrap SUPER_ADMIN if email is in SUPER_ADMIN_EMAILS env and verified
     if (env.superAdminEmails.includes(email) && sbUser.email_confirmed_at) {

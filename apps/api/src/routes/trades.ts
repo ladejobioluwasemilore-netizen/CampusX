@@ -6,6 +6,7 @@ import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempot
 import { quoteBuyShares, quoteSellShares, computeAmmExposureKobo, computeDynamicRegulatedFeeBps, calculateOutcomeOdds } from '@campusx/shared';
 import { postLedgerEntry } from '../services/ledger.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
+import { sendTradeConfirmationEmail } from '../services/email.js';
 import { evaluateTradeRisk } from '../services/risk.js';
 import { broadcastGlobalSync, broadcastMarketUpdate } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -342,8 +343,24 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
         balanceAfterKobo,
         updatedPrices: updatedPricesPayload,
         totalVolumeKobo: nextVolume,
+        marketTitle: market.title,
+        outcomeLabel: oRes.rows[targetIdx]?.code || 'Outcome',
       };
     });
+
+    if (req.user?.email) {
+      void sendTradeConfirmationEmail({
+        userId,
+        to: req.user.email,
+        fullName: req.user.fullName || 'Member',
+        side,
+        marketTitle: result.marketTitle,
+        outcomeLabel: result.outcomeLabel,
+        shares,
+        netKobo: result.netKobo,
+        balanceAfterKobo: result.balanceAfterKobo,
+      });
+    }
 
     broadcastMarketUpdate({
       marketId,
