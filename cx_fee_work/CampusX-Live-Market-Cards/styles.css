@@ -4794,3 +4794,113 @@ body.light .cx-prob-bar span {
   }
 }
 
+/* ==========================================================================
+   Professional Transaction Receipt Modal
+   ========================================================================== */
+.cx-receipt-modal {
+  max-width: 480px !important;
+  padding: 24px !important;
+}
+.cx-receipt-sheet {
+  display: grid;
+  gap: 16px;
+}
+.cx-receipt-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px dashed var(--cx-border-strong);
+}
+.cx-receipt-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.cx-receipt-brand strong {
+  display: block;
+  font: 800 17px/1.15 Manrope, sans-serif;
+  letter-spacing: -0.4px;
+  color: var(--cx-text);
+}
+.cx-receipt-brand small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--cx-muted);
+}
+.cx-receipt-badge {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cx-receipt-badge.is-success {
+  background: var(--cx-accent-soft);
+  color: var(--cx-accent-text);
+  border: 1px solid rgba(46, 196, 138, 0.3);
+}
+.cx-receipt-badge.is-pending {
+  background: rgba(245, 179, 66, 0.16);
+  color: #f3bd59;
+  border: 1px solid rgba(245, 179, 66, 0.32);
+}
+.cx-receipt-badge.is-failed {
+  background: var(--cx-danger-soft);
+  color: var(--cx-danger);
+  border: 1px solid rgba(228, 123, 117, 0.3);
+}
+body.light .cx-receipt-badge.is-pending {
+  color: #9a6507;
+}
+.cx-receipt-amount-box {
+  padding: 18px 16px;
+  border-radius: 14px;
+  background: var(--cx-surface-2);
+  border: 1px solid var(--cx-border);
+  text-align: center;
+}
+.cx-receipt-type {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--cx-muted);
+}
+.cx-receipt-amount-box .cx-receipt-total {
+  margin: 6px 0 4px;
+  font: 900 30px/1.1 Manrope, sans-serif;
+  letter-spacing: -1px;
+}
+.cx-receipt-total.is-credit {
+  color: var(--cx-accent-text);
+}
+.cx-receipt-total.is-debit {
+  color: var(--cx-text);
+}
+.cx-receipt-time {
+  font-size: 11px;
+  color: var(--cx-muted);
+}
+.cx-receipt-modal .cx-receipt-details {
+  margin: 0;
+  border-top: 1px solid var(--cx-border);
+}
+.cx-receipt-modal .cx-receipt-details > div {
+  padding: 10px 0;
+  font-size: 12px;
+  border-bottom: 1px solid var(--cx-border);
+}
+.cx-receipt-modal .cx-receipt-details strong {
+  word-break: break-word;
+}
+.cx-receipt-note {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--cx-muted);
+}
+
