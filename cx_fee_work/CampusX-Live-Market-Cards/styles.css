@@ -5489,3 +5489,96 @@ body.light .cx-closing-badge { color: #9a6507; }
 .cx-cmd-item strong { font-size: 12.5px; }
 .cx-cmd-item small { font-size: 11px; color: var(--cx-muted); white-space: nowrap; }
 
+/* Bank Account Name Verification Box (Light, Dark & Money-Flow Modal) */
+.cx-verify-box {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid #d5e3db;
+  background: #f4f9f6;
+  color: #32493f;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.cx-verify-box .cx-verify-ico {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: #e2eee7;
+  color: #0b7d52;
+}
+.cx-verify-box small {
+  display: block;
+  font: 800 9.5px/1.1 Manrope, sans-serif;
+  letter-spacing: 0.7px;
+  color: #587266 !important;
+}
+.cx-verify-box strong,
+.cx-verify-box span {
+  display: block;
+  margin-top: 2px;
+  font: 700 12.5px/1.3 Manrope, sans-serif;
+  color: #12241c !important;
+}
+.cx-verify-box.is-loading {
+  border-color: rgba(11, 125, 82, 0.35);
+  background: #ebf6f0;
+}
+.cx-verify-box.is-verified {
+  border-color: rgba(11, 125, 82, 0.45);
+  background: #dff4ea;
+}
+.cx-verify-box.is-verified .cx-verify-ico {
+  background: #0b7d52;
+  color: #ffffff;
+}
+.cx-verify-box.is-verified small {
+  color: #086140 !important;
+}
+.cx-verify-box.is-verified strong {
+  color: #074d33 !important;
+}
+.cx-verify-box.is-error {
+  border-color: rgba(191, 63, 63, 0.38);
+  background: #fdecec;
+}
+.cx-verify-box.is-error .cx-verify-ico {
+  background: #bf3f3f;
+  color: #ffffff;
+}
+.cx-verify-box.is-error small,
+.cx-verify-box.is-error strong {
+  color: #9e2727 !important;
+}
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box {
+  background: var(--cx-surface-2);
+  border-color: var(--cx-border);
+}
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box small {
+  color: var(--cx-muted) !important;
+}
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box strong,
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box span {
+  color: var(--cx-text) !important;
+}
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box.is-verified {
+  background: rgba(46, 196, 138, 0.14);
+  border-color: rgba(46, 196, 138, 0.42);
+}
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box.is-verified small,
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box.is-verified strong {
+  color: #6be8b8 !important;
+}
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box.is-error {
+  background: rgba(228, 123, 117, 0.14);
+  border-color: rgba(228, 123, 117, 0.4);
+}
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box.is-error small,
+body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box.is-error strong {
+  color: #ff9c97 !important;
+}
+
