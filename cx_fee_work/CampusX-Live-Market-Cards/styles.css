@@ -3536,23 +3536,74 @@ body.light .cx-settings-aside-icon {
 }
 
 body.light {
-  --cx-bg: #f2f5f3;
-  --cx-surface: #fafcfa;
-  --cx-surface-2: #edf2ef;
-  --cx-surface-3: #e3ebe6;
-  --cx-border: rgba(30, 52, 42, 0.065);
-  --cx-border-strong: rgba(30, 52, 42, 0.12);
-  --cx-text: #27362f;
-  --cx-text-secondary: #53665d;
-  --cx-muted: #7a8e84;
-  --cx-accent: #1d8a62;
-  --cx-accent-hover: #177854;
-  --cx-accent-soft: #e5f2eb;
-  --cx-accent-text: #187754;
-  --cx-danger: #c75a5a;
-  --cx-danger-soft: #f9eded;
-  --cx-shadow: 0 6px 20px rgba(24, 48, 36, 0.045);
-  --cx-shadow-sm: 0 2px 8px rgba(24, 48, 36, 0.03);
+  --cx-bg: #dce5df;
+  --cx-surface: #eaf0ec;
+  --cx-surface-2: #dfeae3;
+  --cx-surface-3: #d0dfd6;
+  --cx-border: rgba(20, 48, 35, 0.11);
+  --cx-border-strong: rgba(20, 48, 35, 0.19);
+  --cx-text: #162920;
+  --cx-text-secondary: #395246;
+  --cx-muted: #587064;
+  --cx-accent: #13825a;
+  --cx-accent-hover: #0f6f4c;
+  --cx-accent-soft: #d5ebe0;
+  --cx-accent-text: #0f6e4b;
+  --cx-danger: #c44d4d;
+  --cx-danger-soft: #f3dfdf;
+  --cx-shadow: 0 8px 24px rgba(18, 42, 30, 0.08);
+  --cx-shadow-sm: 0 3px 10px rgba(18, 42, 30, 0.05);
+  --panel: var(--cx-surface);
+  --panel2: var(--cx-surface-2);
+  --panel3: var(--cx-surface-3);
+  --paper: var(--cx-bg);
+}
+
+body.light .sidebar,
+body.light .panel,
+body.light .stat-card,
+body.light .position-card,
+body.light .market-card,
+body.light .cx-admin-section,
+body.light .cx-admin-panel,
+body.light .cx-wallet-action,
+body.light .cx-wallet-summary,
+body.light .cx-wallet-activity,
+body.light .cx-wallet-info-card,
+body.light .cx-transactions-panel,
+body.light .cx-position-card,
+body.light .modal,
+body.light .cx-creator-modal,
+body.light .slip-panel {
+  background: var(--cx-surface) !important;
+  border-color: var(--cx-border) !important;
+  color: var(--cx-text);
+}
+
+body.light .topbar {
+  background: rgba(234, 240, 236, 0.88) !important;
+  border-color: var(--cx-border) !important;
+}
+
+body.light .field input,
+body.light .field select,
+body.light .field textarea,
+body.light .cx-transactions-tools input,
+body.light .cx-transactions-tools select,
+body.light .cx-admin-search,
+body.light .filter-chip,
+body.light .icon-btn,
+body.light .price-pill,
+body.light .table-action {
+  background: var(--cx-surface-2) !important;
+  border-color: var(--cx-border-strong) !important;
+  color: var(--cx-text);
+}
+
+body.light .filter-chip.active {
+  background: var(--cx-accent-soft) !important;
+  border-color: rgba(19, 130, 90, 0.35) !important;
+  color: var(--cx-accent-text) !important;
 }
 
 /* Soften light-mode hero/banner gradients so contrast is gentle & cohesive */

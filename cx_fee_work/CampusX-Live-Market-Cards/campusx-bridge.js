@@ -943,13 +943,13 @@
               syncLeaderboardFromBackend();
               syncUserSupportFromBackend();
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
-            } else if (ev === 'MARKET_SETTLED') {
+            } else if (ev === 'MARKET_SETTLED' || ev === 'MARKET_EDITED' || ev === 'MARKET_CREATED' || ev === 'MARKET_DELETED') {
+              lastMarketsSig = '';
               syncMarketsFromBackend();
-      syncLeaderboardFromBackend();
+              syncLeaderboardFromBackend();
               syncWalletFromBackend();
               syncPortfolioFromBackend();
               syncNotificationsFromBackend();
-              syncLeaderboardFromBackend();
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
             } else if (ev === 'WITHDRAWAL_SETTINGS_UPDATED') {
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
@@ -1375,23 +1375,32 @@
       if (!token) return;
       const d = Object.fromEntries(new FormData(form));
       const m = (typeof markets !== 'undefined') && markets.find(x => x.id === state.selectedMarket);
-      const rawProbs = m ? m.outcomes.map((_, i) => Number(d['price_' + i] ?? 50)) : [];
-      const sum = rawProbs.reduce((a, b) => a + b, 0) || 100;
-      const statusMap = { Open: 'OPEN', Paused: 'SUSPENDED', Closed: 'CLOSED', Review: 'PENDING_RESOLUTION' };
-      if (rawProbs.length >= 2 || true) {
-        apiCall('/api/admin/markets/' + state.selectedMarket, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            title: String(d.title || '').trim(),
-            description: String(d.description || '').trim(),
-            closesAt: d.closeDate ? new Date(String(d.closeDate) + 'T23:59:59Z').toISOString() : undefined,
-            resolutionCriteria: String(d.rules || '').trim(),
-            resolutionSource: String(d.source || '').trim(),
-            status: statusMap[d.status] || 'OPEN',
-            ...(rawProbs.length >= 2 ? { outcomeProbabilities: rawProbs.map(p => Math.max(0.01, Math.min(0.99, p / sum))) } : {})
-          })
-        }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+      let rawProbs = [];
+      if (m && m.category === 'Elections' && d.candidatePrices) {
+        rawProbs = String(d.candidatePrices).split(',').map(v => Number(v.trim())).filter(n => Number.isFinite(n) && n > 0);
+      } else if (m) {
+        rawProbs = m.outcomes.map((_, i) => Number(d['price_' + i] ?? 50));
       }
+      const sum = rawProbs.reduce((a, b) => a + b, 0) || 100;
+      const statusMap = { Open: 'OPEN', Paused: 'SUSPENDED', Closed: 'CLOSED', Review: 'PENDING_RESOLUTION', 'Coming soon': 'OPEN' };
+      const categorySlug = String(d.category || '').trim().toLowerCase().replace(/\s+/g, '-');
+      apiCall('/api/admin/markets/' + state.selectedMarket, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: String(d.title || '').trim(),
+          description: String(d.description || '').trim(),
+          categorySlug: categorySlug || undefined,
+          college: String(d.college || '').trim() || undefined,
+          closesAt: d.closeDate ? new Date(String(d.closeDate) + 'T23:59:59Z').toISOString() : undefined,
+          resolutionCriteria: String(d.rules || '').trim(),
+          resolutionSource: String(d.source || '').trim(),
+          status: statusMap[d.status] || 'OPEN',
+          ...(rawProbs.length >= 2 ? { outcomeProbabilities: rawProbs.map(p => Math.max(0.01, Math.min(0.99, p / sum))) } : {})
+        })
+      }, token).then(() => {
+        lastMarketsSig = '';
+        syncMarketsFromBackend();
+      }).catch(err => showMsg(err.message));
       return;
     }
 
@@ -1409,7 +1418,10 @@
           body: JSON.stringify({
             outcomeProbabilities: rawProbs.map(p => Math.max(0.01, Math.min(0.99, p / sum)))
           })
-        }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+        }, token).then(() => {
+          lastMarketsSig = '';
+          syncMarketsFromBackend();
+        }).catch(err => showMsg(err.message));
       }
       return;
     }

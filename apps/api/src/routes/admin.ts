@@ -634,6 +634,7 @@ adminRouter.patch('/markets/:id', requireAdmin('MANAGE_MARKETS'), async (req, re
     title: z.string().min(4).max(200).optional(),
     description: z.string().min(4).max(3000).optional(),
     categorySlug: z.string().min(2).max(60).optional(),
+    college: z.string().max(120).optional(),
     closesAt: z.string().optional(),
     resolutionCriteria: z.string().max(2000).optional(),
     resolutionSource: z.string().max(400).optional(),
@@ -667,8 +668,9 @@ adminRouter.patch('/markets/:id', requireAdmin('MANAGE_MARKETS'), async (req, re
            resolution_criteria = COALESCE($5, resolution_criteria),
            resolution_source = COALESCE($6, resolution_source),
            status = COALESCE($7, status),
+           metadata = CASE WHEN $8::text IS NOT NULL THEN jsonb_set(COALESCE(metadata, '{}'::jsonb), '{college}', to_jsonb($8::text), true) ELSE metadata END,
            updated_at = now()
-       WHERE id = $8`,
+       WHERE id = $9`,
       [
         d.title ?? null,
         d.description ?? null,
@@ -677,6 +679,7 @@ adminRouter.patch('/markets/:id', requireAdmin('MANAGE_MARKETS'), async (req, re
         d.resolutionCriteria ?? null,
         d.resolutionSource ?? null,
         d.status ?? null,
+        d.college ?? null,
         marketId,
       ]
     );
