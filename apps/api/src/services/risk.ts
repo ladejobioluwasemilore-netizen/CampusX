@@ -108,6 +108,17 @@ export async function evaluateTradeRisk(params: {
   const effectiveCap = Math.min(marketMaxExposureKobo, approvedCapital);
   const utilizationPct = effectiveCap > 0 ? Number(((maxAmmNetDeficitKobo / effectiveCap) * 100).toFixed(2)) : 100;
 
+  if (maxAmmNetDeficitKobo > effectiveCap) {
+    return {
+      allowed: false,
+      band: 'RED',
+      reason: 'Market exposure limit reached. Only balancing trades are permitted right now.',
+      maxGrossLiabilityKobo,
+      maxAmmNetDeficitKobo,
+      utilizationPct,
+    };
+  }
+
   let band: RiskBand = 'GREEN';
   if (utilizationPct >= Number(limits.red_threshold_pct)) band = 'RED';
   else if (utilizationPct >= Number(limits.amber_threshold_pct)) band = 'AMBER';

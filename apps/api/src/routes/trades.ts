@@ -184,10 +184,11 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
         throw Object.assign(new Error('Price moved below your minProceedsKobo slippage limit'), { status: 409 });
       }
 
+      const poolFeeBuffer = Math.floor(quote.feeKobo * 0.5);
       const projectedPool =
         side === 'BUY'
-          ? Number(market.pool_collected_kobo) + quote.grossKobo
-          : Math.max(0, Number(market.pool_collected_kobo) - quote.grossKobo);
+          ? Number(market.pool_collected_kobo) + quote.grossKobo + poolFeeBuffer
+          : Math.max(0, Number(market.pool_collected_kobo) - quote.grossKobo + poolFeeBuffer);
 
       // Risk evaluation
       const riskEval = await evaluateTradeRisk({

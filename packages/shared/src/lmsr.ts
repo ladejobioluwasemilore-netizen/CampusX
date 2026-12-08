@@ -174,8 +174,11 @@ export function computeAmmExposureKobo(params: {
 
 /**
  * Exposure-aware dynamic fee regulator (in basis points) protecting platform/creator treasury:
- * - Balancing trades (reducing worst-case AMM deficit) pay standard baseFeeBps.
- * - Exposure-increasing trades pay baseFeeBps + utilization spread (0..200 bps) + skew spread (0..150 bps).
+ * - Balancing BUY trades (reducing worst-case AMM deficit) pay standard baseFeeBps.
+ * - SELL trades include a 150 bps exit-liquidity spread so round-trips always favor the treasury.
+ * - Exposure-increasing trades pay baseFeeBps + utilization spread (0..350 bps)
+ *   + skew spread (0..250 bps above 0.60) + deficit recovery spread (+100 bps when deficit > 0),
+ *   capped at 1000 bps (10%).
  */
 export function computeDynamicRegulatedFeeBps(params: {
   baseFeeBps: number;
@@ -192,7 +195,9 @@ export function computeDynamicRegulatedFeeBps(params: {
   }
   const cap = Math.max(1, maxExposureKobo);
   const utilization = Math.min(1, Math.max(0, projectedExposureKobo / cap));
-  const utilizationSpreadBps = Math.round(utilization * 200);
-  const skewSpreadBps = outcomePriceAfter > 0.7 ? Math.round(((outcomePriceAfter - 0.7) / 0.3) * 150) : 0;
-  return Math.min(1000, baseFeeBps + utilizationSpreadBps + skewSpreadBps);
+  const utilizationSpreadBps = Math.round(utilization * 350);
+  const skewSpreadBps = outcomePriceAfter > 0.6 ? Math.round(((outcomePriceAfter - 0.6) / 0.4) * 250) : 0;
+  const exitSpreadBps = side === 'SELL' ? 150 : 0;
+  const deficitRecoveryBps = projectedExposureKobo > 0 ? 100 : 0;
+  return Math.min(1000, baseFeeBps + utilizationSpreadBps + skewSpreadBps + exitSpreadBps + deficitRecoveryBps);
 }
