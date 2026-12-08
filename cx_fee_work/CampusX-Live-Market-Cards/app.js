@@ -333,7 +333,7 @@ function overviewPage(){
    <button type="button" class="cx-subnav-btn ${oTab==='portfolio'?'active':''}" data-overview-tab="portfolio">${icon('briefcase',14)} Portfolio &amp; Activity</button>
  </div>`;
  return `<div class="terminal-dashboard">
-  ${tickerTape?`<div class="cx-terminal-tape" aria-label="Live market ticker"><span class="cx-tape-badge"><i class="terminal-live-dot"></i> EXCHANGE LIVE</span><div class="cx-tape-track"><div class="cx-tape-marquee" style="--cx-tape-dur:${Math.max(24,activeMarkets.length*4.5)}s">${tickerTape}${tickerTape}</div></div></div>`:''}
+  ${tickerTape?`<div class="cx-terminal-tape" aria-label="Live market ticker"><span class="cx-tape-badge"><i class="terminal-live-dot"></i> EXCHANGE LIVE</span><div class="cx-tape-track"><div class="cx-tape-marquee" style="--cx-tape-dur:${Math.max(32,activeMarkets.length*6)}s"><div class="cx-tape-group">${tickerTape}</div><div class="cx-tape-group" aria-hidden="true">${tickerTape}</div></div></div></div>`:''}
   <div class="terminal-welcome-row"><div><div class="terminal-overline"><span class="terminal-live-dot"></span> CAMPUSX MARKET TERMINAL</div><h1>Good ${new Date().getHours()<12?'morning':new Date().getHours()<17?'afternoon':'evening'}, ${esc((currentUser.name||currentUser.username).split(' ')[0])}.</h1><p>Real-time campus market quotes, portfolio exposure and order activity.</p></div><div class="cx-terminal-status-meta"><span class="cx-market-open-pill"><i class="terminal-live-dot"></i> MARKET OPEN</span><div class="terminal-date">${new Date().toLocaleDateString('en-NG',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</div></div></div>
   ${overviewTabs}
   ${oTab==='summary'?`

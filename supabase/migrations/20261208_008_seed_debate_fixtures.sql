@@ -48,7 +48,7 @@ begin
 
       insert into public.markets (
         title, description, category_id, category_slug, market_type, status,
-        liquidity_b, fee_bps, total_volume_kobo, closes_at,
+        liquidity_b, fee_bps, settlement_value_kobo, total_volume_kobo, closes_at,
         resolution_criteria, resolution_source, college_code, metadata
       )
       values (
@@ -60,6 +60,7 @@ begin
         'OPEN',
         b,
         200,
+        10000,
         0,
         '2026-12-09T23:59:59Z'::timestamptz,
         v_criteria,

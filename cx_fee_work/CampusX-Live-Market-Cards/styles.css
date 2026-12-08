@@ -4940,18 +4940,27 @@ body.light .cx-receipt-badge.is-pending {
 .cx-tape-marquee {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0;
   width: max-content;
-  animation: cxTapeScroll var(--cx-tape-dur, 42s) linear infinite;
+  animation: cxTapeScroll var(--cx-tape-dur, 48s) linear infinite;
   will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+.cx-tape-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+  flex-shrink: 0;
 }
 .cx-terminal-tape:hover .cx-tape-marquee,
-.cx-terminal-tape:focus-within .cx-tape-marquee {
+.cx-terminal-tape:focus-within .cx-tape-marquee,
+.cx-terminal-tape:active .cx-tape-marquee {
   animation-play-state: paused;
 }
 @keyframes cxTapeScroll {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .cx-tape-track { overflow-x: auto; scrollbar-width: none; mask-image: none; -webkit-mask-image: none; }

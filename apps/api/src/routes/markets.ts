@@ -186,6 +186,8 @@ marketsRouter.post('/:id/quote', wrap(async (req, res) => {
 
   const quantities = oRes.rows.map((o) => o.net_shares);
   const market = mRes.rows[0];
+  const rawSettlement = Number(market.settlement_value_kobo);
+  const settlementValueKobo = rawSettlement <= 100 ? 10000 : rawSettlement;
   const quoteFn = parsed.data.side === 'BUY' ? quoteBuyShares : quoteSellShares;
   const quote = quoteFn({
     quantities,
@@ -193,13 +195,13 @@ marketsRouter.post('/:id/quote', wrap(async (req, res) => {
     outcomeIndex: targetIdx,
     shares: parsed.data.shares,
     feeBps: market.fee_bps,
-    settlementValueKobo: Number(market.settlement_value_kobo),
+    settlementValueKobo,
   });
 
   res.json({
     quote: {
       ...quote,
-      oddsAfter: quote.pricesAfter.map((p) => calculateOutcomeOdds(p, Number(market.settlement_value_kobo))),
+      oddsAfter: quote.pricesAfter.map((p) => calculateOutcomeOdds(p, settlementValueKobo)),
     },
     disclaimer: 'Market prices represent market-implied probabilities, not guaranteed predictions.',
   });
