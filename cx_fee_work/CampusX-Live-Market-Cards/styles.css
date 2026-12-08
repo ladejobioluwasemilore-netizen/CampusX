@@ -3656,6 +3656,12 @@ body.cx-rendered .stat-card,
 body.cx-rendered .panel {
   animation: none !important;
 }
+.cx-admin-section,
+.cx-admin-panel,
+.cx-admin-panel:hover {
+  transition: none !important;
+  transform: none !important;
+}
 
 /* Landing Page UI Upgrade: cohesive CampusX emerald-sage palette, no harsh white glare */
 .landing-shell {

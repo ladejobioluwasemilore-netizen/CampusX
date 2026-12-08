@@ -279,11 +279,12 @@
     }
   }
 
-  function safeRenderIfIdle() {
+  function safeRenderIfIdle(allowOnAdmin = false) {
     const activeTag = document.activeElement?.tagName;
     const isEditing = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
     const modalOpen = Boolean(document.querySelector('#modalHost .modal-backdrop'));
     if (!isEditing && !modalOpen && typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
+      if (state.page === 'admin' && !allowOnAdmin) return;
       const scrollY = window.scrollY;
       render();
       window.scrollTo(0, scrollY);
@@ -756,7 +757,7 @@
         ]);
         if (nextActSig !== window.__lastAdminActSig) {
           window.__lastAdminActSig = nextActSig;
-          safeRenderIfIdle();
+          safeRenderIfIdle(true);
         }
       }
     } catch {}
@@ -769,7 +770,7 @@
       if (!t) return;
       const res = await apiCall('/api/admin/users', { method: 'GET' }, t);
       if (Array.isArray(res?.users) && typeof users !== 'undefined') {
-        const nextSig = JSON.stringify(res.users.map(u => [u.id, u.status, u.available_kobo, u.trade_count, u.admin_roles, u.last_login_at]));
+        const nextSig = JSON.stringify(res.users.map(u => [u.id, u.status, u.admin_roles]));
         const synced = res.users.map(u => {
           const roles = Array.isArray(u.admin_roles) ? u.admin_roles : [];
           const uSuper = roles.includes('SUPER_ADMIN') || roles.includes('CEO');
@@ -804,7 +805,7 @@
         if (nextSig !== lastAdminUsersSig) {
           lastAdminUsersSig = nextSig;
           if (typeof persist === 'function') persist();
-          safeRenderIfIdle();
+          safeRenderIfIdle(true);
         }
       }
 

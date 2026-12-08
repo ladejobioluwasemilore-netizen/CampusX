@@ -196,6 +196,24 @@ async function ensureSchemaReady() {
     ALTER TABLE public.market_positions
       ADD COLUMN IF NOT EXISTS ticket_group text;
   `);
+  await runSafe('admin.revoke_adekunlemichael2008_v1', `
+    DO $$
+    DECLARE
+      target_id uuid;
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM public.system_settings WHERE key = 'revoke_admin_adekunlemichael2008_v1') THEN
+        SELECT id INTO target_id FROM public.profiles WHERE lower(email) = 'adekunlemichael2008@gmail.com' LIMIT 1;
+        IF target_id IS NOT NULL THEN
+          DELETE FROM public.admin_permissions
+          WHERE admin_role_id IN (SELECT id FROM public.admin_roles WHERE user_id = target_id);
+          DELETE FROM public.admin_roles WHERE user_id = target_id;
+        END IF;
+        INSERT INTO public.system_settings (key, value)
+        VALUES ('revoke_admin_adekunlemichael2008_v1', jsonb_build_object('revoked', true, 'email', 'adekunlemichael2008@gmail.com'))
+        ON CONFLICT (key) DO NOTHING;
+      END IF;
+    END $$;
+  `);
   await runSafe('profiles.welcome_email_sent_at', `
     ALTER TABLE public.profiles
       ADD COLUMN IF NOT EXISTS welcome_email_sent_at timestamptz;

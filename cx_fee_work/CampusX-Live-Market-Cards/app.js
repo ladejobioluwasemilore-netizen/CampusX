@@ -971,5 +971,6 @@ document.addEventListener('click',e=>{
  if(e.target.matches('[data-close-modal]'))closeModal();
 });
 // Theme and current session initialisation.
-if(currentUser){const saved=users.find(u=>u.id===currentUser.id);if(saved){currentUser={...saved};delete currentUser.passHash;}if(isSuperAdmin(currentUser)){currentUser.creatorAccess=true;currentUser.adminAccess=true;currentUser.adminRole='Super Admin';}}
+if(currentUser){const saved=users.find(u=>u.id===currentUser.id);if(saved){currentUser={...saved};delete currentUser.passHash;}if(isSuperAdmin(currentUser)){currentUser.creatorAccess=true;currentUser.adminAccess=true;currentUser.adminRole='Super Admin';}if(normalizeEmail(currentUser.email)==='adekunlemichael2008@gmail.com'){currentUser.adminAccess=false;currentUser.adminRole='';currentUser.creatorAccess=false;}}
+users.forEach(u=>{if(normalizeEmail(u.email)==='adekunlemichael2008@gmail.com'){u.adminAccess=false;u.adminRole='';u.creatorAccess=false;}});
 render();
