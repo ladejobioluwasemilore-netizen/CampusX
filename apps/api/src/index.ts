@@ -364,6 +364,8 @@ async function ensureSchemaReady() {
     ALTER TABLE public.markets
       ADD COLUMN IF NOT EXISTS resolved_at timestamptz,
       ADD COLUMN IF NOT EXISTS resolved_outcome_id uuid;
+    ALTER TABLE public.market_resolutions
+      ADD COLUMN IF NOT EXISTS settled_at timestamptz;
     UPDATE public.markets
     SET settlement_value_kobo = 10000,
         updated_at = now()

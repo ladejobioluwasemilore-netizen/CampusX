@@ -130,13 +130,13 @@ export async function executeMarketSettlement(params: {
   }
 
   await client.query(
-    `UPDATE public.markets SET status = $1, updated_at = now() WHERE id = $2`,
+    `UPDATE public.markets SET status = $1, resolved_at = now(), updated_at = now() WHERE id = $2`,
     [resolution.resolution_action === 'CANCEL_VOID' ? 'CANCELLED' : 'RESOLVED', marketId]
   );
 
   await client.query(
     `UPDATE public.market_resolutions
-     SET status = 'SETTLED', approved_by = $1, approved_at = now()
+     SET status = 'SETTLED', approved_by = $1, approved_at = now(), settled_at = now()
      WHERE id = $2`,
     [approverId, resolution.id]
   );
