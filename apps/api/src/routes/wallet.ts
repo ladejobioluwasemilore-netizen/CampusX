@@ -302,83 +302,91 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
   const netKobo = Math.max(0, amountKobo - feeKobo);
   const ref = `wd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-  const result = await withTransaction(async (client) => {
-    const wRes = await client.query<{ id: string; available_kobo: string; test_credit_kobo?: string }>(
-      `SELECT id, available_kobo, COALESCE(test_credit_kobo, 0) AS test_credit_kobo FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
-      [req.user!.id]
-    );
-    if (!wRes.rowCount) throw Object.assign(new Error('Wallet not found'), { status: 404 });
-    const w = wRes.rows[0];
-    const withdrawableKobo = Math.max(0, Number(w.available_kobo) - Number(w.test_credit_kobo ?? 0));
-    if (withdrawableKobo < amountKobo) {
-      throw Object.assign(
-        new Error(
-          Number(w.test_credit_kobo ?? 0) > 0
-            ? 'The ₦10,000 testing credit is for simulating trades only and cannot be withdrawn.'
-            : 'Insufficient wallet balance'
-        ),
-        { status: 400 }
+  try {
+    const result = await withTransaction(async (client) => {
+      const wRes = await client.query<{ id: string; available_kobo: string; test_credit_kobo?: string }>(
+        `SELECT id, available_kobo, COALESCE(test_credit_kobo, 0) AS test_credit_kobo FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
+        [req.user!.id]
       );
-    }
-
-    const ledger = await postLedgerEntry({
-      client,
-      userId: req.user!.id,
-      entryType: 'WITHDRAWAL_RESERVE',
-      direction: 'DEBIT',
-      amountKobo,
-      reference: ref,
-      idempotencyKey: req.headers['idempotency-key'] ? `wd:${req.user!.id}:${req.headers['idempotency-key']}` : null,
-      metadata: { bankName: d.bankName, accountNumber: d.accountNumber, feeKobo, netKobo },
-    });
-
-    let wCfg: { mode?: string; autoUntil?: string | null } | undefined;
-    await client.query(`SAVEPOINT sp_wd_settings`);
-    try {
-      const wSettingsRes = await client.query<{ value: { mode?: string; autoUntil?: string | null } }>(
-        `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
-      );
-      wCfg = wSettingsRes.rows[0]?.value;
-      if (wCfg?.mode === 'AUTO' && wCfg.autoUntil && new Date(wCfg.autoUntil) <= new Date()) {
-        await client.query(
-          `UPDATE public.system_settings SET value = '{"mode":"MANUAL","autoUntil":null}'::jsonb, updated_at = now() WHERE key = 'withdrawal_approval_mode'`
+      if (!wRes.rowCount) throw Object.assign(new Error('Wallet not found'), { status: 404 });
+      const w = wRes.rows[0];
+      const withdrawableKobo = Math.max(0, Number(w.available_kobo) - Number(w.test_credit_kobo ?? 0));
+      if (withdrawableKobo < amountKobo) {
+        throw Object.assign(
+          new Error(
+            Number(w.test_credit_kobo ?? 0) > 0
+              ? 'The ₦10,000 testing credit is for simulating trades only and cannot be withdrawn.'
+              : 'Insufficient wallet balance'
+          ),
+          { status: 400 }
         );
       }
-      await client.query(`RELEASE SAVEPOINT sp_wd_settings`);
-    } catch {
-      await client.query(`ROLLBACK TO SAVEPOINT sp_wd_settings`);
+
+      const ledger = await postLedgerEntry({
+        client,
+        userId: req.user!.id,
+        entryType: 'WITHDRAWAL_RESERVE',
+        direction: 'DEBIT',
+        amountKobo,
+        reference: ref,
+        idempotencyKey: req.headers['idempotency-key'] ? `wd:${req.user!.id}:${req.headers['idempotency-key']}` : null,
+        metadata: { bankName: d.bankName, accountNumber: d.accountNumber, feeKobo, netKobo },
+      });
+
+      let wCfg: { mode?: string; autoUntil?: string | null } | undefined;
+      await client.query(`SAVEPOINT sp_wd_settings`);
+      try {
+        const wSettingsRes = await client.query<{ value: { mode?: string; autoUntil?: string | null } }>(
+          `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
+        );
+        wCfg = wSettingsRes.rows[0]?.value;
+        if (wCfg?.mode === 'AUTO' && wCfg.autoUntil && new Date(wCfg.autoUntil) <= new Date()) {
+          await client.query(
+            `UPDATE public.system_settings SET value = '{"mode":"MANUAL","autoUntil":null}'::jsonb, updated_at = now() WHERE key = 'withdrawal_approval_mode'`
+          );
+        }
+        await client.query(`RELEASE SAVEPOINT sp_wd_settings`);
+      } catch {
+        await client.query(`ROLLBACK TO SAVEPOINT sp_wd_settings`);
+      }
+      const isAutoActive =
+        wCfg?.mode === 'AUTO' && (!wCfg.autoUntil || new Date(wCfg.autoUntil) > new Date());
+      const wStatus = isAutoActive ? 'APPROVED' : 'PENDING';
+      const provider = env.PAYMENTS_MODE === 'live' ? 'PAYSTACK' : 'SANDBOX';
+      const maskedAcc = d.accountNumber.length >= 4 ? `******${d.accountNumber.slice(-4)}` : d.accountNumber;
+      const accName = d.accountName || req.user!.fullName || 'CampusX Member';
+
+      await client.query(
+        `INSERT INTO public.withdrawals (user_id, wallet_id, provider, bank_name, account_number, account_number_masked, account_name, amount_kobo, fee_kobo, net_kobo, reference, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [req.user!.id, w.id, provider, d.bankName, d.accountNumber, maskedAcc, accName, amountKobo, feeKobo, netKobo, ref, wStatus]
+      );
+
+      return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo, status: wStatus };
+    });
+
+    const body = { ok: true, ...result };
+    if (result.status === 'APPROVED') {
+      const payout = await initiatePaystackBankPayout({
+        bankName: d.bankName,
+        accountNumber: d.accountNumber,
+        accountName: d.accountName || req.user!.fullName || 'CampusX Member',
+        netKobo,
+        reference: ref,
+        reason: `CampusX withdrawal ${ref}`,
+      }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
+      Object.assign(body, { payout });
     }
-    const isAutoActive =
-      wCfg?.mode === 'AUTO' && (!wCfg.autoUntil || new Date(wCfg.autoUntil) > new Date());
-    const wStatus = isAutoActive ? 'APPROVED' : 'PENDING';
-    const provider = env.PAYMENTS_MODE === 'live' ? 'PAYSTACK' : 'SANDBOX';
-    const maskedAcc = d.accountNumber.length >= 4 ? `******${d.accountNumber.slice(-4)}` : d.accountNumber;
-    const accName = d.accountName || req.user!.fullName || 'CampusX Member';
-
-    await client.query(
-      `INSERT INTO public.withdrawals (user_id, wallet_id, provider, bank_name, account_number, account_number_masked, account_name, amount_kobo, fee_kobo, net_kobo, reference, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      [req.user!.id, w.id, provider, d.bankName, d.accountNumber, maskedAcc, accName, amountKobo, feeKobo, netKobo, ref, wStatus]
-    );
-
-    return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo, status: wStatus };
-  });
-
-  const body = { ok: true, ...result };
-  if (result.status === 'APPROVED') {
-    const payout = await initiatePaystackBankPayout({
-      bankName: d.bankName,
-      accountNumber: d.accountNumber,
-      accountName: d.accountName || req.user!.fullName,
-      netKobo,
-      reference: ref,
-      reason: `CampusX withdrawal ${ref}`,
-    }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
-    Object.assign(body, { payout });
+    broadcastGlobalSync('WALLET_UPDATED');
+    await saveIdempotencyResponse(req, res, 201, body);
+    res.status(201).json(body);
+  } catch (err: any) {
+    const status = typeof err?.status === 'number' ? err.status : 500;
+    if (status >= 500) {
+      console.error('[POST /wallet/withdrawals] Error:', err?.code || '', err?.message || err);
+    }
+    res.status(status).json({ error: err?.message || err?.code || 'Withdrawal failed' });
   }
-  broadcastGlobalSync('WALLET_UPDATED');
-  await saveIdempotencyResponse(req, res, 201, body);
-  res.status(201).json(body);
 }));
 
 walletRouter.get('/reconcile', requireAuth, async (req, res) => {

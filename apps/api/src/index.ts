@@ -235,7 +235,11 @@ async function ensureSchemaReady() {
     ALTER TABLE public.withdrawals
       ADD COLUMN IF NOT EXISTS bank_name text,
       ADD COLUMN IF NOT EXISTS account_number text,
+      ADD COLUMN IF NOT EXISTS account_number_masked text,
+      ADD COLUMN IF NOT EXISTS account_name text,
       ADD COLUMN IF NOT EXISTS net_kobo bigint;
+    ALTER TABLE public.withdrawals
+      ALTER COLUMN provider SET DEFAULT 'PAYSTACK';
   `);
   await runSafe('wallets.drop_test_credit_trigger', `
     DROP TRIGGER IF EXISTS trg_wallets_testing_trade_credit ON public.wallets;
