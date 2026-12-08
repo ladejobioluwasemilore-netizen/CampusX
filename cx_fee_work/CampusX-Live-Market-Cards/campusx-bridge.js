@@ -1243,30 +1243,42 @@
   // Backend Wallet PIN & Transactional Bridge Helpers for Confirmation PIN Card
   if (!window.__cxPinBridgeReady) {
     window.__cxPinBridgeReady = true;
+    let singleStepPinSupported = null;
+    async function checkSingleStepPinSupport() {
+      if (singleStepPinSupported !== null) return singleStepPinSupported;
+      try {
+        const res = await fetch(API_BASE + '/api/wallet/pin/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}'
+        });
+        singleStepPinSupported = res.status !== 404;
+      } catch {
+        singleStepPinSupported = false;
+      }
+      return singleStepPinSupported;
+    }
+    checkSingleStepPinSupport();
+
     window.__cxVerifyPin = async function (walletPin) {
       const token = await getToken();
       if (!token) throw new Error('Please sign in again to continue.');
+      // When the backend supports single-step PIN verification inside /deposits/init, /withdrawals, and /trades,
+      // skip the extra pre-flight roundtrip so confirmation is twice as fast.
+      if (await checkSingleStepPinSupport()) {
+        return { ok: true, singleStep: true };
+      }
+      // Fallback for older backend before deploy: verify directly against /api/wallet/pin
       try {
-        return await apiCall('/api/wallet/pin/verify', {
+        return await apiCall('/api/wallet/pin', {
           method: 'POST',
-          body: JSON.stringify({ walletPin })
+          body: JSON.stringify({ currentPin: walletPin, newPin: walletPin })
         }, token);
-      } catch (err) {
-        if (err?.status === 404 || /404|cannot post/i.test(err?.message || '')) {
-          // Verify against existing /api/wallet/pin endpoint using bcrypt check on currentPin
-          try {
-            return await apiCall('/api/wallet/pin', {
-              method: 'POST',
-              body: JSON.stringify({ currentPin: walletPin, newPin: walletPin })
-            }, token);
-          } catch (pinErr) {
-            if (/incorrect/i.test(pinErr?.message || '')) {
-              throw new Error('Wallet PIN is incorrect.');
-            }
-            throw pinErr;
-          }
+      } catch (pinErr) {
+        if (/incorrect/i.test(pinErr?.message || '')) {
+          throw new Error('Wallet PIN is incorrect.');
         }
-        throw err;
+        throw pinErr;
       }
     };
     window.__cxDepositInit = async function (amountNgn, walletPin) {

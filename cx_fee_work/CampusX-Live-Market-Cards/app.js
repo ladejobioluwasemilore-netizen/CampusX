@@ -823,13 +823,13 @@ function openConfirmPinCard({title='Confirm with Wallet PIN',subtitle='Enter you
   else if(k==='⌫')pin=pin.slice(0,-1);
   else if(pin.length<4)pin+=k;
   draw();
-  if(pin.length===4)setTimeout(()=>{if(!busy&&pin.length===4)subBtn?.click();},90);
+  if(pin.length===4)submitPin();
  }));
  subBtn?.addEventListener('click',submitPin);
  const onKey=e=>{
   if(!$('#cxPinBoxes')){document.removeEventListener('keydown',onKey);return;}
   if(busy)return;
-  if(/^\d$/.test(e.key)&&pin.length<4){pin+=e.key;if(errEl)errEl.hidden=true;draw();if(pin.length===4)setTimeout(()=>{if(!busy&&pin.length===4)subBtn?.click();},90);}
+  if(/^\d$/.test(e.key)&&pin.length<4){pin+=e.key;if(errEl)errEl.hidden=true;draw();if(pin.length===4)submitPin();}
   else if(e.key==='Backspace'){pin=pin.slice(0,-1);draw();}
   else if(e.key==='Enter'&&pin.length===4){e.preventDefault();submitPin();}
  };
