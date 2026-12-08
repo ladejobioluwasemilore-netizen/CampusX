@@ -729,7 +729,18 @@
       }
 
       if (typeof persist === 'function') persist();
-      if (typeof state !== 'undefined' && state.page === 'admin') safeRenderIfIdle();
+      if (typeof state !== 'undefined' && state.page === 'admin') {
+        const nextActSig = JSON.stringify([
+          (data.withdrawals || []).length,
+          (data.disputes || []).length,
+          (data.suggestions || []).length,
+          (data.auditLogs || []).slice(0, 5).map(a => a.id)
+        ]);
+        if (nextActSig !== window.__lastAdminActSig) {
+          window.__lastAdminActSig = nextActSig;
+          safeRenderIfIdle();
+        }
+      }
     } catch {}
   }
 

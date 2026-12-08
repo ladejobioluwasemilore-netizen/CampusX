@@ -3550,23 +3550,41 @@ body.light .cx-settings-aside-icon {
   --cx-shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.12);
 }
 
+body:not(.light) {
+  --cx-bg: #091411;
+  --cx-surface: #0f1f1a;
+  --cx-surface-2: #152923;
+  --cx-surface-3: #1c352d;
+  --cx-border: rgba(114, 219, 174, 0.12);
+  --cx-border-strong: rgba(114, 219, 174, 0.22);
+  --cx-text: #eef7f2;
+  --cx-text-secondary: #b7cfc2;
+  --cx-muted: #82a392;
+  --cx-accent: #36c48e;
+  --cx-accent-hover: #29b37e;
+  --cx-accent-soft: rgba(54, 196, 142, 0.16);
+  --cx-accent-text: #56e2ad;
+  --cx-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+  --cx-shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
 body.light {
-  --cx-bg: #d7e6dd;
-  --cx-surface: #e6f0ea;
-  --cx-surface-2: #d8e8df;
-  --cx-surface-3: #c7ded1;
-  --cx-border: rgba(16, 78, 52, 0.14);
-  --cx-border-strong: rgba(16, 78, 52, 0.24);
-  --cx-text: #122a1f;
-  --cx-text-secondary: #2e5241;
-  --cx-muted: #4e705f;
-  --cx-accent: #108458;
-  --cx-accent-hover: #0c6e49;
-  --cx-accent-soft: #c5e8d5;
-  --cx-accent-text: #0b6b46;
+  --cx-bg: #d4e5db;
+  --cx-surface: #e5f0e9;
+  --cx-surface-2: #d6e7dd;
+  --cx-surface-3: #c3dcd0;
+  --cx-border: rgba(14, 78, 52, 0.15);
+  --cx-border-strong: rgba(14, 78, 52, 0.26);
+  --cx-text: #11291e;
+  --cx-text-secondary: #2b503f;
+  --cx-muted: #4b6e5d;
+  --cx-accent: #0e7e53;
+  --cx-accent-hover: #0a6843;
+  --cx-accent-soft: #bfe6d2;
+  --cx-accent-text: #0a6642;
   --cx-danger: #c44d4d;
   --cx-danger-soft: #f3dfdf;
-  --cx-shadow: 0 8px 24px rgba(14, 52, 35, 0.09);
+  --cx-shadow: 0 10px 26px rgba(14, 52, 35, 0.10);
   --cx-shadow-sm: 0 3px 10px rgba(14, 52, 35, 0.06);
   --panel: var(--cx-surface);
   --panel2: var(--cx-surface-2);
@@ -3575,7 +3593,7 @@ body.light {
 }
 
 body.light .sidebar {
-  background: #dfece5 !important;
+  background: #dcebe2 !important;
   border-color: var(--cx-border) !important;
   color: var(--cx-text);
 }
@@ -3595,13 +3613,13 @@ body.light .cx-position-card,
 body.light .modal,
 body.light .cx-creator-modal,
 body.light .slip-panel {
-  background: linear-gradient(160deg, #ebf4ee 0%, #e1ede6 100%) !important;
+  background: linear-gradient(160deg, #e8f3ec 0%, #dcebe2 100%) !important;
   border-color: var(--cx-border) !important;
   color: var(--cx-text);
 }
 
 body.light .topbar {
-  background: rgba(223, 236, 229, 0.9) !important;
+  background: rgba(220, 235, 226, 0.92) !important;
   border-color: var(--cx-border) !important;
 }
 
@@ -3622,14 +3640,38 @@ body.light .table-action {
 
 body.light .filter-chip.active {
   background: var(--cx-accent-soft) !important;
-  border-color: rgba(16, 132, 88, 0.42) !important;
+  border-color: rgba(14, 126, 83, 0.45) !important;
   color: var(--cx-accent-text) !important;
 }
 
-/* Stop dashboard cards from flashing/re-animating on background data sync */
+/* Stop dashboard and admin console sections from glitching/re-animating on background sync */
 body.cx-rendered .terminal-dashboard .terminal-summary-card,
-body.cx-rendered .terminal-dashboard .terminal-panel {
+body.cx-rendered .terminal-dashboard .terminal-panel,
+body.cx-rendered .cx-admin-section,
+body.cx-rendered .cx-admin-panel,
+body.cx-rendered .cx-admin-hero,
+body.cx-rendered .cx-position-card,
+body.cx-rendered .market-card,
+body.cx-rendered .stat-card,
+body.cx-rendered .panel {
   animation: none !important;
+}
+
+@media (max-width: 980px) {
+  html,
+  body,
+  .app-shell,
+  .main-area {
+    min-height: 100dvh !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: clip !important;
+  }
+  .content {
+    width: 100% !important;
+    min-height: calc(100dvh - 60px) !important;
+    padding: 16px 12px calc(92px + env(safe-area-inset-bottom)) !important;
+  }
 }
 
 /* Soften light-mode hero/banner gradients so contrast is gentle & cohesive */
