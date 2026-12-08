@@ -109,9 +109,10 @@ let savedBeneficiaries=read(BENEFICIARIES_KEY,{});
 let state = {page:'landing',filter:'All',search:'',selectedMarket:null,slip:[],slipOpen:false,mobileNav:false,theme:resolveTheme(read(THEME_PREFERENCE_KEY,defaultThemePreference())),themePreference:read(THEME_PREFERENCE_KEY,defaultThemePreference()),welcomeTimer:null,walletHidden:false,walletIdHidden:true,txFilter:'All',txSearch:'',marketSort:'trending',marketChartRange:'ALL',overviewMarketId:read(OVERVIEW_MARKET_KEY,''),overviewTab:'summary',walletTab:'balance'};
 function applyTheme(){
  state.theme=resolveTheme(state.themePreference||'system');
+ document.documentElement.classList.toggle('light',state.theme==='light');
  document.body.classList.toggle('light',state.theme==='light');
  const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.setAttribute('content',state.theme==='dark'?'#0b1114':'#f4f7f5');
+ if(meta)meta.setAttribute('content',state.theme==='dark'?'#091411':'#dcebe2');
 }
 function setThemePreference(preference){
  if(!['system','light','dark'].includes(preference))return;
