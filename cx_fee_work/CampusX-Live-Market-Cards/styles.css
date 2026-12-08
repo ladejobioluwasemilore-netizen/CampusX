@@ -5363,3 +5363,101 @@ body.light .cx-closing-badge { color: #9a6507; }
   color: var(--cx-text);
 }
 
+/* Debate Bracket & Command Palette */
+.cx-bracket-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 14px 0 18px;
+}
+.cx-bracket-col {
+  display: grid;
+  gap: 9px;
+  align-content: start;
+}
+.cx-bracket-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--cx-border);
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+  text-align: left;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+.cx-bracket-card:not(.is-static):hover {
+  border-color: var(--cx-accent);
+  transform: translateY(-1px);
+}
+.cx-bracket-card.is-champ {
+  border-color: rgba(245, 179, 66, 0.45);
+  background: rgba(245, 179, 66, 0.1);
+}
+.cx-bracket-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--cx-muted);
+}
+.cx-bracket-top b { color: var(--cx-accent-text); }
+.cx-bracket-card strong {
+  font: 800 13px/1.3 Manrope, sans-serif;
+}
+.cx-bracket-card em {
+  font-style: normal;
+  color: var(--cx-muted);
+  font-weight: 600;
+}
+.cx-bracket-card small {
+  font-size: 11px;
+  color: var(--cx-muted);
+}
+@media (max-width: 680px) {
+  .cx-bracket-grid { grid-template-columns: 1fr; }
+}
+.cx-cmd-modal {
+  max-width: 540px !important;
+  padding: 20px !important;
+}
+.cx-cmd-wrap {
+  display: grid;
+  gap: 12px;
+}
+.cx-cmd-input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--cx-accent);
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+  font: 600 14px Manrope, sans-serif;
+  outline: none;
+}
+.cx-cmd-list {
+  display: grid;
+  gap: 6px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.cx-cmd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--cx-border);
+  background: var(--cx-surface-2);
+  color: var(--cx-text);
+  text-align: left;
+}
+.cx-cmd-item:hover {
+  border-color: var(--cx-accent);
+  background: var(--cx-accent-soft);
+}
+.cx-cmd-item strong { font-size: 12.5px; }
+.cx-cmd-item small { font-size: 11px; color: var(--cx-muted); white-space: nowrap; }
+
