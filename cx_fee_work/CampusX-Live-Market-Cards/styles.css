@@ -4932,12 +4932,31 @@ body.light .cx-receipt-badge.is-pending {
 .cx-tape-track {
   display: flex;
   align-items: center;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: hidden;
   flex: 1;
+  mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
 }
-.cx-tape-track::-webkit-scrollbar { display: none; }
+.cx-tape-marquee {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  animation: cxTapeScroll var(--cx-tape-dur, 42s) linear infinite;
+  will-change: transform;
+}
+.cx-terminal-tape:hover .cx-tape-marquee,
+.cx-terminal-tape:focus-within .cx-tape-marquee {
+  animation-play-state: paused;
+}
+@keyframes cxTapeScroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cx-tape-track { overflow-x: auto; scrollbar-width: none; mask-image: none; -webkit-mask-image: none; }
+  .cx-tape-marquee { animation: none; }
+}
 .cx-tape-item {
   display: inline-flex;
   align-items: center;
