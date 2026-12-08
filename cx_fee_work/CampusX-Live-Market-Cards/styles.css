@@ -4420,3 +4420,222 @@ body.light .cx-slip-warn{background:#fdecec;color:#b42318;border-color:rgba(180,
     height: calc(60px + env(safe-area-inset-top, 0px));
   }
 }
+
+/* ==========================================================================
+   Theme Polish — Balanced Slate-Charcoal Dark Mode & Grounded Stone Light Mode
+   ========================================================================== */
+body:not(.light) {
+  --cx-bg: #11161b;
+  --cx-surface: #171e24;
+  --cx-surface-2: #1e272f;
+  --cx-surface-3: #25303a;
+  --cx-border: rgba(226, 236, 240, 0.09);
+  --cx-border-strong: rgba(226, 236, 240, 0.17);
+  --cx-text: #eef3f6;
+  --cx-text-secondary: #b4c2cb;
+  --cx-muted: #8294a0;
+  --cx-accent: #2ec48a;
+  --cx-accent-hover: #3bd197;
+  --cx-accent-soft: rgba(46, 196, 138, 0.14);
+  --cx-accent-text: #56e2ad;
+  --cx-danger: #e47b75;
+  --cx-danger-soft: rgba(228, 123, 117, 0.14);
+  --cx-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  --cx-shadow-sm: 0 3px 10px rgba(0, 0, 0, 0.16);
+  --panel: var(--cx-surface);
+  --panel2: var(--cx-surface-2);
+  --panel3: var(--cx-surface-3);
+  --line: var(--cx-border);
+  --text: var(--cx-text);
+  --muted: var(--cx-muted);
+  background: var(--cx-bg) !important;
+  color: var(--cx-text) !important;
+}
+body:not(.light) .app-shell,
+body:not(.light) .main-area,
+body:not(.light) .content {
+  background: var(--cx-bg) !important;
+  color: var(--cx-text);
+}
+body:not(.light) .sidebar {
+  background: #141a20 !important;
+  border-color: var(--cx-border) !important;
+}
+body:not(.light) .topbar {
+  background: rgba(17, 22, 27, 0.88) !important;
+  border-color: var(--cx-border) !important;
+  backdrop-filter: blur(16px);
+}
+body:not(.light) .school-switch,
+body:not(.light) .nav-btn:hover,
+body:not(.light) .nav-btn.active {
+  background: var(--cx-surface-2) !important;
+  border-color: var(--cx-border) !important;
+}
+body:not(.light) .panel,
+body:not(.light) .stat-card,
+body:not(.light) .market-card,
+body:not(.light) .cx-admin-section,
+body:not(.light) .cx-admin-panel,
+body:not(.light) .cx-wallet-action,
+body:not(.light) .cx-wallet-summary,
+body:not(.light) .cx-wallet-activity,
+body:not(.light) .cx-wallet-info-card,
+body:not(.light) .cx-transactions-panel,
+body:not(.light) .cx-position-card,
+body:not(.light) .cx-wallet-balance-breakdown > div,
+body:not(.light) .cx-wallet-monthly,
+body:not(.light) .cx-wallet-analytics,
+body:not(.light) .slip-panel {
+  background: linear-gradient(160deg, #192128 0%, #151c22 100%) !important;
+  border-color: var(--cx-border) !important;
+  box-shadow: var(--cx-shadow-sm);
+}
+body:not(.light) .modal,
+body:not(.light) .cx-creator-modal {
+  background: linear-gradient(160deg, #1b242c 0%, #141b21 100%) !important;
+  border-color: var(--cx-border-strong) !important;
+}
+body:not(.light) .price-pill,
+body:not(.light) .outcome-card,
+body:not(.light) .meta-box,
+body:not(.light) .filter-chip,
+body:not(.light) .icon-btn,
+body:not(.light) .table-action,
+body:not(.light) .field input,
+body:not(.light) .field select,
+body:not(.light) .field textarea,
+body:not(.light) .cx-transactions-tools input,
+body:not(.light) .cx-transactions-tools select,
+body:not(.light) .cx-admin-search,
+body:not(.light) .cx-admin-category-list > div,
+body:not(.light) .cx-admin-tool-grid button,
+body:not(.light) .cx-orderflow,
+body:not(.light) .cx-orderflow-item,
+body:not(.light) .cx-position-summary,
+body:not(.light) .cx-position-metrics,
+body:not(.light) .cx-position-chart,
+body:not(.light) .cx-slip-card {
+  background: var(--cx-surface-2) !important;
+  border-color: var(--cx-border) !important;
+  color: var(--cx-text);
+}
+body:not(.light) .filter-chip.active {
+  background: var(--cx-accent-soft) !important;
+  border-color: rgba(46, 196, 138, 0.45) !important;
+  color: var(--cx-accent-text) !important;
+}
+body:not(.light) .data-table th,
+body:not(.light) .cx-admin-table th {
+  background: var(--cx-surface-2) !important;
+  color: var(--cx-text-secondary) !important;
+}
+body:not(.light) .dashboard-hero {
+  background: radial-gradient(ellipse at 82% 35%, rgba(46, 196, 138, 0.16), transparent 55%),
+              linear-gradient(135deg, #182328 0%, #141b21 62%, #192425 100%) !important;
+  border-color: var(--cx-border-strong) !important;
+}
+
+body.light {
+  --cx-bg: #e7ece9;
+  --cx-surface: #f7faf8;
+  --cx-surface-2: #edf2ef;
+  --cx-surface-3: #e0e8e3;
+  --cx-border: rgba(17, 36, 28, 0.12);
+  --cx-border-strong: rgba(17, 36, 28, 0.22);
+  --cx-text: #12211b;
+  --cx-text-secondary: #32493f;
+  --cx-muted: #586e64;
+  --cx-accent: #0c7a50;
+  --cx-accent-hover: #096240;
+  --cx-accent-soft: rgba(12, 122, 80, 0.12);
+  --cx-accent-text: #096340;
+  --cx-danger: #bf3f3f;
+  --cx-danger-soft: rgba(191, 63, 63, 0.11);
+  --cx-shadow: 0 10px 28px rgba(15, 32, 24, 0.08);
+  --cx-shadow-sm: 0 3px 12px rgba(15, 32, 24, 0.05);
+  --panel: var(--cx-surface);
+  --panel2: var(--cx-surface-2);
+  --panel3: var(--cx-surface-3);
+  --paper: var(--cx-bg);
+  --line: var(--cx-border);
+  --text: var(--cx-text);
+  --muted: var(--cx-muted);
+  background: var(--cx-bg) !important;
+  color: var(--cx-text) !important;
+}
+body.light .app-shell,
+body.light .main-area,
+body.light .content {
+  background: var(--cx-bg) !important;
+  color: var(--cx-text) !important;
+}
+body.light .sidebar {
+  background: #f1f5f3 !important;
+  border-color: var(--cx-border) !important;
+  box-shadow: 4px 0 20px rgba(15, 32, 24, 0.04) !important;
+}
+body.light .topbar {
+  background: rgba(241, 245, 243, 0.9) !important;
+  border-color: var(--cx-border) !important;
+  backdrop-filter: blur(16px);
+}
+body.light .nav-btn {
+  color: var(--cx-text-secondary);
+}
+body.light .nav-btn:hover,
+body.light .nav-btn.active {
+  background: #e1ebe5 !important;
+  color: var(--cx-accent-text) !important;
+}
+body.light .panel,
+body.light .stat-card,
+body.light .position-card,
+body.light .market-card,
+body.light .cx-admin-section,
+body.light .cx-admin-panel,
+body.light .cx-wallet-action,
+body.light .cx-wallet-summary,
+body.light .cx-wallet-activity,
+body.light .cx-wallet-info-card,
+body.light .cx-transactions-panel,
+body.light .cx-position-card,
+body.light .cx-wallet-balance-breakdown > div,
+body.light .cx-wallet-monthly,
+body.light .cx-wallet-analytics,
+body.light .modal:not(.market-detail-modal),
+body.light .cx-creator-modal,
+body.light .slip-panel {
+  background: var(--cx-surface) !important;
+  border-color: var(--cx-border) !important;
+  box-shadow: var(--cx-shadow-sm) !important;
+  color: var(--cx-text);
+}
+body.light .field input,
+body.light .field select,
+body.light .field textarea,
+body.light .cx-transactions-tools input,
+body.light .cx-transactions-tools select,
+body.light .cx-admin-search,
+body.light .filter-chip,
+body.light .icon-btn,
+body.light .price-pill,
+body.light .outcome-card,
+body.light .meta-box,
+body.light .table-action,
+body.light .cx-slip-card {
+  background: var(--cx-surface-2) !important;
+  border-color: var(--cx-border-strong) !important;
+  color: var(--cx-text);
+}
+body.light .filter-chip.active {
+  background: var(--cx-accent-soft) !important;
+  border-color: rgba(12, 122, 80, 0.42) !important;
+  color: var(--cx-accent-text) !important;
+}
+body.light .data-table th,
+body.light .cx-admin-table th {
+  background: var(--cx-surface-2) !important;
+  color: var(--cx-text-secondary) !important;
+}
+
