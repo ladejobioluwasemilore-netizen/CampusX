@@ -226,6 +226,8 @@
 
   let lastMarketsSig = '';
   async function syncMarketsFromBackend() {
+    const firstSync = !lastMarketsSig;
+    if (firstSync) window.__cxSyncingMarkets = true;
     try {
       const res = await apiCall('/api/markets', { method: 'GET' });
       const list = Array.isArray(res?.markets) ? res.markets : [];
@@ -276,6 +278,11 @@
       }
     } catch {
       // keep existing markets if offline
+    } finally {
+      if (window.__cxSyncingMarkets) {
+        window.__cxSyncingMarkets = false;
+        if (document.querySelector('.cx-skeleton-card') && typeof render === 'function') render();
+      }
     }
   }
 

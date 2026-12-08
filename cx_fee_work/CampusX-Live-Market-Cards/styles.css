@@ -4667,3 +4667,130 @@ body.light .cx-admin-table th {
   color: var(--cx-accent-text) !important;
 }
 
+/* ==========================================================================
+   Market Card Polish: Probability Split Bar, Active Slip Pick & Skeletons
+   ========================================================================== */
+.cx-prob-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(228, 123, 117, 0.28);
+  overflow: hidden;
+  margin: 10px 0 4px;
+}
+.cx-prob-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2ec48a, #63e6b3);
+  transition: width 0.25s ease;
+}
+body.light .cx-prob-bar {
+  background: rgba(191, 63, 63, 0.22);
+}
+body.light .cx-prob-bar span {
+  background: linear-gradient(90deg, #0b7d52, #26b37d);
+}
+
+.market-pick-btn.active-pick {
+  border-color: var(--cx-accent) !important;
+  background: var(--cx-accent-soft) !important;
+  box-shadow: 0 0 0 2px rgba(46, 196, 138, 0.28);
+}
+.market-pick-btn.no.active-pick {
+  border-color: var(--cx-danger) !important;
+  background: var(--cx-danger-soft) !important;
+  box-shadow: 0 0 0 2px rgba(228, 123, 117, 0.26);
+}
+.market-pick-btn.active-pick::after {
+  content: "✓";
+  font-size: 11px;
+  font-weight: 900;
+  margin-left: 4px;
+  color: var(--cx-accent-text);
+}
+.market-pick-btn.no.active-pick::after {
+  color: var(--cx-danger);
+}
+
+@keyframes cxSkelShimmer {
+  0% { opacity: 0.48; }
+  50% { opacity: 0.85; }
+  100% { opacity: 0.48; }
+}
+.cx-skeleton-card {
+  pointer-events: none;
+  display: grid;
+  gap: 12px;
+  min-height: 220px;
+}
+.cx-skel-line {
+  height: 12px;
+  border-radius: 8px;
+  background: var(--cx-surface-2);
+  animation: cxSkelShimmer 1.4s ease-in-out infinite;
+}
+.cx-skel-line.short { width: 38%; height: 10px; }
+.cx-skel-line.title { width: 82%; height: 18px; }
+.cx-skel-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+.cx-skel-pills > div {
+  height: 44px;
+  border-radius: 10px;
+  background: var(--cx-surface-2);
+  animation: cxSkelShimmer 1.4s ease-in-out infinite;
+}
+
+/* Landing Hero & Footer Alignment with Slate-Charcoal + Emerald System */
+.landing-shell {
+  background: #11161b !important;
+}
+.landing-frame {
+  background: radial-gradient(ellipse at 72% 36%, rgba(46, 196, 138, 0.16) 0%, #172126 44%, #11161b 100%) !important;
+}
+.hero-ticker {
+  background: rgba(17, 22, 27, 0.92) !important;
+  border-top: 1px solid rgba(86, 226, 173, 0.16) !important;
+}
+.landing-cta-panel {
+  background: radial-gradient(circle at 86% 12%, rgba(46, 196, 138, 0.2), transparent 48%), linear-gradient(135deg, #1a262c 0%, #11161b 100%) !important;
+}
+.landing-footer {
+  background: radial-gradient(ellipse at 18% 0%, rgba(46, 196, 138, 0.12), transparent 52%), linear-gradient(180deg, #161d23 0%, #0e1317 100%) !important;
+}
+
+/* Mobile Typography & Touch Target Upgrade */
+@media (max-width: 800px) {
+  .market-card h3 {
+    font-size: 15px !important;
+    line-height: 1.4 !important;
+  }
+  .market-card p {
+    font-size: 12px !important;
+    line-height: 1.55 !important;
+  }
+  .price-pill b {
+    font-size: 13px !important;
+  }
+  .price-pill small {
+    font-size: 10px !important;
+  }
+  .market-pick-btn {
+    min-height: 42px;
+    font-size: 12px !important;
+  }
+  .market-foot {
+    font-size: 10.5px !important;
+  }
+  .data-table td {
+    font-size: 12px !important;
+  }
+  .filter-chip {
+    min-height: 36px;
+    font-size: 11px !important;
+  }
+}
+
