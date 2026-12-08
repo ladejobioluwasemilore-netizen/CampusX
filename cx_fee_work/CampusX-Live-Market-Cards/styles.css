@@ -3657,6 +3657,117 @@ body.cx-rendered .panel {
   animation: none !important;
 }
 
+/* Landing Page UI Upgrade: cohesive CampusX emerald-sage palette, no harsh white glare */
+.landing-shell {
+  background: #091b16 !important;
+}
+.landing-frame {
+  background: radial-gradient(ellipse at 72% 36%, #17523f 0%, #0e3227 46%, #081a14 100%) !important;
+}
+.hero-ticker {
+  background: rgba(7, 22, 17, 0.92) !important;
+  border-top: 1px solid rgba(101, 233, 178, 0.16) !important;
+}
+.landing-below {
+  background: #e3efe8 !important;
+  color: #11291e !important;
+}
+.landing-section {
+  background: transparent !important;
+}
+.market-preview-section,
+.trust-section {
+  background: rgba(14, 126, 83, 0.045) !important;
+  border-top: 1px solid rgba(14, 126, 83, 0.08);
+  border-bottom: 1px solid rgba(14, 126, 83, 0.08);
+}
+.landing-section-head h2 {
+  color: #11291e !important;
+}
+.landing-section-head h2 span {
+  color: #0e7e53 !important;
+}
+.landing-section-head p {
+  color: #3f6050 !important;
+}
+.preview-market-card,
+.trust-card,
+.landing-step,
+.faq-item {
+  background: linear-gradient(155deg, #f1f8f4 0%, #e6f2eb 100%) !important;
+  border-color: rgba(14, 126, 83, 0.15) !important;
+  box-shadow: 0 10px 26px rgba(14, 52, 35, 0.07) !important;
+}
+.featured-preview {
+  background: radial-gradient(circle at 100% 0%, #c6eed9, transparent 58%), linear-gradient(145deg, #f3faf6, #e1f1e8) !important;
+  border-color: rgba(14, 126, 83, 0.28) !important;
+}
+.preview-choice-row > div {
+  background: #dfede5 !important;
+  border-color: rgba(14, 126, 83, 0.16) !important;
+}
+.preview-market-card h3,
+.trust-card h3,
+.landing-step h3,
+.faq-item summary {
+  color: #11291e !important;
+}
+.preview-market-card > p,
+.trust-card p,
+.landing-step p,
+.faq-item p {
+  color: #3f6050 !important;
+}
+.faq-item {
+  border-radius: 16px !important;
+  border: 1px solid rgba(14, 126, 83, 0.15) !important;
+  padding: 16px 20px !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.faq-item[open] {
+  border-color: rgba(14, 126, 83, 0.38) !important;
+  box-shadow: 0 14px 30px rgba(14, 52, 35, 0.1) !important;
+}
+.faq-item summary span {
+  transition: transform 0.22s ease;
+}
+.faq-item[open] summary span {
+  transform: rotate(45deg);
+}
+.landing-cta-panel {
+  background: radial-gradient(circle at 86% 12%, rgba(54, 196, 142, 0.24), transparent 48%), linear-gradient(135deg, #10382b 0%, #092119 100%) !important;
+  border: 1px solid rgba(101, 233, 178, 0.2) !important;
+}
+.landing-footer {
+  background: #071712 !important;
+  border-top: 1px solid rgba(101, 233, 178, 0.14) !important;
+}
+.phone-event-odds {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  font-weight: 800;
+  color: #69edb0;
+  margin-top: 8px;
+}
+.phone-event-odds span:last-child {
+  color: #82d5f5;
+}
+.phone-event-bar {
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(130, 213, 245, 0.28);
+  overflow: hidden;
+  margin-top: 5px;
+}
+.phone-event-bar i {
+  display: block;
+  width: 64%;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #43d6a2, #7ef0c2);
+}
+
 @media (max-width: 980px) {
   html,
   body,

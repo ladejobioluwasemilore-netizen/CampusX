@@ -264,7 +264,7 @@
         refreshMarketDetail(state.selectedMarket);
       }
       if (!isEditing && !otherModalOpen && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
-        if (prevStruct !== nextStruct && typeof render === 'function') {
+        if ((prevStruct !== nextStruct || state.page === 'landing') && typeof render === 'function') {
           const scrollY = window.scrollY;
           render();
           window.scrollTo(0, scrollY);
