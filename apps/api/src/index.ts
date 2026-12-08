@@ -361,6 +361,9 @@ async function ensureSchemaReady() {
     END $$;
   `);
   await runSafe('markets.settlement_100ngn', `
+    ALTER TABLE public.markets
+      ADD COLUMN IF NOT EXISTS resolved_at timestamptz,
+      ADD COLUMN IF NOT EXISTS resolved_outcome_id uuid;
     UPDATE public.markets
     SET settlement_value_kobo = 10000,
         updated_at = now()
