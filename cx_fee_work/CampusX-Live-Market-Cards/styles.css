@@ -3739,8 +3739,85 @@ body.cx-rendered .panel {
   border: 1px solid rgba(101, 233, 178, 0.2) !important;
 }
 .landing-footer {
-  background: #071712 !important;
-  border-top: 1px solid rgba(101, 233, 178, 0.14) !important;
+  background: radial-gradient(ellipse at 18% 0%, rgba(54, 196, 142, 0.14), transparent 52%),
+              linear-gradient(180deg, #0a1f18 0%, #05110d 100%) !important;
+  border-top: 1px solid rgba(101, 233, 178, 0.18) !important;
+  padding: clamp(42px, 5vw, 64px) clamp(20px, 5vw, 76px) 28px !important;
+  color: #cfe3d8 !important;
+}
+.footer-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.landing-footer .footer-grid {
+  display: grid !important;
+  grid-template-columns: 1.7fr 1fr 1fr 1.15fr !important;
+  gap: 32px clamp(20px, 3vw, 44px) !important;
+  align-items: start;
+}
+.footer-tagline {
+  margin: 14px 0 16px !important;
+  max-width: 310px;
+  color: #96b5a6 !important;
+  font-size: 12.5px !important;
+  line-height: 1.7 !important;
+}
+.footer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(54, 196, 142, 0.1);
+  border: 1px solid rgba(101, 233, 178, 0.22);
+  color: #a9ecd0;
+  font-size: 11px;
+  font-weight: 700;
+}
+.landing-footer .footer-col strong {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7ee0b4 !important;
+}
+.landing-footer .footer-col a {
+  display: block;
+  padding: 5px 0;
+  color: #b7d0c3 !important;
+  font-size: 13px !important;
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+.landing-footer .footer-col a:hover {
+  color: #ffffff !important;
+  transform: translateX(3px);
+}
+.landing-footer .footer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 34px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(101, 233, 178, 0.12);
+  color: #7d9e8f !important;
+  font-size: 12px !important;
+}
+@media (max-width: 860px) {
+  .landing-footer .footer-grid {
+    grid-template-columns: 1fr 1fr !important;
+  }
+  .landing-footer .footer-brand {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 520px) {
+  .landing-footer .footer-grid {
+    grid-template-columns: 1fr !important;
+  }
 }
 .phone-event-odds {
   display: flex;
