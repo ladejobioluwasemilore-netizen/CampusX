@@ -192,6 +192,10 @@ async function ensureSchemaReady() {
       ADD COLUMN IF NOT EXISTS wallet_pin_failed_attempts integer NOT NULL DEFAULT 0,
       ADD COLUMN IF NOT EXISTS wallet_pin_locked_until timestamptz;
   `);
+  await runSafe('market_positions.ticket_group', `
+    ALTER TABLE public.market_positions
+      ADD COLUMN IF NOT EXISTS ticket_group text;
+  `);
   await runSafe('profiles.welcome_email_sent_at', `
     ALTER TABLE public.profiles
       ADD COLUMN IF NOT EXISTS welcome_email_sent_at timestamptz;

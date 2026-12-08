@@ -19,6 +19,7 @@ const tradeSchema = z.object({
   side: z.enum(['BUY', 'SELL']),
   shares: z.number().positive().max(100_000),
   walletPin: z.string().regex(/^\d{4}$/).optional(),
+  ticketGroup: z.string().max(64).optional(),
   maxCostKobo: z.number().int().positive().optional(),
   minProceedsKobo: z.number().int().nonnegative().optional(),
 });
@@ -30,7 +31,7 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
     return;
   }
 
-  const { marketId, outcomeId, side, shares, walletPin, maxCostKobo, minProceedsKobo } = parsed.data;
+  const { marketId, outcomeId, side, shares, walletPin, ticketGroup, maxCostKobo, minProceedsKobo } = parsed.data;
   const userId = req.user!.id;
   if (req.user!.status === 'RESTRICTED') {
     res.status(403).json({ error: 'Trading is restricted on this account' });
@@ -259,15 +260,16 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
       const avgEntry = nextShares > 0 ? nextCost / (nextShares * settlementValueKobo) : 0;
 
       await client.query(
-        `INSERT INTO public.market_positions (user_id, market_id, outcome_id, shares, total_cost_kobo, avg_entry_price, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO public.market_positions (user_id, market_id, outcome_id, shares, total_cost_kobo, avg_entry_price, status, ticket_group)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (user_id, market_id, outcome_id)
          DO UPDATE SET shares = excluded.shares,
                        total_cost_kobo = excluded.total_cost_kobo,
                        avg_entry_price = excluded.avg_entry_price,
+                       ticket_group = COALESCE(excluded.ticket_group, public.market_positions.ticket_group),
                        status = CASE WHEN excluded.shares = 0 THEN 'CLOSED' ELSE 'OPEN' END,
                        updated_at = now()`,
-        [userId, marketId, outcomeId, nextShares, nextCost, avgEntry, nextShares === 0 ? 'CLOSED' : 'OPEN']
+        [userId, marketId, outcomeId, nextShares, nextCost, avgEntry, nextShares === 0 ? 'CLOSED' : 'OPEN', ticketGroup ?? null]
       );
 
       // Update outcome quantities, market_prices, and price history
@@ -383,7 +385,7 @@ tradesRouter.get('/portfolio', requireAuth, asyncHandler(async (req, res) => {
     `SELECT p.id, p.market_id, m.title AS market_title, m.status AS market_status, m.category_slug,
             m.settlement_value_kobo, p.outcome_id, mo.code AS outcome_code, mo.label AS outcome_label,
             COALESCE(mo.is_winner, (mr.proposed_outcome_id = p.outcome_id AND m.status = 'RESOLVED')) AS is_winner,
-            mr.official_source_url,
+            mr.official_source_url, p.ticket_group,
             p.shares, p.total_cost_kobo, p.avg_entry_price, p.realized_pnl_kobo, p.status AS position_status,
             mp.price AS current_price, mp.decimal_odds,
             ROUND(p.shares * mp.price * GREATEST(m.settlement_value_kobo, 10000)) AS current_value_kobo,
