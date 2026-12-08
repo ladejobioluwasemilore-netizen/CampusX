@@ -1605,7 +1605,7 @@
           title: String(d.title || '').trim(),
           description: String(d.description || '').trim(),
           categorySlug: String(category || 'campus-life').toLowerCase().replace(/\s+/g, '-'),
-          marketType: isElection ? 'ELECTION' : (category === 'Sports' ? 'SPORTS' : (outcomes.length === 2 ? 'BINARY' : 'MULTIPLE_CHOICE')),
+          marketType: isElection ? 'ELECTION' : (category === 'Sports' ? 'SPORTS' : (outcomes.length === 2 ? 'BINARY' : 'MULTI_OUTCOME')),
           outcomes,
           liquidityB: 100,
           feeBps: 200,
