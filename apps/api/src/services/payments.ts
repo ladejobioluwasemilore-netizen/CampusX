@@ -111,6 +111,7 @@ const NIGERIAN_BANK_CODES: Record<string, string> = {
   'kuda bank': '50211',
   'moniepoint mfb': '50515',
   'opay': '999992',
+  'palmpay': '999991',
   'polaris bank': '076',
   'providus bank': '101',
   'stanbic ibtc bank': '221',
@@ -123,6 +124,60 @@ const NIGERIAN_BANK_CODES: Record<string, string> = {
   'zenith bank': '057',
 };
 
+let cachedPaystackBanks: Array<{ name: string; code: string }> | null = null;
+let cachedPaystackBanksAt = 0;
+
+async function lookupPaystackBankCode(bankName: string): Promise<string | null> {
+  const key = bankName.trim().toLowerCase();
+  if (NIGERIAN_BANK_CODES[key]) return NIGERIAN_BANK_CODES[key];
+  if (!env.PAYSTACK_SECRET_KEY) return null;
+
+  if (!cachedPaystackBanks || Date.now() - cachedPaystackBanksAt > 3600_000) {
+    try {
+      const res = await fetch('https://api.paystack.co/bank?country=nigeria&perPage=200', {
+        headers: { Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` },
+      });
+      const json = (await res.json()) as { status?: boolean; data?: Array<{ name: string; code: string }> };
+      if (res.ok && json.status && Array.isArray(json.data)) {
+        cachedPaystackBanks = json.data;
+        cachedPaystackBanksAt = Date.now();
+      }
+    } catch {
+      // fall through
+    }
+  }
+  const match = cachedPaystackBanks?.find(
+    (b) => b.name.toLowerCase() === key || b.name.toLowerCase().includes(key) || key.includes(b.name.toLowerCase())
+  );
+  return match?.code ?? null;
+}
+
+export async function resolvePaystackBankAccount(params: {
+  bankName: string;
+  accountNumber: string;
+}): Promise<{ ok: boolean; accountName?: string; bankCode?: string; message?: string }> {
+  if (!env.PAYSTACK_SECRET_KEY) {
+    return { ok: false, message: 'PAYSTACK_SECRET_KEY is not configured' };
+  }
+  const bankCode = await lookupPaystackBankCode(params.bankName);
+  if (!bankCode) {
+    return { ok: false, message: `Unsupported bank: ${params.bankName}` };
+  }
+  const res = await fetch(
+    `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(params.accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+    { headers: { Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` } }
+  );
+  const data = (await res.json()) as {
+    status: boolean;
+    message?: string;
+    data?: { account_name?: string; account_number?: string };
+  };
+  if (!res.ok || !data.status || !data.data?.account_name) {
+    return { ok: false, message: data.message || 'Could not verify bank account name' };
+  }
+  return { ok: true, accountName: data.data.account_name, bankCode };
+}
+
 export async function initiatePaystackBankPayout(params: {
   bankName: string;
   accountNumber: string;
@@ -134,7 +189,7 @@ export async function initiatePaystackBankPayout(params: {
   if (!env.PAYSTACK_SECRET_KEY) {
     return { ok: false, status: 'SKIPPED', message: 'PAYSTACK_SECRET_KEY not configured' };
   }
-  const bankCode = NIGERIAN_BANK_CODES[params.bankName.trim().toLowerCase()];
+  const bankCode = await lookupPaystackBankCode(params.bankName);
   if (!bankCode) {
     return { ok: false, status: 'MANUAL_REQUIRED', message: `Unsupported bank code for ${params.bankName}` };
   }

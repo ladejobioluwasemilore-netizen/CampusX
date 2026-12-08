@@ -334,6 +334,7 @@
           SANDBOX_FAUCET: 'Sandbox credit'
         };
         w.ledger.forEach(l => {
+          const meta = (l.metadata && typeof l.metadata === 'object') ? l.metadata : {};
           const entry = {
             id: l.id,
             userId: currentUser.id,
@@ -344,7 +345,11 @@
             amount: Number(l.amount_kobo || 0) / 100,
             balanceAfter: Number(l.balance_after_kobo || 0) / 100,
             status: 'Completed',
-            method: l.direction === 'DEBIT' ? 'Wallet debit' : 'Wallet credit',
+            method: meta.bankName ? `${meta.bankName}${meta.accountNumber ? ' · ' + meta.accountNumber : ''}` : (l.direction === 'DEBIT' ? 'Wallet debit' : 'Wallet credit'),
+            bank: meta.bankName || '',
+            accountNumber: meta.accountNumber || '',
+            accountName: meta.accountName || '',
+            fee: meta.feeKobo ? Number(meta.feeKobo) / 100 : undefined,
             reference: l.reference || l.id,
             date: l.created_at,
             createdAt: l.created_at
@@ -1373,6 +1378,11 @@
         throw new Error('Could not initialize Paystack checkout.');
       }
     };
+    window.__cxResolveBankAccount = async function (bankName, accountNumber) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again to continue.');
+      return apiCall('/api/wallet/resolve-account?bankName=' + encodeURIComponent(bankName) + '&accountNumber=' + encodeURIComponent(accountNumber), { method: 'GET' }, token);
+    };
     window.__cxWithdrawSubmit = async function (payload) {
       const token = await getToken();
       if (!token) throw new Error('Please sign in again to continue.');
@@ -1390,6 +1400,25 @@
           balance: Number(res.balanceAfterKobo || 0) / 100
         });
       }
+      if (typeof transactions !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+        transactions.unshift({
+          id: res.reference || ('wd_' + Date.now()),
+          userId: currentUser.id,
+          userName: currentUser.name,
+          userEmail: currentUser.email,
+          type: 'Withdrawal',
+          amount: Number(payload.amountNgn || 0),
+          fee: Number(res.feeKobo || 0) / 100,
+          status: res.status === 'APPROVED' && !res.payoutError ? 'Completed' : 'Pending',
+          method: `${payload.bankName || 'Bank'}${payload.accountNumber ? ' · ' + payload.accountNumber : ''}`,
+          bank: payload.bankName || '',
+          accountNumber: payload.accountNumber || '',
+          accountName: res.accountName || payload.accountName || '',
+          reference: res.reference || '',
+          date: new Date().toISOString(),
+          createdAt: new Date().toISOString()
+        });
+      }
       if (typeof closeModal === 'function') closeModal();
       if (typeof persist === 'function') persist();
       if (typeof render === 'function') render();
@@ -1397,16 +1426,16 @@
       if (typeof openMoneySuccessCard === 'function') {
         openMoneySuccessCard({
           type: 'withdrawal',
-          title: 'Withdrawal Submitted',
-          subtitle: 'Your bank payout request has been submitted.',
+          title: res.payoutError ? 'Withdrawal Queued for Review' : 'Withdrawal Submitted',
+          subtitle: res.payoutError || 'Your bank payout request has been submitted.',
           amount: Number(payload.amountNgn || 0),
           reference: res.reference || '',
-          destination: `${payload.bankName || 'Bank'} · ${payload.accountNumber || ''}`,
-          statusLabel: 'Processing',
+          destination: `${payload.bankName || 'Bank'} · ${payload.accountNumber || ''}${res.accountName ? ' (' + res.accountName + ')' : ''}`,
+          statusLabel: res.status === 'APPROVED' && !res.payoutError ? 'Processing' : 'Pending review',
           balanceAfter: balAfter
         });
       } else {
-        showMsg('Withdrawal submitted · ' + res.reference);
+        showMsg(res.payoutError || ('Withdrawal submitted · ' + res.reference));
       }
     };
     window.__cxSlipBuy = async function (walletPin) {

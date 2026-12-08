@@ -921,6 +921,13 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       reference: updated.reference,
       reason: `CampusX withdrawal ${updated.reference}`,
     }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
+    if (!payout.ok) {
+      console.error('[PATCH /admin/withdrawals/:id] Paystack payout failed:', payout);
+      await pool.query(
+        `UPDATE public.withdrawals SET rejection_reason = $1, updated_at = now() WHERE id = $2`,
+        [payout.message || 'Paystack payout failed', withdrawalId]
+      ).catch(() => {});
+    }
   }
 
   await logAudit({

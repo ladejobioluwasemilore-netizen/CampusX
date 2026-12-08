@@ -12,6 +12,7 @@ import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializePaystackCheckout,
   initiatePaystackBankPayout,
+  resolvePaystackBankAccount,
   verifyFlutterwaveSignature,
   verifyPaystackSignature,
   verifyPaystackTransaction,
@@ -40,7 +41,7 @@ walletRouter.get('/', requireAuth, asyncHandler(async (req, res) => {
     )
   );
   const ledgerRes = await pool.query(
-    `SELECT id, entry_type, direction, amount_kobo, balance_after_kobo, reference, market_id, created_at
+    `SELECT id, entry_type, direction, amount_kobo, balance_after_kobo, reference, market_id, metadata, created_at
      FROM public.wallet_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`,
     [userId]
   );
@@ -273,6 +274,21 @@ walletRouter.post('/webhooks/flutterwave', asyncHandler(async (req, res) => {
   res.status(200).json({ received: true });
 }));
 
+walletRouter.get('/resolve-account', requireAuth, asyncHandler(async (req, res) => {
+  const bankName = String(req.query.bankName || '').trim();
+  const accountNumber = String(req.query.accountNumber || '').trim();
+  if (!bankName || !/^\d{10}$/.test(accountNumber)) {
+    res.status(400).json({ error: 'Provide a valid bank name and 10-digit account number' });
+    return;
+  }
+  const resolved = await resolvePaystackBankAccount({ bankName, accountNumber });
+  if (!resolved.ok || !resolved.accountName) {
+    res.status(400).json({ error: resolved.message || 'Could not verify bank account name' });
+    return;
+  }
+  res.json({ ok: true, accountName: resolved.accountName, bankCode: resolved.bankCode, accountNumber });
+}));
+
 walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
   const schema = z.object({
     amountNgn: z.number().min(500).max(500_000),
@@ -322,6 +338,11 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
         );
       }
 
+      const resolvedAcc = !d.accountName
+        ? await resolvePaystackBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber }).catch(() => ({ ok: false as const }))
+        : null;
+      const resolvedAccountName = d.accountName || resolvedAcc?.accountName || req.user!.fullName || 'CampusX Member';
+
       const ledger = await postLedgerEntry({
         client,
         userId: req.user!.id,
@@ -330,7 +351,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
         amountKobo,
         reference: ref,
         idempotencyKey: req.headers['idempotency-key'] ? `wd:${req.user!.id}:${req.headers['idempotency-key']}` : null,
-        metadata: { bankName: d.bankName, accountNumber: d.accountNumber, feeKobo, netKobo },
+        metadata: { bankName: d.bankName, accountNumber: d.accountNumber, accountName: resolvedAccountName, feeKobo, netKobo },
       });
 
       let wCfg: { mode?: string; autoUntil?: string | null } | undefined;
@@ -354,7 +375,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       const wStatus = isAutoActive ? 'APPROVED' : 'PENDING';
       const provider = env.PAYMENTS_MODE === 'live' ? 'PAYSTACK' : 'SANDBOX';
       const maskedAcc = d.accountNumber.length >= 4 ? `******${d.accountNumber.slice(-4)}` : d.accountNumber;
-      const accName = d.accountName || req.user!.fullName || 'CampusX Member';
+      const accName = resolvedAccountName;
 
       await client.query(
         `INSERT INTO public.withdrawals (user_id, wallet_id, provider, bank_name, account_number, account_number_masked, account_name, amount_kobo, fee_kobo, net_kobo, reference, status)
@@ -362,20 +383,29 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
         [req.user!.id, w.id, provider, d.bankName, d.accountNumber, maskedAcc, accName, amountKobo, feeKobo, netKobo, ref, wStatus]
       );
 
-      return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo, status: wStatus };
+      return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo, status: wStatus, accountName: accName };
     });
 
-    const body = { ok: true, ...result };
+    const body: Record<string, unknown> = { ok: true, ...result };
     if (result.status === 'APPROVED') {
       const payout = await initiatePaystackBankPayout({
         bankName: d.bankName,
         accountNumber: d.accountNumber,
-        accountName: d.accountName || req.user!.fullName || 'CampusX Member',
+        accountName: result.accountName,
         netKobo,
         reference: ref,
         reason: `CampusX withdrawal ${ref}`,
       }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
       Object.assign(body, { payout });
+      if (!payout.ok) {
+        console.error('[POST /wallet/withdrawals] Paystack payout failed:', payout);
+        await pool.query(
+          `UPDATE public.withdrawals SET status = 'PENDING', rejection_reason = $1, updated_at = now() WHERE reference = $2`,
+          [payout.message || 'Paystack payout requires manual review', ref]
+        ).catch(() => {});
+        body.status = 'PENDING';
+        body.payoutError = payout.message || 'Paystack transfer could not be completed automatically.';
+      }
     }
     broadcastGlobalSync('WALLET_UPDATED');
     await saveIdempotencyResponse(req, res, 201, body);
