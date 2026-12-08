@@ -301,18 +301,20 @@
   }
 
   let lastWalletSig = '';
+  let walletRetryTimer = null;
   async function syncWalletFromBackend(tokenArg, force) {
     try {
       const token = tokenArg || (await getToken());
       if (!token || typeof currentUser === 'undefined' || !currentUser || typeof wallet === 'undefined') return;
       const w = await apiCall('/api/wallet', { method: 'GET' }, token);
       if (!w?.wallet) return;
+      const baseBal = Number(w.wallet.available_kobo || 0) / 100;
+      const localBal = Number(wallet[currentUser.id]?.balance);
       const ledgerSig = Array.isArray(w.ledger) ? w.ledger.map(l => `${l.id}:${l.balance_after_kobo}`).join(',') : '';
-      const nextSig = `${w.wallet.available_kobo}|${w.wallet.reserved_kobo}|${w.wallet.test_credit_kobo}|${ledgerSig}`;
-      if (!force && nextSig === lastWalletSig) return;
+      const nextSig = `${currentUser.id}|${w.wallet.available_kobo}|${w.wallet.reserved_kobo}|${w.wallet.test_credit_kobo}|${ledgerSig}`;
+      if (!force && nextSig === lastWalletSig && localBal === baseBal) return;
       lastWalletSig = nextSig;
 
-      const baseBal = Number(w.wallet.available_kobo || 0) / 100;
       wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
         balance: baseBal,
         testCreditApplied: true,
@@ -353,8 +355,18 @@
         });
       }
       if (typeof persist === 'function') persist();
+      if (typeof state !== 'undefined' && ['welcome', 'login', 'register'].includes(state.page)) {
+        lastWalletSig = '';
+      }
       safeRenderIfIdle();
-    } catch {}
+    } catch {
+      if (!walletRetryTimer) {
+        walletRetryTimer = setTimeout(() => {
+          walletRetryTimer = null;
+          syncWalletFromBackend(null, true);
+        }, 2500);
+      }
+    }
   }
 
   let lastPortfolioSig = '';
@@ -435,8 +447,18 @@
         else positions.unshift(mapped);
       });
       if (typeof persist === 'function') persist();
+      if (typeof state !== 'undefined' && ['welcome', 'login', 'register'].includes(state.page)) {
+        lastWalletSig = '';
+      }
       safeRenderIfIdle();
-    } catch {}
+    } catch {
+      if (!walletRetryTimer) {
+        walletRetryTimer = setTimeout(() => {
+          walletRetryTimer = null;
+          syncWalletFromBackend(null, true);
+        }, 2500);
+      }
+    }
   }
 
   let lastMeSig = '';
