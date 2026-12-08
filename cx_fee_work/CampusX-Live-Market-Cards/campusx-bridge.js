@@ -723,7 +723,7 @@
       if (!t) return;
       const res = await apiCall('/api/admin/users', { method: 'GET' }, t);
       if (Array.isArray(res?.users) && typeof users !== 'undefined') {
-        const nextSig = JSON.stringify(res.users.map(u => [u.id, u.status, u.available_kobo, u.trade_count, u.admin_roles]));
+        const nextSig = JSON.stringify(res.users.map(u => [u.id, u.status, u.available_kobo, u.trade_count, u.admin_roles, u.last_login_at]));
         const synced = res.users.map(u => {
           const roles = Array.isArray(u.admin_roles) ? u.admin_roles : [];
           const uSuper = roles.includes('SUPER_ADMIN') || roles.includes('CEO');
@@ -742,7 +742,8 @@
             tradedAmount: Number(u.traded_kobo || 0) / 100,
             active: st === 'ACTIVE' || st === 'RESTRICTED',
             accountStatus: st === 'SUSPENDED' ? 'suspended' : st === 'CLOSED' ? 'permanently_disabled' : st === 'RESTRICTED' ? 'deactivated' : 'active',
-            createdAt: u.created_at
+            createdAt: u.created_at,
+            lastLoginAt: u.last_login_at || null
           };
         });
         users.length = 0;
@@ -1433,29 +1434,30 @@
     if (form.id === 'depositForm') {
       const token = await getToken();
       if (!token) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
       const d = Object.fromEntries(new FormData(form));
       const amountNgn = Number(d.amount || 0);
-      if (amountNgn >= 100 && (d.method === 'card' || d.method === 'bank')) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const btn = document.getElementById('depositSubmit');
-        if (btn) btn.disabled = true;
-        apiCall('/api/wallet/deposits/init', {
-          method: 'POST',
-          headers: { 'Idempotency-Key': 'dep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
-          body: JSON.stringify({ amountNgn, callbackUrl: window.location.origin, walletPin: String(d.walletPin || '') })
-        }, token).then(res => {
-          if (res?.authorizationUrl) {
-            window.location.href = res.authorizationUrl;
-          } else {
-            if (btn) btn.disabled = false;
-            showMsg('Could not initialize Paystack checkout.');
-          }
-        }).catch(err => {
+      const walletPin = String(d.walletPin || '');
+      if (!/^\d{4}$/.test(walletPin)) { showMsg('Enter your 4-digit wallet PIN.'); return; }
+      if (amountNgn < 500 || amountNgn > 1000000 || !Number.isFinite(amountNgn)) { showMsg('Enter an amount between ₦500 and ₦1,000,000.'); return; }
+      const btn = document.getElementById('depositSubmit');
+      if (btn) btn.disabled = true;
+      apiCall('/api/wallet/deposits/init', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': 'dep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
+        body: JSON.stringify({ amountNgn, callbackUrl: window.location.origin, walletPin })
+      }, token).then(res => {
+        if (res?.authorizationUrl) {
+          window.location.href = res.authorizationUrl;
+        } else {
           if (btn) btn.disabled = false;
-          showMsg(err.message);
-        });
-      }
+          showMsg('Could not initialize Paystack checkout.');
+        }
+      }).catch(err => {
+        if (btn) btn.disabled = false;
+        showMsg(err.message);
+      });
       return;
     }
 
@@ -1463,40 +1465,73 @@
     if (form.id === 'withdrawForm') {
       const token = await getToken();
       if (!token) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
       const d = Object.fromEntries(new FormData(form));
-      if (d.method === 'bank') {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        const btn = document.getElementById('withdrawSubmit');
-        if (btn) btn.disabled = true;
-        apiCall('/api/wallet/withdrawals', {
+      const walletPin = String(d.walletPin || '');
+      if (!/^\d{4}$/.test(walletPin)) { showMsg('Enter your 4-digit wallet PIN.'); return; }
+      const btn = document.getElementById('withdrawSubmit');
+      if (btn) btn.disabled = true;
+      apiCall('/api/wallet/withdrawals', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': 'wd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
+        body: JSON.stringify({
+          amountNgn: Number(d.amount || 0),
+          bankName: String(d.bank || ''),
+          accountNumber: String(d.accountNumber || ''),
+          walletPin
+        })
+      }, token).then(res => {
+        apiCall('/api/wallet/beneficiaries', {
           method: 'POST',
-          headers: { 'Idempotency-Key': 'wd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
-          body: JSON.stringify({
-            amountNgn: Number(d.amount || 0),
-            bankName: String(d.bank || ''),
-            accountNumber: String(d.accountNumber || ''),
-            walletPin: String(d.walletPin || '')
-          })
-        }, token).then(res => {
-          apiCall('/api/wallet/beneficiaries', {
-            method: 'POST',
-            body: JSON.stringify({ bankName: String(d.bank || ''), accountNumber: String(d.accountNumber || '') })
-          }, token).catch(() => {});
-          if (typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
-            wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
-              balance: Number(res.balanceAfterKobo || 0) / 100
-            });
-          }
-          if (typeof closeModal === 'function') closeModal();
+          body: JSON.stringify({ bankName: String(d.bank || ''), accountNumber: String(d.accountNumber || '') })
+        }, token).catch(() => {});
+        if (typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+          wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
+            balance: Number(res.balanceAfterKobo || 0) / 100
+          });
+        }
+        if (typeof closeModal === 'function') closeModal();
+        if (typeof persist === 'function') persist();
+        if (typeof render === 'function') render();
+        showMsg('Withdrawal submitted · ' + res.reference);
+      }).catch(err => {
+        if (btn) btn.disabled = false;
+        showMsg(err.message);
+      });
+      return;
+    }
+
+    // Forgot Wallet PIN reset with account password verification
+    if (form.id === 'forgotWalletPinForm') {
+      const token = await getToken();
+      if (!token) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const d = Object.fromEntries(new FormData(form));
+      const accountPassword = String(d.accountPassword || '');
+      const newPin = String(d.newPin || '');
+      const confirmPin = String(d.confirmPin || '');
+      if (!accountPassword) { showMsg('Enter your account password.'); return; }
+      if (!/^\d{4}$/.test(newPin)) { showMsg('Use exactly four digits.'); return; }
+      if (newPin !== confirmPin) { showMsg('PIN entries do not match.'); return; }
+      const btn = document.getElementById('forgotPinSubmit');
+      if (btn) btn.disabled = true;
+      apiCall('/api/wallet/pin/reset', {
+        method: 'POST',
+        body: JSON.stringify({ accountPassword, newPin })
+      }, token).then(() => {
+        if (typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+          wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, { pinHash: 'server-hashed' });
           if (typeof persist === 'function') persist();
-          if (typeof render === 'function') render();
-          showMsg('Withdrawal submitted · ' + res.reference);
-        }).catch(err => {
-          if (btn) btn.disabled = false;
-          showMsg(err.message);
-        });
-      }
+        }
+        if (typeof closeModal === 'function') closeModal();
+        if (typeof render === 'function') render();
+        showMsg('Wallet PIN reset successfully.');
+      }).catch(err => {
+        if (btn) btn.disabled = false;
+        showMsg(err.message);
+      });
       return;
     }
 

@@ -187,6 +187,11 @@ async function ensureSchemaReady() {
     }
   };
   await runSafe('wallets.test_credit_kobo', `ALTER TABLE public.wallets ADD COLUMN IF NOT EXISTS test_credit_kobo bigint NOT NULL DEFAULT 0;`);
+  await runSafe('wallets.pin_security_columns', `
+    ALTER TABLE public.wallets
+      ADD COLUMN IF NOT EXISTS wallet_pin_failed_attempts integer NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS wallet_pin_locked_until timestamptz;
+  `);
   await runSafe('withdrawals.columns', `
     ALTER TABLE public.withdrawals
       ADD COLUMN IF NOT EXISTS bank_name text,

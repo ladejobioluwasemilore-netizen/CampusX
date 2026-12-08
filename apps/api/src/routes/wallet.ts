@@ -95,13 +95,6 @@ walletRouter.post('/sandbox-credit', requireAuth, checkIdempotency, asyncHandler
 
 // Initialize Paystack deposit (requires PAYSTACK_SECRET_KEY & PAYMENTS_MODE=live)
 walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
-  if (env.PAYMENTS_MODE !== 'live' || !env.PAYSTACK_SECRET_KEY) {
-    res.status(503).json({
-      error: 'Real-money deposits are disabled until regulatory approval and Paystack live/test secret keys are configured. Use Sandbox Credits for testing.',
-    });
-    return;
-  }
-
   const schema = z.object({
     amountNgn: z.number().min(100).max(1_000_000),
     callbackUrl: z.string().url(),
@@ -113,6 +106,13 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
     return;
   }
   await verifyUserWalletPin(req.user!.id, parsed.data.walletPin);
+
+  if (env.PAYMENTS_MODE !== 'live' || !env.PAYSTACK_SECRET_KEY) {
+    res.status(503).json({
+      error: 'Real-money deposits are disabled until regulatory approval and Paystack live/test secret keys are configured. Use Sandbox Credits for testing.',
+    });
+    return;
+  }
 
   const amountKobo = Math.round(parsed.data.amountNgn * 100);
   const reference = `dep_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
@@ -273,12 +273,6 @@ walletRouter.post('/webhooks/flutterwave', asyncHandler(async (req, res) => {
 }));
 
 walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
-  if (env.PAYMENTS_MODE !== 'live') {
-    res.status(503).json({
-      error: 'Withdrawals are disabled in Sandbox mode until regulatory approval and payout provider credentials are active.',
-    });
-    return;
-  }
   const schema = z.object({
     amountNgn: z.number().min(500).max(500_000),
     bankName: z.string().min(2).max(120),
@@ -292,6 +286,15 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
     return;
   }
 
+  await verifyUserWalletPin(req.user!.id, parsed.data.walletPin);
+
+  if (env.PAYMENTS_MODE !== 'live') {
+    res.status(503).json({
+      error: 'Withdrawals are disabled in Sandbox mode until regulatory approval and payout provider credentials are active.',
+    });
+    return;
+  }
+
   const d = parsed.data;
   const amountKobo = Math.round(d.amountNgn * 100);
   const feeKobo = Math.round(amountKobo * 0.08);
@@ -299,19 +302,12 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
   const ref = `wd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
   const result = await withTransaction(async (client) => {
-    const wRes = await client.query<{ id: string; available_kobo: string; test_credit_kobo?: string; wallet_pin_hash: string | null }>(
-      `SELECT id, available_kobo, COALESCE(test_credit_kobo, 0) AS test_credit_kobo, wallet_pin_hash FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
+    const wRes = await client.query<{ id: string; available_kobo: string; test_credit_kobo?: string }>(
+      `SELECT id, available_kobo, COALESCE(test_credit_kobo, 0) AS test_credit_kobo FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
       [req.user!.id]
     );
     if (!wRes.rowCount) throw Object.assign(new Error('Wallet not found'), { status: 404 });
     const w = wRes.rows[0];
-    if (!w.wallet_pin_hash) {
-      throw Object.assign(new Error('Set a 4-digit wallet PIN before withdrawing'), { status: 400 });
-    }
-    const pinOk = await bcrypt.compare(d.walletPin, w.wallet_pin_hash);
-    if (!pinOk) {
-      throw Object.assign(new Error('Wallet PIN is incorrect'), { status: 403 });
-    }
     const withdrawableKobo = Math.max(0, Number(w.available_kobo) - Number(w.test_credit_kobo ?? 0));
     if (withdrawableKobo < amountKobo) {
       throw Object.assign(
@@ -408,15 +404,75 @@ walletRouter.post('/pin', requireAuth, asyncHandler(async (req, res) => {
   );
   const existingHash = wRes.rows[0]?.wallet_pin_hash ?? null;
   if (existingHash) {
-    if (!parsed.data.currentPin || !(await bcrypt.compare(parsed.data.currentPin, existingHash))) {
-      res.status(403).json({ error: 'Current wallet PIN is incorrect' });
-      return;
-    }
+    await verifyUserWalletPin(req.user!.id, parsed.data.currentPin);
   }
   const nextHash = await bcrypt.hash(parsed.data.newPin, 10);
   await pool.query(
-    `UPDATE public.wallets SET wallet_pin_hash = $1, updated_at = now() WHERE user_id = $2`,
+    `UPDATE public.wallets
+     SET wallet_pin_hash = $1,
+         wallet_pin_failed_attempts = 0,
+         wallet_pin_locked_until = NULL,
+         updated_at = now()
+     WHERE user_id = $2`,
     [nextHash, req.user!.id]
+  );
+  res.json({ ok: true, hasPin: true });
+}));
+
+walletRouter.post('/pin/verify', requireAuth, asyncHandler(async (req, res) => {
+  const schema = z.object({ walletPin: z.string().regex(/^\d{4}$/) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Enter your 4-digit wallet PIN' });
+    return;
+  }
+  await verifyUserWalletPin(req.user!.id, parsed.data.walletPin);
+  res.json({ ok: true });
+}));
+
+walletRouter.post('/pin/reset', requireAuth, asyncHandler(async (req, res) => {
+  const schema = z.object({
+    accountPassword: z.string().min(1),
+    newPin: z.string().regex(/^\d{4}$/),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Account password and a 4-digit new PIN are required' });
+    return;
+  }
+
+  const supabaseKey = env.SUPABASE_ANON_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!env.SUPABASE_URL || !supabaseKey || !req.user?.email) {
+    res.status(503).json({ error: 'Password verification is unavailable right now.' });
+    return;
+  }
+
+  const verifyResp = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: supabaseKey,
+    },
+    body: JSON.stringify({
+      email: req.user.email,
+      password: parsed.data.accountPassword,
+    }),
+  });
+
+  if (!verifyResp.ok) {
+    res.status(403).json({ error: 'Account password is incorrect' });
+    return;
+  }
+
+  const nextHash = await bcrypt.hash(parsed.data.newPin, 10);
+  await pool.query(
+    `UPDATE public.wallets
+     SET wallet_pin_hash = $1,
+         wallet_pin_failed_attempts = 0,
+         wallet_pin_locked_until = NULL,
+         updated_at = now()
+     WHERE user_id = $2`,
+    [nextHash, req.user.id]
   );
   res.json({ ok: true, hasPin: true });
 }));
