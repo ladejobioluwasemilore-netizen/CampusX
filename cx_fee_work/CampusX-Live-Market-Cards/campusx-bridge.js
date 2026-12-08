@@ -425,6 +425,8 @@
       const nextSig = `${me.id}|${rawStatus}|${isSuper}|${isAdm}|${(me.roles || []).join(',')}|${me.full_name || ''}`;
       if (nextSig === lastMeSig) return;
       lastMeSig = nextSig;
+      const prevAdm = Boolean(currentUser.adminAccess);
+      const prevSuper = Boolean(currentUser.creatorAccess);
       currentUser.name = me.full_name || currentUser.name;
       currentUser.adminRole = isSuper ? 'Super Admin' : (isAdm ? (me.roles?.[0] || 'Admin') : '');
       currentUser.creatorAccess = isSuper;
@@ -433,7 +435,22 @@
       currentUser.accountStatus = rawStatus === 'SUSPENDED' ? 'suspended' : rawStatus === 'CLOSED' ? 'permanently_disabled' : rawStatus === 'RESTRICTED' ? 'deactivated' : 'active';
       currentUser.restricted = rawStatus === 'RESTRICTED';
       if (typeof persist === 'function') persist();
-      safeRenderIfIdle();
+      if (isAdm !== prevAdm || isSuper !== prevSuper) {
+        if (!isAdm && typeof state !== 'undefined' && state.page === 'admin') {
+          state.page = 'overview';
+        }
+        if (isAdm) {
+          syncAdminUsersFromBackend(token);
+        }
+        if (typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
+          render();
+        }
+        if (!prevAdm && isAdm) {
+          showMsg('Administrator access has been granted to your account.');
+        }
+      } else {
+        safeRenderIfIdle();
+      }
     } catch (err) {
       if (err?.status === 403 && sb) {
         await sb.auth.signOut();
@@ -2123,7 +2140,10 @@
               method: 'POST',
               body: JSON.stringify({ email: targetUser.email, roleCode: 'PRODUCT_MANAGER', roleTitle: 'Admin' })
             }, token);
-        reqPromise.then(() => syncAdminUsersFromBackend(token)).catch(err => showMsg(err.message));
+        reqPromise.then(() => {
+          syncAdminUsersFromBackend(token);
+          syncCurrentUserFromBackend(token);
+        }).catch(err => showMsg(err.message));
       }
     }
 
