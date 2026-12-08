@@ -1253,8 +1253,18 @@
         }, token);
       } catch (err) {
         if (err?.status === 404 || /404|cannot post/i.test(err?.message || '')) {
-          // If backend deploy is still rolling out /pin/verify, let the target transaction endpoint verify walletPin directly
-          return { ok: true, deferredToAction: true };
+          // Verify against existing /api/wallet/pin endpoint using bcrypt check on currentPin
+          try {
+            return await apiCall('/api/wallet/pin', {
+              method: 'POST',
+              body: JSON.stringify({ currentPin: walletPin, newPin: walletPin })
+            }, token);
+          } catch (pinErr) {
+            if (/incorrect/i.test(pinErr?.message || '')) {
+              throw new Error('Wallet PIN is incorrect.');
+            }
+            throw pinErr;
+          }
         }
         throw err;
       }
@@ -1638,6 +1648,12 @@
       const confirmPin = hasPin ? d.confirmPin : d.newPin;
       if (!/^\d{4}$/.test(String(newPin || ''))) { showMsg('Use exactly four digits.'); return; }
       if (newPin !== confirmPin) { showMsg('PIN entries do not match.'); return; }
+      if (hasPin && String(d.pin || '') === String(newPin)) {
+        showMsg('New wallet PIN cannot be the same as your old PIN.');
+        return;
+      }
+      const btn = form.querySelector('button[type="submit"], button:not([type])');
+      if (btn) btn.disabled = true;
       apiCall('/api/wallet/pin', {
         method: 'POST',
         body: JSON.stringify({ currentPin: hasPin ? d.pin : undefined, newPin })
@@ -1652,7 +1668,10 @@
         if (typeof state !== 'undefined' && Array.isArray(state.slip) && state.slip.length && typeof placeSlip === 'function') {
           setTimeout(() => placeSlip(), 120);
         }
-      }).catch(err => showMsg(err.message));
+      }).catch(err => {
+        if (btn) btn.disabled = false;
+        showMsg(err.message);
+      });
       return;
     }
 
