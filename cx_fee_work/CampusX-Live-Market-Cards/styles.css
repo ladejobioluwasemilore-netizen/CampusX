@@ -3640,7 +3640,125 @@ body:not(.light) .cx-admin-hero {
   border: 1px solid rgba(215, 230, 224, 0.11);
 }
 
-/* 3. iPhone / WhatsApp Liquid Glass Floating Bottom Navbar */
+/* Confirmation PIN Card */
+.cx-pin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 2px 2px;
+}
+.cx-pin-card-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--cx-surface-2, rgba(255,255,255,0.05));
+  border: 1px solid var(--cx-border, rgba(255,255,255,0.1));
+}
+.cx-pin-card-summary small {
+  display: block;
+  font-size: 11px;
+  color: var(--cx-muted);
+}
+.cx-pin-card-summary strong {
+  font-size: 17px;
+  color: var(--cx-text);
+}
+.cx-pin-display-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.cx-pin-boxes {
+  display: grid;
+  grid-template-columns: repeat(4, 48px);
+  gap: 10px;
+}
+.cx-pin-box {
+  height: 52px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 22px Manrope, sans-serif;
+  background: var(--cx-surface-2, rgba(255,255,255,0.06));
+  border: 1.5px solid var(--cx-border-strong, rgba(255,255,255,0.16));
+  color: var(--cx-text);
+  transition: border-color 0.16s ease, transform 0.16s ease, background 0.16s ease;
+}
+.cx-pin-box.filled {
+  border-color: var(--cx-accent, #13825a);
+  background: var(--cx-accent-soft, rgba(19, 130, 90, 0.14));
+  transform: translateY(-1px);
+}
+.cx-pin-box.active {
+  border-color: var(--cx-accent, #13825a);
+  box-shadow: 0 0 0 3px rgba(19, 130, 90, 0.18);
+}
+.cx-pin-eye-btn {
+  width: 44px;
+  height: 52px;
+  border-radius: 14px;
+  border: 1.5px solid var(--cx-border-strong, rgba(255,255,255,0.16));
+  background: var(--cx-surface-2, rgba(255,255,255,0.06));
+  color: var(--cx-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.cx-pin-eye-btn:hover {
+  border-color: var(--cx-accent, #13825a);
+}
+.cx-pin-error {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(207, 79, 79, 0.14);
+  border: 1px solid rgba(207, 79, 79, 0.35);
+  color: #e06b6b;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+body.light .cx-pin-error {
+  background: #f6e2e2;
+  color: #a63434;
+}
+.cx-pin-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.cx-pin-key {
+  height: 48px;
+  border-radius: 13px;
+  border: 1px solid var(--cx-border, rgba(255,255,255,0.1));
+  background: var(--cx-surface-2, rgba(255,255,255,0.05));
+  color: var(--cx-text);
+  font: 700 18px Manrope, sans-serif;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+.cx-pin-key:hover {
+  background: var(--cx-surface-3, rgba(255,255,255,0.11));
+}
+.cx-pin-key:active {
+  transform: scale(0.95);
+}
+.cx-pin-key.is-muted {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cx-muted);
+}
+.cx-pin-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
 @keyframes cxLiquidGlassPop {
   0% { transform: scale(0.92); }
   55% { transform: scale(1.05); }

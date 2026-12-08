@@ -405,6 +405,10 @@ walletRouter.post('/pin', requireAuth, asyncHandler(async (req, res) => {
   const existingHash = wRes.rows[0]?.wallet_pin_hash ?? null;
   if (existingHash) {
     await verifyUserWalletPin(req.user!.id, parsed.data.currentPin);
+    if (await bcrypt.compare(parsed.data.newPin, existingHash)) {
+      res.status(400).json({ error: 'New wallet PIN cannot be the same as your old PIN' });
+      return;
+    }
   }
   const nextHash = await bcrypt.hash(parsed.data.newPin, 10);
   await pool.query(
@@ -452,15 +456,26 @@ walletRouter.post('/pin/reset', requireAuth, asyncHandler(async (req, res) => {
     headers: {
       'Content-Type': 'application/json',
       apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
     },
     body: JSON.stringify({
-      email: req.user.email,
+      email: req.user.email.trim().toLowerCase(),
       password: parsed.data.accountPassword,
     }),
   });
 
   if (!verifyResp.ok) {
     res.status(403).json({ error: 'Account password is incorrect' });
+    return;
+  }
+
+  const curRes = await pool.query<{ wallet_pin_hash: string | null }>(
+    `SELECT wallet_pin_hash FROM public.wallets WHERE user_id = $1`,
+    [req.user.id]
+  );
+  const existingHash = curRes.rows[0]?.wallet_pin_hash ?? null;
+  if (existingHash && (await bcrypt.compare(parsed.data.newPin, existingHash))) {
+    res.status(400).json({ error: 'New wallet PIN cannot be the same as your old PIN' });
     return;
   }
 

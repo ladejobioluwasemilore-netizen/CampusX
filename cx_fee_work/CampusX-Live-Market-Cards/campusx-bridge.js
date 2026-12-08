@@ -1240,6 +1240,146 @@
     }
   }
 
+  // Backend Wallet PIN & Transactional Bridge Helpers for Confirmation PIN Card
+  if (!window.__cxPinBridgeReady) {
+    window.__cxPinBridgeReady = true;
+    window.__cxVerifyPin = async function (walletPin) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again to continue.');
+      return apiCall('/api/wallet/pin/verify', {
+        method: 'POST',
+        body: JSON.stringify({ walletPin })
+      }, token);
+    };
+    window.__cxDepositInit = async function (amountNgn, walletPin) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again to continue.');
+      const res = await apiCall('/api/wallet/deposits/init', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': 'dep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
+        body: JSON.stringify({ amountNgn, callbackUrl: window.location.origin, walletPin })
+      }, token);
+      if (res?.authorizationUrl) {
+        window.location.href = res.authorizationUrl;
+      } else {
+        throw new Error('Could not initialize Paystack checkout.');
+      }
+    };
+    window.__cxWithdrawSubmit = async function (payload) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again to continue.');
+      const res = await apiCall('/api/wallet/withdrawals', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': 'wd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
+        body: JSON.stringify(payload)
+      }, token);
+      apiCall('/api/wallet/beneficiaries', {
+        method: 'POST',
+        body: JSON.stringify({ bankName: payload.bankName, accountNumber: payload.accountNumber })
+      }, token).catch(() => {});
+      if (typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+        wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
+          balance: Number(res.balanceAfterKobo || 0) / 100
+        });
+      }
+      if (typeof closeModal === 'function') closeModal();
+      if (typeof persist === 'function') persist();
+      if (typeof render === 'function') render();
+      showMsg('Withdrawal submitted · ' + res.reference);
+    };
+    window.__cxSlipBuy = async function (walletPin) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again to continue.');
+      const slipSnapshot = state.slip.map(p => ({ ...p }));
+      const backendPicks = slipSnapshot.filter(p => UUID_RE.test(p.marketId || ''));
+      if (!backendPicks.length) {
+        if (typeof closeModal === 'function') closeModal();
+        if (typeof commitSlipPurchase === 'function') commitSlipPurchase();
+        return;
+      }
+      let latestBalanceKobo = null;
+      for (const p of backendPicks) {
+        const m = (typeof markets !== 'undefined') && markets.find(x => x.id === p.marketId);
+        const selLow = String(p.selection || '').toLowerCase();
+        const o = m && (m.outcomes || []).find(x => x.name === p.selection || x.code === p.selection || String(x.name || '').toLowerCase() === selLow);
+        if (!m || !o || !o.id) {
+          throw new Error('Market outcome out of sync — refreshing markets...');
+        }
+        const res = await apiCall('/api/trades', {
+          method: 'POST',
+          headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + m.id.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 8) },
+          body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'BUY', shares: Math.max(1, Math.floor(Number(p.shares) || 1)), walletPin })
+        }, token);
+        if (res?.trade?.balanceAfterKobo != null) latestBalanceKobo = Number(res.trade.balanceAfterKobo);
+      }
+      state.slip = [];
+      state.slipOpen = false;
+      if (typeof closeModal === 'function') closeModal();
+      if (latestBalanceKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+        wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, { balance: latestBalanceKobo / 100 });
+      }
+      if (typeof persist === 'function') persist();
+      if (typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
+        const scrollY = window.scrollY;
+        render();
+        window.scrollTo(0, scrollY);
+      }
+      showMsg(latestBalanceKobo != null
+        ? 'Trade confirmed · Balance: ₦' + (latestBalanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : 'Your market share purchase has been recorded.');
+      syncMarketsFromBackend();
+      syncLeaderboardFromBackend();
+      syncWalletFromBackend(token, true);
+      syncPortfolioFromBackend(token, true);
+    };
+    window.__cxSellShares = async function ({ marketId, outcomeName, outcomeId, shares, walletPin }) {
+      const token = await getToken();
+      if (!token || !UUID_RE.test(marketId || '')) throw new Error('Please sign in again to continue.');
+      let oid = outcomeId || '';
+      const selLow = String(outcomeName || '').trim().toLowerCase();
+      if (!UUID_RE.test(oid)) {
+        const m = (typeof markets !== 'undefined') && markets.find(x => x.id === marketId);
+        let o = m && (m.outcomes || []).find(x =>
+          x.id === oid ||
+          String(x.name || '').trim().toLowerCase() === selLow ||
+          String(x.code || '').trim().toLowerCase() === selLow
+        );
+        if (!o || !o.id) {
+          const mRes = await apiCall('/api/markets/' + marketId, { method: 'GET' });
+          const srvOutcomes = mRes?.market?.outcomes || [];
+          o = srvOutcomes.find(x =>
+            String(x.label || '').trim().toLowerCase() === selLow ||
+            String(x.code || '').trim().toLowerCase() === selLow
+          );
+        }
+        oid = o?.id || '';
+      }
+      if (!UUID_RE.test(oid)) throw new Error('Could not match outcome for sale.');
+      try {
+        const res = await apiCall('/api/trades', {
+          method: 'POST',
+          headers: { 'Idempotency-Key': 'sell_' + Date.now() + '_' + marketId.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 6) },
+          body: JSON.stringify({ marketId, outcomeId: oid, side: 'SELL', shares, walletPin })
+        }, token);
+        if (typeof closeModal === 'function') closeModal();
+        if (res?.trade?.balanceAfterKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+          wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, { balance: Number(res.trade.balanceAfterKobo) / 100 });
+          if (typeof persist === 'function') persist();
+        }
+        syncMarketsFromBackend();
+        syncWalletFromBackend(token, true);
+        syncPortfolioFromBackend(token, true);
+        showMsg(`Sold ${shares} shares · Proceeds ₦${(Number(res?.trade?.netKobo || 0) / 100).toLocaleString('en-NG')}`);
+      } catch (err) {
+        if (/insufficient shares/i.test(err?.message || '')) {
+          syncPortfolioFromBackend(token, true);
+          if (typeof closeModal === 'function') closeModal();
+        }
+        throw err;
+      }
+    };
+  }
+
   document.addEventListener('submit', async function (e) {
     const form = e.target;
     if (!form || !sb) return;
@@ -1442,84 +1582,12 @@
       return;
     }
 
-    // Wallet Deposit via Paystack Checkout
-    if (form.id === 'depositForm') {
-      const token = await getToken();
-      if (!token) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const d = Object.fromEntries(new FormData(form));
-      const amountNgn = Number(d.amount || 0);
-      const walletPin = String(d.walletPin || '');
-      if (!/^\d{4}$/.test(walletPin)) { showMsg('Enter your 4-digit wallet PIN.'); return; }
-      if (amountNgn < 500 || amountNgn > 1000000 || !Number.isFinite(amountNgn)) { showMsg('Enter an amount between ₦500 and ₦1,000,000.'); return; }
-      const btn = document.getElementById('depositSubmit');
-      if (btn) btn.disabled = true;
-      apiCall('/api/wallet/deposits/init', {
-        method: 'POST',
-        headers: { 'Idempotency-Key': 'dep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
-        body: JSON.stringify({ amountNgn, callbackUrl: window.location.origin, walletPin })
-      }, token).then(res => {
-        if (res?.authorizationUrl) {
-          window.location.href = res.authorizationUrl;
-        } else {
-          if (btn) btn.disabled = false;
-          showMsg('Could not initialize Paystack checkout.');
-        }
-      }).catch(err => {
-        if (btn) btn.disabled = false;
-        showMsg(err.message);
-      });
-      return;
-    }
-
-    // Wallet Withdrawal with server-side PIN verification
-    if (form.id === 'withdrawForm') {
-      const token = await getToken();
-      if (!token) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const d = Object.fromEntries(new FormData(form));
-      const walletPin = String(d.walletPin || '');
-      if (!/^\d{4}$/.test(walletPin)) { showMsg('Enter your 4-digit wallet PIN.'); return; }
-      const btn = document.getElementById('withdrawSubmit');
-      if (btn) btn.disabled = true;
-      apiCall('/api/wallet/withdrawals', {
-        method: 'POST',
-        headers: { 'Idempotency-Key': 'wd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) },
-        body: JSON.stringify({
-          amountNgn: Number(d.amount || 0),
-          bankName: String(d.bank || ''),
-          accountNumber: String(d.accountNumber || ''),
-          walletPin
-        })
-      }, token).then(res => {
-        apiCall('/api/wallet/beneficiaries', {
-          method: 'POST',
-          body: JSON.stringify({ bankName: String(d.bank || ''), accountNumber: String(d.accountNumber || '') })
-        }, token).catch(() => {});
-        if (typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
-          wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
-            balance: Number(res.balanceAfterKobo || 0) / 100
-          });
-        }
-        if (typeof closeModal === 'function') closeModal();
-        if (typeof persist === 'function') persist();
-        if (typeof render === 'function') render();
-        showMsg('Withdrawal submitted · ' + res.reference);
-      }).catch(err => {
-        if (btn) btn.disabled = false;
-        showMsg(err.message);
-      });
-      return;
-    }
-
     // Forgot Wallet PIN reset with account password verification
     if (form.id === 'forgotWalletPinForm') {
-      const token = await getToken();
-      if (!token) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      const token = await getToken();
+      if (!token) { showMsg('Please sign in again to reset your PIN.'); return; }
       const d = Object.fromEntries(new FormData(form));
       const accountPassword = String(d.accountPassword || '');
       const newPin = String(d.newPin || '');
@@ -1549,10 +1617,10 @@
 
     // Wallet PIN server-side bcrypt hash
     if (form.id === 'walletPinForm') {
-      const token = await getToken();
-      if (!token) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      const token = await getToken();
+      if (!token) { showMsg('Please sign in again to save your PIN.'); return; }
       const d = Object.fromEntries(new FormData(form));
       const hasPin = Boolean(typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && wallet[currentUser?.id]?.pinHash);
       const newPin = hasPin ? d.newPin : d.pin;
@@ -1574,68 +1642,6 @@
           setTimeout(() => placeSlip(), 120);
         }
       }).catch(err => showMsg(err.message));
-      return;
-    }
-
-    // Buy Shares (Slip) with mandatory Wallet PIN confirmation
-    if (form.id === 'slipPinForm' && typeof state !== 'undefined' && Array.isArray(state.slip)) {
-      const token = await getToken();
-      if (!token) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const walletPin = String(new FormData(form).get('walletPin') || '');
-      if (!/^\d{4}$/.test(walletPin)) { showMsg('Enter your 4-digit wallet PIN.'); return; }
-      const slipSnapshot = state.slip.map(p => ({ ...p }));
-      const backendPicks = slipSnapshot.filter(p => UUID_RE.test(p.marketId || ''));
-      if (!backendPicks.length) return;
-      const btn = document.getElementById('slipPinSubmit');
-      if (btn) btn.disabled = true;
-      try {
-        let latestBalanceKobo = null;
-        for (const p of backendPicks) {
-          const m = (typeof markets !== 'undefined') && markets.find(x => x.id === p.marketId);
-          const selLow = String(p.selection || '').toLowerCase();
-          const o = m && (m.outcomes || []).find(x => x.name === p.selection || x.code === p.selection || String(x.name || '').toLowerCase() === selLow);
-          if (!m || !o || !o.id) {
-            throw new Error('Market outcome out of sync — refreshing markets...');
-          }
-          const res = await apiCall('/api/trades', {
-            method: 'POST',
-            headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + m.id.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 8) },
-            body: JSON.stringify({ marketId: m.id, outcomeId: o.id, side: 'BUY', shares: Math.max(1, Math.floor(Number(p.shares) || 1)), walletPin })
-          }, token);
-          if (res?.trade?.balanceAfterKobo != null) {
-            latestBalanceKobo = Number(res.trade.balanceAfterKobo);
-          }
-        }
-        state.slip = [];
-        state.slipOpen = false;
-        if (typeof closeModal === 'function') closeModal();
-        if (latestBalanceKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
-          wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
-            balance: latestBalanceKobo / 100
-          });
-        }
-        if (typeof persist === 'function') persist();
-        if (typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
-          const scrollY = window.scrollY;
-          render();
-          window.scrollTo(0, scrollY);
-        }
-        showMsg(latestBalanceKobo != null
-          ? 'Trade confirmed · Balance: ₦' + (latestBalanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-          : 'Your market share purchase has been recorded.');
-        syncMarketsFromBackend();
-        syncLeaderboardFromBackend();
-        syncWalletFromBackend(token, true);
-        syncPortfolioFromBackend(token, true);
-      } catch (err) {
-        if (btn) btn.disabled = false;
-        showMsg(err?.message || 'Trade execution failed');
-        syncMarketsFromBackend();
-        syncWalletFromBackend(token, true);
-        syncPortfolioFromBackend(token, true);
-      }
       return;
     }
 
@@ -1802,63 +1808,6 @@
           showMsg('Account closure request submitted for review.');
         }).catch(err => showMsg(err.message));
       }
-      return;
-    }
-
-    if (form.id === 'sellPositionForm') {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const marketId = form.dataset.marketId;
-      const outcomeName = form.dataset.outcome;
-      let outcomeId = form.dataset.outcomeId || '';
-      const fd = new FormData(form);
-      const shares = Math.max(1, Math.floor(Number(fd.get('shares') || 1)));
-      const walletPin = String(fd.get('walletPin') || '');
-      if (!/^\d{4}$/.test(walletPin)) { showMsg('Enter your 4-digit wallet PIN.'); return; }
-      const token = await getToken();
-      if (!token || !UUID_RE.test(marketId || '')) return;
-      const selLow = String(outcomeName || '').trim().toLowerCase();
-      if (!UUID_RE.test(outcomeId)) {
-        const m = (typeof markets !== 'undefined') && markets.find(x => x.id === marketId);
-        let o = m && (m.outcomes || []).find(x =>
-          x.id === outcomeId ||
-          String(x.name || '').trim().toLowerCase() === selLow ||
-          String(x.code || '').trim().toLowerCase() === selLow
-        );
-        if (!o || !o.id) {
-          try {
-            const mRes = await apiCall('/api/markets/' + marketId, { method: 'GET' });
-            const srvOutcomes = mRes?.market?.outcomes || [];
-            o = srvOutcomes.find(x =>
-              String(x.label || '').trim().toLowerCase() === selLow ||
-              String(x.code || '').trim().toLowerCase() === selLow
-            );
-          } catch {}
-        }
-        outcomeId = o?.id || '';
-      }
-      if (!UUID_RE.test(outcomeId)) { showMsg('Could not match outcome for sale.'); return; }
-      apiCall('/api/trades', {
-        method: 'POST',
-        headers: { 'Idempotency-Key': 'sell_' + Date.now() + '_' + marketId.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 6) },
-        body: JSON.stringify({ marketId, outcomeId, side: 'SELL', shares, walletPin })
-      }, token).then(res => {
-        if (typeof closeModal === 'function') closeModal();
-        if (res?.trade?.balanceAfterKobo != null && typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
-          wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, { balance: Number(res.trade.balanceAfterKobo) / 100 });
-          if (typeof persist === 'function') persist();
-        }
-        syncMarketsFromBackend();
-        syncWalletFromBackend(token, true);
-        syncPortfolioFromBackend(token, true);
-        showMsg(`Sold ${shares} shares · Proceeds ₦${(Number(res?.trade?.netKobo || 0) / 100).toLocaleString('en-NG')}`);
-      }).catch(err => {
-        if (/insufficient shares/i.test(err?.message || '')) {
-          syncPortfolioFromBackend(token, true);
-          if (typeof closeModal === 'function') closeModal();
-        }
-        showMsg(err.message);
-      });
       return;
     }
 
