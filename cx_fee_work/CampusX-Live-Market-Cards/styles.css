@@ -4537,23 +4537,23 @@ body:not(.light) .dashboard-hero {
 }
 
 body.light {
-  --cx-bg: #e7ece9;
-  --cx-surface: #f7faf8;
-  --cx-surface-2: #edf2ef;
-  --cx-surface-3: #e0e8e3;
-  --cx-border: rgba(17, 36, 28, 0.12);
-  --cx-border-strong: rgba(17, 36, 28, 0.22);
-  --cx-text: #12211b;
-  --cx-text-secondary: #32493f;
-  --cx-muted: #586e64;
-  --cx-accent: #0c7a50;
-  --cx-accent-hover: #096240;
-  --cx-accent-soft: rgba(12, 122, 80, 0.12);
-  --cx-accent-text: #096340;
+  --cx-bg: #d8e7de;
+  --cx-surface: #eef6f1;
+  --cx-surface-2: #dfede5;
+  --cx-surface-3: #cce2d5;
+  --cx-border: rgba(11, 95, 62, 0.16);
+  --cx-border-strong: rgba(11, 95, 62, 0.28);
+  --cx-text: #0f261c;
+  --cx-text-secondary: #264d3c;
+  --cx-muted: #466e5b;
+  --cx-accent: #0b7d52;
+  --cx-accent-hover: #086140;
+  --cx-accent-soft: rgba(11, 125, 82, 0.16);
+  --cx-accent-text: #075d3d;
   --cx-danger: #bf3f3f;
-  --cx-danger-soft: rgba(191, 63, 63, 0.11);
-  --cx-shadow: 0 10px 28px rgba(15, 32, 24, 0.08);
-  --cx-shadow-sm: 0 3px 12px rgba(15, 32, 24, 0.05);
+  --cx-danger-soft: rgba(191, 63, 63, 0.12);
+  --cx-shadow: 0 10px 28px rgba(11, 64, 42, 0.10);
+  --cx-shadow-sm: 0 3px 12px rgba(11, 64, 42, 0.06);
   --panel: var(--cx-surface);
   --panel2: var(--cx-surface-2);
   --panel3: var(--cx-surface-3);
@@ -4561,6 +4561,7 @@ body.light {
   --line: var(--cx-border);
   --text: var(--cx-text);
   --muted: var(--cx-muted);
+  --lime: #0b7d52;
   background: var(--cx-bg) !important;
   color: var(--cx-text) !important;
 }
@@ -4571,22 +4572,30 @@ body.light .content {
   color: var(--cx-text) !important;
 }
 body.light .sidebar {
-  background: #f1f5f3 !important;
+  background: linear-gradient(180deg, #e4f0e8 0%, #d8e8df 100%) !important;
   border-color: var(--cx-border) !important;
-  box-shadow: 4px 0 20px rgba(15, 32, 24, 0.04) !important;
+  box-shadow: 4px 0 22px rgba(11, 64, 42, 0.06) !important;
 }
 body.light .topbar {
-  background: rgba(241, 245, 243, 0.9) !important;
+  background: rgba(226, 239, 231, 0.92) !important;
   border-color: var(--cx-border) !important;
   backdrop-filter: blur(16px);
+}
+body.light .school-switch {
+  background: #d5e8dc !important;
+  border-color: var(--cx-border-strong) !important;
 }
 body.light .nav-btn {
   color: var(--cx-text-secondary);
 }
+body.light .nav-btn .nav-icon {
+  color: var(--cx-accent);
+}
 body.light .nav-btn:hover,
 body.light .nav-btn.active {
-  background: #e1ebe5 !important;
+  background: linear-gradient(135deg, #cbe6d6 0%, #bfe0cd 100%) !important;
   color: var(--cx-accent-text) !important;
+  box-shadow: inset 3px 0 var(--cx-accent);
 }
 body.light .panel,
 body.light .stat-card,
@@ -4606,10 +4615,29 @@ body.light .cx-wallet-analytics,
 body.light .modal:not(.market-detail-modal),
 body.light .cx-creator-modal,
 body.light .slip-panel {
-  background: var(--cx-surface) !important;
+  background: linear-gradient(160deg, #f3f9f5 0%, #e7f2eb 100%) !important;
   border-color: var(--cx-border) !important;
   box-shadow: var(--cx-shadow-sm) !important;
   color: var(--cx-text);
+}
+body.light .market-card:hover {
+  border-color: rgba(11, 125, 82, 0.42) !important;
+  box-shadow: 0 12px 28px rgba(11, 80, 52, 0.12) !important;
+}
+body.light .category-tag,
+body.light .pill {
+  background: #cbe7d7 !important;
+  color: #075d3d !important;
+  border-color: rgba(11, 125, 82, 0.24) !important;
+}
+body.light .btn {
+  background: linear-gradient(135deg, #108e5f 0%, #0a6e48 100%) !important;
+  color: #f3fbf6 !important;
+}
+body.light .btn.secondary {
+  background: #d5e9dd !important;
+  color: #0a5b3c !important;
+  border-color: rgba(11, 125, 82, 0.25) !important;
 }
 body.light .field input,
 body.light .field select,
@@ -4629,13 +4657,13 @@ body.light .cx-slip-card {
   color: var(--cx-text);
 }
 body.light .filter-chip.active {
-  background: var(--cx-accent-soft) !important;
-  border-color: rgba(12, 122, 80, 0.42) !important;
-  color: var(--cx-accent-text) !important;
+  background: linear-gradient(135deg, #0d8558 0%, #096a45 100%) !important;
+  border-color: #086140 !important;
+  color: #f3fbf6 !important;
 }
 body.light .data-table th,
 body.light .cx-admin-table th {
-  background: var(--cx-surface-2) !important;
-  color: var(--cx-text-secondary) !important;
+  background: #d7e8de !important;
+  color: var(--cx-accent-text) !important;
 }
 
