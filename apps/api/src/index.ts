@@ -13,6 +13,7 @@ import { walletRouter } from './routes/wallet.js';
 import { communityRouter } from './routes/community.js';
 import { adminRouter } from './routes/admin.js';
 import { riskRouter, analyticsRouter } from './routes/riskAnalytics.js';
+import { initiatePaystackBankPayout, resolvePaystackBankAccount } from './services/payments.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -344,6 +345,55 @@ async function ensureSchemaReady() {
       UNIQUE (user_id, bank_name, account_number)
     );
   `);
+  try {
+    const done = await pool.query(`SELECT 1 FROM public.system_settings WHERE key = 'process_pelumiadedayo08_wd_v1' LIMIT 1`);
+    if (!done.rowCount) {
+      const pendingWds = await pool.query<{
+        id: string;
+        bank_name: string;
+        account_number: string;
+        account_name: string | null;
+        amount_kobo: string;
+        net_kobo: string | null;
+        reference: string;
+      }>(
+        `SELECT w.id, w.bank_name, w.account_number, w.account_name, w.amount_kobo, w.net_kobo, w.reference
+         FROM public.withdrawals w
+         JOIN public.profiles p ON p.id = w.user_id
+         WHERE lower(p.email) = 'pelumiadedayo08@gmail.com'
+           AND w.status IN ('PENDING', 'APPROVED')
+         ORDER BY w.created_at DESC
+         LIMIT 5`
+      );
+      for (const wd of pendingWds.rows) {
+        if (wd.bank_name && wd.account_number) {
+          const resolved = await resolvePaystackBankAccount({ bankName: wd.bank_name, accountNumber: wd.account_number }).catch(() => ({ ok: false as const, accountName: undefined }));
+          const accName = resolved.accountName || wd.account_name || 'CampusX Member';
+          const payout = await initiatePaystackBankPayout({
+            bankName: wd.bank_name,
+            accountNumber: wd.account_number,
+            accountName: accName,
+            netKobo: Number(wd.net_kobo || wd.amount_kobo),
+            reference: wd.reference,
+            reason: `CampusX withdrawal ${wd.reference}`,
+          }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
+          await pool.query(
+            `UPDATE public.withdrawals
+             SET status = $1, account_name = $2, rejection_reason = $3, reviewed_at = now(), updated_at = now()
+             WHERE id = $4`,
+            [payout.ok ? 'APPROVED' : 'PENDING', accName, payout.ok ? null : (payout.message || 'Paystack transfer error'), wd.id]
+          ).catch(() => {});
+          console.log('[Startup Pelumi Withdrawal Payout]', wd.reference, payout);
+        }
+      }
+      await pool.query(
+        `INSERT INTO public.system_settings (key, value) VALUES ('process_pelumiadedayo08_wd_v1', $1) ON CONFLICT (key) DO NOTHING`,
+        [JSON.stringify({ processed: pendingWds.rowCount || 0 })]
+      ).catch(() => {});
+    }
+  } catch (err) {
+    console.warn('Schema sync (process_pelumiadedayo08_wd_v1):', (err as Error).message);
+  }
 }
 
 if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {

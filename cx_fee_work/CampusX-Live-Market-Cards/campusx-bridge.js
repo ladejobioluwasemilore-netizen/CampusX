@@ -881,6 +881,7 @@
             bank: w.bank_name,
             accountNumber: w.account_number,
             recipientName: w.account_name,
+            rejectionReason: w.rejection_reason || '',
             accountVerificationStatus: 'Verified',
             reference: w.reference,
             date: w.created_at,
@@ -891,6 +892,7 @@
           else transactions.unshift(entry);
         });
         if (typeof persist === 'function') persist();
+        safeRenderIfIdle(true);
       }
       if (wdSet) {
         window.__cxWithdrawalSettings = wdSet;
@@ -2303,12 +2305,28 @@
       const txIdMatch = txEl?.textContent?.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
       const token = await getToken();
       if (token && txIdMatch) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         const decision = wdDecisionBtn.dataset.withdrawalDecision === 'approve' ? 'APPROVE' : 'REJECT';
+        wdDecisionBtn.disabled = true;
         apiCall('/api/admin/withdrawals/' + txIdMatch[0], {
           method: 'PATCH',
           body: JSON.stringify({ decision })
-        }, token).then(() => syncAdminUsersFromBackend(token)).catch(err => showMsg(err.message));
+        }, token).then(res => {
+          if (typeof closeModal === 'function') closeModal();
+          syncAdminUsersFromBackend(token);
+          syncWalletFromBackend(token, true);
+          if (decision === 'APPROVE') {
+            showMsg(res?.payout?.ok ? 'Withdrawal approved & sent to bank!' : ('Withdrawal approved · Paystack: ' + (res?.payout?.message || 'queued')));
+          } else {
+            showMsg('Withdrawal rejected & refunded to wallet.');
+          }
+        }).catch(err => {
+          wdDecisionBtn.disabled = false;
+          showMsg(err.message);
+        });
       }
+      return;
     }
 
     const pageNav = e.target.closest('[data-page="admin"]');
