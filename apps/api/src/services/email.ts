@@ -24,9 +24,15 @@ function renderEmailShell(title: string, eyebrow: string, bodyHtml: string): str
 <body style="margin:0;padding:24px;background:#eef3ef;font-family:Arial,Helvetica,sans-serif;color:#162920;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;margin:0 auto;background:#ffffff;border-radius:18px;border:1px solid #d5e2da;overflow:hidden;">
     <tr>
-      <td style="padding:24px 28px;background:linear-gradient(135deg,#132c22,#1a4635);color:#f3faf5;">
-        <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#7ee0b4;font-weight:700;">${escapeHtml(eyebrow)}</div>
-        <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;color:#ffffff;">${escapeHtml(title)}</h1>
+      <td style="padding:24px 28px;background:linear-gradient(135deg,#11161b,#172427);color:#eef3f6;">
+        <table role="presentation" cellspacing="0" cellpadding="0" style="margin-bottom:14px;">
+          <tr>
+            <td style="width:34px;height:34px;border-radius:10px;background:#2ec48a;color:#082b27;text-align:center;font-weight:800;font-size:18px;line-height:34px;">X</td>
+            <td style="padding-left:10px;font-size:17px;font-weight:800;color:#eef3f6;letter-spacing:-0.3px;">Campus<span style="color:#56e2ad;">X</span></td>
+          </tr>
+        </table>
+        <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#56e2ad;font-weight:700;">${escapeHtml(eyebrow)}</div>
+        <h1 style="margin:6px 0 0;font-size:21px;line-height:1.3;color:#ffffff;">${escapeHtml(title)}</h1>
       </td>
     </tr>
     <tr>

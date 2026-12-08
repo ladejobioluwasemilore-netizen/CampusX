@@ -1,0 +1,17 @@
+{
+  "name": "CampusX — Campus Prediction Market",
+  "short_name": "CampusX",
+  "description": "Explore university events, collegiate debates, sports, and interactive YES/NO campus prediction markets.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#11161b",
+  "theme_color": "#11161b",
+  "icons": [
+    {
+      "src": "assets/campusx.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
