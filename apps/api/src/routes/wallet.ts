@@ -216,10 +216,64 @@ walletRouter.post('/webhooks/paystack', express.raw({ type: 'application/json' }
   }
 
   const payload = Buffer.isBuffer(req.body) ? JSON.parse(req.body.toString('utf8')) : req.body;
+  const eventType = String(payload?.event || '');
   const eventId = String(payload?.data?.id || payload?.data?.reference || '');
   const reference = String(payload?.data?.reference || '');
 
-  if (payload?.event !== 'charge.success' || !reference) {
+  if (['transfer.success', 'transfer.failed', 'transfer.reversed'].includes(eventType) && reference) {
+    await withTransaction(async (client) => {
+      const evtIns = await client.query(
+        `INSERT INTO public.payment_events (provider, event_type, external_event_id, reference, signature_valid, payload, processed)
+         VALUES ('PAYSTACK', $1, $2, $3, true, $4, true)
+         ON CONFLICT (provider, external_event_id) DO NOTHING RETURNING id`,
+        [eventType, `${eventType}:${eventId || reference}`, reference, JSON.stringify(payload)]
+      );
+      if (!evtIns.rowCount) return;
+
+      const wRes = await client.query<{ id: string; user_id: string; amount_kobo: string; status: string }>(
+        `SELECT id, user_id, amount_kobo, status FROM public.withdrawals WHERE reference = $1 FOR UPDATE`,
+        [reference]
+      );
+      if (!wRes.rowCount) return;
+      const wd = wRes.rows[0];
+      if (['COMPLETED', 'REJECTED', 'FAILED'].includes(wd.status)) return;
+
+      if (eventType === 'transfer.success') {
+        await client.query(
+          `UPDATE public.withdrawals SET status = 'COMPLETED', rejection_reason = NULL, updated_at = now() WHERE id = $1`,
+          [wd.id]
+        );
+        await client.query(
+          `INSERT INTO public.notifications (user_id, title, message, type) VALUES ($1, 'Withdrawal Completed', $2, 'WITHDRAWAL')`,
+          [wd.user_id, `Your withdrawal ${reference} has been sent to your bank account.`]
+        );
+      } else {
+        await client.query(
+          `UPDATE public.withdrawals SET status = 'FAILED', rejection_reason = $1, updated_at = now() WHERE id = $2`,
+          [String(payload?.data?.reason || eventType), wd.id]
+        );
+        await postLedgerEntry({
+          client,
+          userId: wd.user_id,
+          entryType: 'WITHDRAWAL_RELEASE',
+          direction: 'CREDIT',
+          amountKobo: Number(wd.amount_kobo),
+          reference,
+          idempotencyKey: `wd_refund:${wd.id}`,
+          metadata: { reason: eventType },
+        });
+        await client.query(
+          `INSERT INTO public.notifications (user_id, title, message, type) VALUES ($1, 'Withdrawal Failed & Refunded', $2, 'WITHDRAWAL')`,
+          [wd.user_id, `Your withdrawal ${reference} failed and was refunded to your wallet.`]
+        );
+      }
+    });
+    broadcastGlobalSync('WALLET_UPDATED');
+    res.status(200).json({ received: true });
+    return;
+  }
+
+  if (eventType !== 'charge.success' || !reference) {
     res.status(200).json({ received: true });
     return;
   }
