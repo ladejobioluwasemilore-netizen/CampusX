@@ -23,5 +23,11 @@ services:
         sync: false
       - key: SUPER_ADMIN_EMAILS
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: CampusX <noreply@campusx.site>
+      - key: APP_URL
+        value: https://campusx.site
       - key: ALLOWED_ORIGINS
         sync: false
