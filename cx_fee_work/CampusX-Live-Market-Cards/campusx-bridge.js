@@ -283,6 +283,8 @@
         window.__cxSyncingMarkets = false;
         if (document.querySelector('.cx-skeleton-card') && typeof render === 'function') render();
       }
+      const syncPill = document.querySelector('#cxSyncPill span');
+      if (syncPill) syncPill.textContent = 'Synced ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
   }
 
