@@ -328,27 +328,37 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       direction: 'DEBIT',
       amountKobo,
       reference: ref,
-      idempotencyKey: req.headers['idempotency-key'] ? `wd:${req.headers['idempotency-key']}` : null,
+      idempotencyKey: req.headers['idempotency-key'] ? `wd:${req.user!.id}:${req.headers['idempotency-key']}` : null,
       metadata: { bankName: d.bankName, accountNumber: d.accountNumber, feeKobo, netKobo },
     });
 
-    const wSettingsRes = await client.query<{ value: { mode?: string; autoUntil?: string | null } }>(
-      `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
-    );
-    const wCfg = wSettingsRes.rows[0]?.value;
+    let wCfg: { mode?: string; autoUntil?: string | null } | undefined;
+    await client.query(`SAVEPOINT sp_wd_settings`);
+    try {
+      const wSettingsRes = await client.query<{ value: { mode?: string; autoUntil?: string | null } }>(
+        `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
+      );
+      wCfg = wSettingsRes.rows[0]?.value;
+      if (wCfg?.mode === 'AUTO' && wCfg.autoUntil && new Date(wCfg.autoUntil) <= new Date()) {
+        await client.query(
+          `UPDATE public.system_settings SET value = '{"mode":"MANUAL","autoUntil":null}'::jsonb, updated_at = now() WHERE key = 'withdrawal_approval_mode'`
+        );
+      }
+      await client.query(`RELEASE SAVEPOINT sp_wd_settings`);
+    } catch {
+      await client.query(`ROLLBACK TO SAVEPOINT sp_wd_settings`);
+    }
     const isAutoActive =
       wCfg?.mode === 'AUTO' && (!wCfg.autoUntil || new Date(wCfg.autoUntil) > new Date());
-    if (wCfg?.mode === 'AUTO' && wCfg.autoUntil && new Date(wCfg.autoUntil) <= new Date()) {
-      await client.query(
-        `UPDATE public.system_settings SET value = '{"mode":"MANUAL","autoUntil":null}'::jsonb, updated_at = now() WHERE key = 'withdrawal_approval_mode'`
-      );
-    }
     const wStatus = isAutoActive ? 'APPROVED' : 'PENDING';
+    const provider = env.PAYMENTS_MODE === 'live' ? 'PAYSTACK' : 'SANDBOX';
+    const maskedAcc = d.accountNumber.length >= 4 ? `******${d.accountNumber.slice(-4)}` : d.accountNumber;
+    const accName = d.accountName || req.user!.fullName || 'CampusX Member';
 
     await client.query(
-      `INSERT INTO public.withdrawals (user_id, wallet_id, bank_name, account_number, account_name, amount_kobo, fee_kobo, net_kobo, reference, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [req.user!.id, w.id, d.bankName, d.accountNumber, d.accountName || req.user!.fullName, amountKobo, feeKobo, netKobo, ref, wStatus]
+      `INSERT INTO public.withdrawals (user_id, wallet_id, provider, bank_name, account_number, account_number_masked, account_name, amount_kobo, fee_kobo, net_kobo, reference, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [req.user!.id, w.id, provider, d.bankName, d.accountNumber, maskedAcc, accName, amountKobo, feeKobo, netKobo, ref, wStatus]
     );
 
     return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo, status: wStatus };
