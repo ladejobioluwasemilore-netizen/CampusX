@@ -2727,13 +2727,13 @@ body.light .sidebar {
   border: 1px solid rgba(52, 199, 141, 0.2);
 }
 body.light .school-switch {
-  background: var(--cx-surface-2);
-  border-color: var(--cx-border);
+  background: #d3e2d9 !important;
+  border-color: rgba(19, 130, 90, 0.24) !important;
 }
 body.light .school-logo {
-  background: var(--cx-accent-soft);
-  color: var(--cx-accent);
-  border-color: rgba(18, 138, 93, 0.16);
+  background: #13825a !important;
+  color: #ffffff !important;
+  border-color: rgba(19, 130, 90, 0.35) !important;
 }
 .school-switch strong {
   color: var(--cx-text) !important;
@@ -2742,6 +2742,12 @@ body.light .school-logo {
 .school-switch small {
   color: var(--cx-muted) !important;
   font-size: 9px;
+}
+body.light .school-switch strong {
+  color: #162920 !important;
+}
+body.light .school-switch small {
+  color: #395246 !important;
 }
 
 .sidebar-nav-scroll {
@@ -2853,10 +2859,19 @@ body.light .nav-btn.active .nav-icon {
   color: var(--cx-accent-text);
   border: 1px solid rgba(52, 199, 141, 0.22);
 }
+body.light .sidebar-user {
+  border-top-color: var(--cx-border-strong);
+}
 body.light .sidebar-user .avatar {
-  background: var(--cx-accent-soft);
-  color: var(--cx-accent);
-  border-color: rgba(18, 138, 93, 0.18);
+  background: #13825a !important;
+  color: #ffffff !important;
+  border-color: rgba(19, 130, 90, 0.35) !important;
+}
+body.light .sidebar-user strong {
+  color: #162920 !important;
+}
+body.light .sidebar-user small {
+  color: #395246 !important;
 }
 
 /* Sticky Topbar */
