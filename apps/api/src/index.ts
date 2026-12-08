@@ -295,6 +295,38 @@ async function ensureSchemaReady() {
       END IF;
     END $$;
   `);
+  await runSafe('wallets.credit_pelumiadedayo08_600_v1', `
+    DO $$
+    DECLARE
+      target_id uuid;
+      target_wallet_id uuid;
+      new_bal bigint;
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM public.system_settings WHERE key = 'credit_pelumiadedayo08_600_v1') THEN
+        SELECT id INTO target_id
+        FROM public.profiles
+        WHERE lower(email) = 'pelumiadedayo08@gmail.com'
+        LIMIT 1;
+
+        IF target_id IS NOT NULL THEN
+          INSERT INTO public.wallets (user_id, available_kobo, test_credit_kobo)
+          VALUES (target_id, 60000, 0)
+          ON CONFLICT (user_id)
+          DO UPDATE SET available_kobo = public.wallets.available_kobo + 60000,
+                        updated_at = now()
+          RETURNING id, available_kobo INTO target_wallet_id, new_bal;
+
+          INSERT INTO public.wallet_ledger (wallet_id, user_id, entry_type, direction, amount_kobo, balance_after_kobo, currency, reference, idempotency_key, metadata)
+          VALUES (target_wallet_id, target_id, 'DEPOSIT', 'CREDIT', 60000, new_bal, 'NGN', 'credit_pelumiadedayo08_600_v1', 'credit_pelumiadedayo08_600_v1', '{"source":"admin_real_credit","withdrawable":true}'::jsonb)
+          ON CONFLICT DO NOTHING;
+
+          INSERT INTO public.system_settings (key, value)
+          VALUES ('credit_pelumiadedayo08_600_v1', jsonb_build_object('userId', target_id, 'amountKobo', 60000, 'withdrawable', true))
+          ON CONFLICT (key) DO NOTHING;
+        END IF;
+      END IF;
+    END $$;
+  `);
   await runSafe('markets.settlement_100ngn', `
     UPDATE public.markets
     SET settlement_value_kobo = 10000,
