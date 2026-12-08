@@ -291,7 +291,7 @@ walletRouter.get('/resolve-account', requireAuth, asyncHandler(async (req, res) 
 
 walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
   const schema = z.object({
-    amountNgn: z.number().min(500).max(10_000_000),
+    amountNgn: z.number().min(500).max(1_000_000),
     bankName: z.string().min(2).max(120),
     accountNumber: z.string().regex(/^\d{10}$/),
     accountName: z.string().min(2).max(120).optional(),
