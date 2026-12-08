@@ -1303,7 +1303,21 @@
       if (typeof closeModal === 'function') closeModal();
       if (typeof persist === 'function') persist();
       if (typeof render === 'function') render();
-      showMsg('Withdrawal submitted · ' + res.reference);
+      const balAfter = Number(res.balanceAfterKobo || 0) / 100;
+      if (typeof openMoneySuccessCard === 'function') {
+        openMoneySuccessCard({
+          type: 'withdrawal',
+          title: 'Withdrawal Submitted',
+          subtitle: 'Your bank payout request has been submitted.',
+          amount: Number(payload.amountNgn || 0),
+          reference: res.reference || '',
+          destination: `${payload.bankName || 'Bank'} · ${payload.accountNumber || ''}`,
+          statusLabel: 'Processing',
+          balanceAfter: balAfter
+        });
+      } else {
+        showMsg('Withdrawal submitted · ' + res.reference);
+      }
     };
     window.__cxSlipBuy = async function (walletPin) {
       const token = await getToken();
@@ -2401,7 +2415,22 @@
           }
           if (typeof persist === 'function') persist();
           if (typeof render === 'function') render();
-          showMsg(res.alreadyCredited ? 'Deposit already verified.' : 'Paystack deposit verified and credited!');
+          const balAfter = Number(res.balanceAfterKobo || 0) / 100;
+          const depAmt = Number(res.amountKobo || res.amount_kobo || 0) / 100;
+          if (typeof openMoneySuccessCard === 'function' && !res.alreadyCredited) {
+            openMoneySuccessCard({
+              type: 'deposit',
+              title: 'Deposit Successful',
+              subtitle: 'Your Paystack payment has been verified and credited.',
+              amount: depAmt || balAfter,
+              reference: payRef,
+              destination: 'Paystack Checkout',
+              statusLabel: 'Credited',
+              balanceAfter: balAfter
+            });
+          } else {
+            showMsg(res.alreadyCredited ? 'Deposit already verified.' : 'Paystack deposit verified and credited!');
+          }
           history.replaceState(null, '', window.location.pathname);
         })
         .catch(err => showMsg(err.message));

@@ -3774,6 +3774,88 @@ body.light .cx-pin-error {
   justify-content: space-between;
   gap: 10px;
 }
+
+/* Money Success Card */
+@keyframes cxSuccessPop {
+  0% { transform: scale(0.72); opacity: 0; }
+  65% { transform: scale(1.07); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes cxSuccessRing {
+  0% { transform: scale(0.9); opacity: 0.65; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+.cx-success-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 8px 4px 4px;
+}
+.cx-success-emblem {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #19a370, #127852);
+  color: #ffffff;
+  box-shadow: 0 14px 32px rgba(19, 130, 90, 0.34);
+  animation: cxSuccessPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cx-success-emblem::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid rgba(52, 199, 141, 0.55);
+  animation: cxSuccessRing 1.5s ease-out infinite;
+}
+.cx-success-emblem.is-withdrawal {
+  background: linear-gradient(135deg, #25967e, #165e53);
+}
+.cx-success-amount {
+  font: 800 30px/1.15 Manrope, sans-serif;
+  letter-spacing: -0.02em;
+  color: var(--cx-accent-text, #43d6a2);
+}
+.cx-success-details {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--cx-surface-2, rgba(255,255,255,0.04));
+  border: 1px solid var(--cx-border, rgba(255,255,255,0.1));
+  text-align: left;
+}
+.cx-success-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.cx-success-row span {
+  color: var(--cx-muted);
+}
+.cx-success-row strong {
+  color: var(--cx-text);
+  font-weight: 700;
+  text-align: right;
+  word-break: break-word;
+}
+.cx-success-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 4px;
+}
 @keyframes cxLiquidGlassPop {
   0% { transform: scale(0.92); }
   55% { transform: scale(1.05); }
