@@ -1334,6 +1334,26 @@ body.light .app-shell{background:radial-gradient(ellipse at 80% -12%,rgba(31,185
 @media(max-width:560px){.welcome-screen{padding:18px 14px max(20px,env(safe-area-inset-bottom))}.welcome-content{padding:24px 18px;border-radius:24px}.welcome-brand{margin-bottom:20px}.welcome-emblem-wrap{width:92px;height:92px;margin:20px auto 16px}.welcome-emblem{width:74px;height:74px}.welcome-content h1{font-size:32px}.welcome-content p{font-size:12px}.welcome-load-steps{font-size:9px;gap:6px}.welcome-footer{font-size:7px;letter-spacing:.65px}}
 @media(prefers-reduced-motion:reduce){.welcome-status-dot,.welcome-emblem-ring,.welcome-orbit{animation:none}.welcome-progress i{width:100%}}
 
+.modal.cx-confirm-email-modal{width:min(460px,calc(100vw - 28px));background:#ffffff!important;color:#0f2e22!important;border:1px solid #cce6d7!important;box-shadow:0 28px 80px rgba(10,48,32,.2)!important;text-align:center}
+.modal.cx-confirm-email-modal .modal-close{background:#eef8f2!important;color:#13825a!important;border:1px solid #cce6d7!important}
+.cx-confirm-email-card{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:10px 4px 4px;margin:0 auto}
+.cx-confirm-emblem{position:relative;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#19a370,#13825a);color:#ffffff!important;box-shadow:0 14px 32px rgba(19,130,90,.28);animation:cxSuccessPop .42s cubic-bezier(.22,1,.36,1)}
+.cx-confirm-emblem::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid rgba(25,163,112,.38);animation:cxSuccessRing 1.6s ease-out infinite}
+.cx-confirm-pill{display:inline-flex;align-items:center;justify-content:center;padding:5px 14px;border-radius:999px;background:#e8f7f0;color:#13825a;border:1px solid #bfe4d0;font-size:11px;font-weight:800;letter-spacing:.03em}
+.cx-confirm-eyebrow{font-size:10px;font-weight:800;letter-spacing:1.4px;color:#19a370!important;text-transform:uppercase}
+.cx-confirm-email-card h2{margin:0;font-size:24px;line-height:1.2;color:#0f2e22!important;text-align:center}
+.cx-confirm-sub{max-width:360px;margin:0 auto;font-size:13.5px;line-height:1.6;color:#416353!important;text-align:center}
+.cx-confirm-sub b{color:#0f2e22!important;font-weight:800}
+.cx-confirm-details{width:100%;display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:16px;background:#f4fbf7!important;border:1px solid #d2eadc!important;margin-top:2px}
+.cx-confirm-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
+.cx-confirm-row span{color:#507362!important;font-weight:600;flex-shrink:0}
+.cx-confirm-row strong{color:#0f2e22!important;font-weight:800;text-align:right;word-break:break-word}
+.cx-confirm-note{margin:0;font-size:12px;color:#557766!important;text-align:center}
+.cx-confirm-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.cx-confirm-resend{background:#ffffff!important;color:#13825a!important;border:1.5px solid #19a370!important;font-weight:800!important}
+.cx-confirm-resend:hover{background:#eef8f2!important}
+.cx-confirm-primary{background:linear-gradient(135deg,#19a370,#13825a)!important;color:#ffffff!important;border:1px solid #13825a!important;font-weight:800!important;box-shadow:0 10px 24px rgba(19,130,90,.24)}
+@media(max-width:480px){.cx-confirm-actions{grid-template-columns:1fr}}
 .cx-dash-tour-host{position:fixed;inset:0;z-index:1250;pointer-events:auto}
 .cx-dash-tour-spot{position:fixed;border-radius:18px;border:2px solid #2ec48a;box-shadow:0 0 0 9999px rgba(7,11,15,.76),0 0 28px rgba(46,196,138,.35);pointer-events:none;transition:all .26s cubic-bezier(.22,1,.36,1)}
 .cx-dash-tour-card{position:fixed;z-index:1252;padding:18px 20px;border-radius:20px;background:var(--cx-surface,#171e24);color:var(--cx-text,#eef3f6);border:1px solid rgba(86,226,173,.28);box-shadow:0 24px 64px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:10px;animation:cxSheetUp .24s cubic-bezier(.22,1,.36,1)}

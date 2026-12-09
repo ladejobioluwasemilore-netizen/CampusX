@@ -958,11 +958,11 @@ function openMoneySuccessCard({type='deposit',status='success',title='',subtitle
 function openEmailConfirmationCard({email='',username='',onResend=null}={}){
  const mailSvg='<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><polyline points="3 7 12 13 21 7"/></svg>';
  const rows=[
-  email?`<div class="cx-success-row"><span>Sent to</span><strong>${esc(email)}</strong></div>`:'',
-  username?`<div class="cx-success-row"><span>Account</span><strong>@${esc(username)}</strong></div>`:'',
-  `<div class="cx-success-row"><span>Action needed</span><strong>Click the link in your email</strong></div>`
+  email?`<div class="cx-confirm-row"><span>Sent to</span><strong>${esc(email)}</strong></div>`:'',
+  username?`<div class="cx-confirm-row"><span>Account</span><strong>@${esc(username)}</strong></div>`:'',
+  `<div class="cx-confirm-row"><span>Action needed</span><strong>Click the link in your email</strong></div>`
  ].filter(Boolean).join('');
- modal(`<div class="cx-success-card is-success"><div class="cx-success-emblem">${mailSvg}</div><span class="cx-tx-status-pill is-success">Verification Link Sent</span><div class="eyebrow">CAMPUSX · CONFIRM YOUR EMAIL</div><h2 style="margin:0">Check your inbox</h2><p style="margin:0">We sent a confirmation link to <b>${esc(email||'your email')}</b>. Click the link in your mail to verify your account and continue.</p>${rows?`<div class="cx-success-details">${rows}</div>`:''}<p style="margin:0;font-size:12px;opacity:.78">Can't find it? Check your Spam or Promotions folder.</p><div class="cx-success-actions">${typeof onResend==='function'?'<button type="button" class="btn secondary" id="cxResendConfirmBtn">Resend Link</button>':''}<button type="button" class="btn" id="cxConfirmLoginBtn">Continue to Sign In</button></div></div>`,'money-flow-modal');
+ modal(`<div class="cx-confirm-email-card"><div class="cx-confirm-emblem">${mailSvg}</div><span class="cx-confirm-pill">Verification Link Sent</span><div class="cx-confirm-eyebrow">CAMPUSX · CONFIRM YOUR EMAIL</div><h2>Check your inbox</h2><p class="cx-confirm-sub">We sent a confirmation link to <b>${esc(email||'your email')}</b>. Click the link in your mail to verify your account and continue.</p>${rows?`<div class="cx-confirm-details">${rows}</div>`:''}<p class="cx-confirm-note">Can't find it? Check your Spam or Promotions folder.</p><div class="cx-confirm-actions">${typeof onResend==='function'?'<button type="button" class="btn secondary cx-confirm-resend" id="cxResendConfirmBtn">Resend Link</button>':''}<button type="button" class="btn cx-confirm-primary" id="cxConfirmLoginBtn">Continue to Sign In</button></div></div>`,'money-flow-modal cx-confirm-email-modal');
  const resendBtn=$('#cxResendConfirmBtn');
  if(resendBtn&&typeof onResend==='function'){
   resendBtn.addEventListener('click',async()=>{
