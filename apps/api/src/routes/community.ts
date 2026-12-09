@@ -373,3 +373,43 @@ communityRouter.delete('/price-alerts/:id', requireAuth, asyncHandler(async (req
   await pool.query(`DELETE FROM public.price_alerts WHERE id = $1 AND user_id = $2`, [req.params.id, req.user!.id]);
   res.json({ ok: true });
 }));
+
+communityRouter.get('/referrals', requireAuth, asyncHandler(async (req, res) => {
+  const q = await pool.query(
+    `SELECT r.id, r.status, r.reward_kobo, r.created_at, p.full_name, p.username
+     FROM public.referrals r
+     JOIN public.profiles p ON p.id = r.referred_user_id
+     WHERE r.referrer_id = $1
+     ORDER BY r.created_at DESC
+     LIMIT 50`,
+    [req.user!.id]
+  );
+  res.json({
+    referrals: q.rows,
+    totalCount: q.rowCount || 0,
+    totalRewardKobo: q.rows.reduce((s, r) => s + Number(r.reward_kobo || 0), 0),
+  });
+}));
+
+communityRouter.post('/referrals/claim', requireAuth, asyncHandler(async (req, res) => {
+  const code = String(req.body?.code || '').trim().replace(/^@/, '').toLowerCase();
+  if (!code) {
+    res.status(400).json({ error: 'Referral code is required' });
+    return;
+  }
+  const refUser = await pool.query<{ id: string }>(
+    `SELECT id FROM public.profiles WHERE lower(username) = $1 AND id <> $2 LIMIT 1`,
+    [code, req.user!.id]
+  );
+  if (!refUser.rowCount) {
+    res.status(404).json({ error: 'Referrer not found' });
+    return;
+  }
+  await pool.query(
+    `INSERT INTO public.referrals (referrer_id, referred_user_id, status)
+     VALUES ($1, $2, 'QUALIFIED')
+     ON CONFLICT (referred_user_id) DO NOTHING`,
+    [refUser.rows[0].id, req.user!.id]
+  );
+  res.json({ ok: true });
+}));

@@ -1467,6 +1467,64 @@
       });
       return res?.quote || null;
     };
+    window.__cxFetchMarketTrades = async function (marketId) {
+      if (!UUID_RE.test(marketId || '')) return [];
+      const res = await apiCall('/api/markets/' + encodeURIComponent(marketId) + '/trades', { method: 'GET' });
+      return Array.isArray(res?.trades) ? res.trades : [];
+    };
+    window.__cxFetchPortfolioHistory = async function () {
+      const token = await getToken();
+      if (!token) return [];
+      const res = await apiCall('/api/trades/portfolio/history', { method: 'GET' }, token);
+      return Array.isArray(res?.points) ? res.points : [];
+    };
+    window.__cxFetchLimitOrders = async function () {
+      const token = await getToken();
+      if (!token) return [];
+      const res = await apiCall('/api/trades/limit-orders', { method: 'GET' }, token);
+      window.__cxLimitOrders = Array.isArray(res?.orders) ? res.orders : [];
+      return window.__cxLimitOrders;
+    };
+    window.__cxCreateLimitOrder = async function (payload) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in first.');
+      const res = await apiCall('/api/trades/limit-orders', { method: 'POST', body: JSON.stringify(payload) }, token);
+      await window.__cxFetchLimitOrders();
+      return res?.order;
+    };
+    window.__cxCancelLimitOrder = async function (id) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in first.');
+      await apiCall('/api/trades/limit-orders/' + encodeURIComponent(id), { method: 'DELETE' }, token);
+      await window.__cxFetchLimitOrders();
+    };
+    window.__cxFetchBeneficiaries = async function () {
+      const token = await getToken();
+      if (!token) return [];
+      const res = await apiCall('/api/wallet/beneficiaries', { method: 'GET' }, token);
+      return Array.isArray(res?.beneficiaries) ? res.beneficiaries : [];
+    };
+    window.__cxFetchReferrals = async function () {
+      const token = await getToken();
+      if (!token) return { referrals: [], totalCount: 0, totalRewardKobo: 0 };
+      const res = await apiCall('/api/community/referrals', { method: 'GET' }, token);
+      window.__cxReferrals = res;
+      return res;
+    };
+    try {
+      const refQ = new URLSearchParams(window.location.search).get('ref');
+      if (refQ) localStorage.setItem('cx_pending_ref', refQ);
+      const pendingRef = localStorage.getItem('cx_pending_ref');
+      if (pendingRef) {
+        getToken().then(tok => {
+          if (tok) {
+            apiCall('/api/community/referrals/claim', { method: 'POST', body: JSON.stringify({ code: pendingRef }) }, tok)
+              .then(() => localStorage.removeItem('cx_pending_ref'))
+              .catch(() => {});
+          }
+        });
+      }
+    } catch {}
     window.__cxSyncCreatorWallet = async function (force) {
       return syncCreatorWalletFromBackend(null, force);
     };

@@ -487,3 +487,78 @@ tradesRouter.delete('/portfolio/:id', requireAuth, asyncHandler(async (req, res)
   await pool.query(`DELETE FROM public.market_positions WHERE id = $1 AND user_id = $2`, [posId, req.user!.id]);
   res.json({ ok: true });
 }));
+
+tradesRouter.get('/portfolio/history', requireAuth, asyncHandler(async (req, res) => {
+  const q = await pool.query<{
+    id: string;
+    side: string;
+    net_amount_kobo: string;
+    created_at: string;
+  }>(
+    `SELECT id, side, net_amount_kobo, created_at
+     FROM public.trades
+     WHERE user_id = $1
+     ORDER BY created_at ASC
+     LIMIT 200`,
+    [req.user!.id]
+  );
+  let cumulativeNgn = 0;
+  const points = q.rows.map((r) => {
+    const amt = Number(r.net_amount_kobo || 0) / 100;
+    cumulativeNgn += r.side === 'SELL' ? amt : -amt;
+    return { t: r.created_at, valueNgn: Number(Math.max(0, cumulativeNgn).toFixed(2)) };
+  });
+  res.json({ points });
+}));
+
+tradesRouter.get('/limit-orders', requireAuth, asyncHandler(async (req, res) => {
+  const q = await pool.query(
+    `SELECT lo.id, lo.market_id, m.title AS market_title, lo.outcome_id, mo.label AS outcome_label,
+            lo.side, lo.shares, lo.target_price, lo.status, lo.created_at
+     FROM public.limit_orders lo
+     JOIN public.markets m ON m.id = lo.market_id
+     JOIN public.market_outcomes mo ON mo.id = lo.outcome_id
+     WHERE lo.user_id = $1
+     ORDER BY lo.created_at DESC
+     LIMIT 50`,
+    [req.user!.id]
+  );
+  res.json({ orders: q.rows });
+}));
+
+tradesRouter.post('/limit-orders', requireAuth, asyncHandler(async (req, res) => {
+  const schema = z.object({
+    marketId: z.string().uuid(),
+    outcomeId: z.string().uuid(),
+    side: z.enum(['BUY', 'SELL']),
+    shares: z.number().positive().max(100_000),
+    targetPrice: z.number().gt(0).lt(1),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid limit order parameters' });
+    return;
+  }
+  const { marketId, outcomeId, side, shares, targetPrice } = parsed.data;
+  const q = await pool.query(
+    `INSERT INTO public.limit_orders (user_id, market_id, outcome_id, side, shares, target_price)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING *`,
+    [req.user!.id, marketId, outcomeId, side, shares, targetPrice]
+  );
+  res.status(201).json({ ok: true, order: q.rows[0] });
+}));
+
+tradesRouter.delete('/limit-orders/:id', requireAuth, asyncHandler(async (req, res) => {
+  const q = await pool.query(
+    `UPDATE public.limit_orders SET status = 'CANCELLED', updated_at = now()
+     WHERE id = $1 AND user_id = $2 AND status = 'OPEN'
+     RETURNING id`,
+    [req.params.id, req.user!.id]
+  );
+  if (!q.rowCount) {
+    res.status(404).json({ error: 'Open limit order not found' });
+    return;
+  }
+  res.json({ ok: true });
+}));

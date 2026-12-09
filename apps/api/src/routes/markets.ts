@@ -216,3 +216,19 @@ marketsRouter.post('/:id/quote', wrap(async (req, res) => {
     disclaimer: 'Market prices represent market-implied probabilities, not guaranteed predictions.',
   });
 }));
+
+marketsRouter.get('/:id/trades', wrap(async (req, res) => {
+  const q = await pool.query(
+    `SELECT t.id, t.side, t.shares, t.net_amount_kobo, t.price_after, t.created_at,
+            mo.label AS outcome_label, mo.code AS outcome_code,
+            COALESCE('@' || NULLIF(p.username, ''), split_part(p.full_name, ' ', 1), 'Member') AS user_handle
+     FROM public.trades t
+     JOIN public.market_outcomes mo ON mo.id = t.outcome_id
+     LEFT JOIN public.profiles p ON p.id = t.user_id
+     WHERE t.market_id = $1
+     ORDER BY t.created_at DESC
+     LIMIT 25`,
+    [req.params.id]
+  );
+  res.json({ trades: q.rows });
+}));
