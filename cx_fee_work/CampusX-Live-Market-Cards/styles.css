@@ -1353,10 +1353,11 @@ body.light .app-shell{background:radial-gradient(ellipse at 80% -12%,rgba(31,185
 .cx-confirm-resend{background:#ffffff!important;color:#13825a!important;border:1.5px solid #19a370!important;font-weight:800!important}
 .cx-confirm-resend:hover{background:#eef8f2!important}
 .cx-confirm-primary{background:linear-gradient(135deg,#19a370,#13825a)!important;color:#ffffff!important;border:1px solid #13825a!important;font-weight:800!important;box-shadow:0 10px 24px rgba(19,130,90,.24)}
-.cx-confirm-code-form{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
-.cx-confirm-code-input{width:100%;height:56px;border-radius:14px;border:1.5px solid #9fd8b9;background:#ffffff!important;color:#0f2e22!important;font-family:'Courier New',monospace;font-size:28px;font-weight:800;letter-spacing:10px;text-align:center;outline:none;transition:border-color .15s ease,box-shadow .15s ease}
-.cx-confirm-code-input:focus{border-color:#13825a;box-shadow:0 0 0 4px rgba(25,163,112,.16)}
-.cx-confirm-code-input::placeholder{color:#b6d5c4;letter-spacing:10px}
+.cx-confirm-code-form{width:100%;display:flex;flex-direction:column;align-items:center;gap:12px}
+.cx-otp-grid{width:100%;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;max-width:340px;margin:2px auto 0}
+.cx-otp-box{width:100%;height:54px;padding:0;border-radius:14px;border:1.5px solid #c5e3d2;background:#ffffff!important;color:#0f2e22!important;font-family:'Manrope','DM Sans',sans-serif;font-size:22px;font-weight:800;text-align:center;outline:none;transition:border-color .16s ease,box-shadow .16s ease,background .16s ease,transform .12s ease;font-variant-numeric:tabular-nums}
+.cx-otp-box:focus{border-color:#13825a;background:#f7fcf9!important;box-shadow:0 0 0 4px rgba(25,163,112,.16);transform:translateY(-1px)}
+.cx-otp-box.has-val{border-color:#19a370;background:#f2faf6!important}
 .cx-confirm-error{width:100%;padding:9px 12px;border-radius:10px;background:#eef8f2;border:1px solid #13825a;color:#0f2e22;font-size:12px;font-weight:700;text-align:center}
 @media(max-width:480px){.cx-confirm-actions{grid-template-columns:1fr}}
 .cx-dash-tour-host{position:fixed;inset:0;z-index:1250;pointer-events:auto}

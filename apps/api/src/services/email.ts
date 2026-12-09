@@ -85,9 +85,9 @@ export async function sendAutomatedEmail(params: {
   subject: string;
   html: string;
   text: string;
-}): Promise<void> {
+}): Promise<{ sent: boolean; status: 'SENT' | 'SKIPPED_NO_KEY' | 'FAILED'; error?: string }> {
   const recipient = String(params.to || '').trim().toLowerCase();
-  if (!recipient) return;
+  if (!recipient) return { sent: false, status: 'FAILED', error: 'Missing recipient email' };
 
   if (!env.RESEND_API_KEY) {
     console.info(`[Email Automation:${params.template}] Skipped (RESEND_API_KEY not configured) -> ${recipient} | ${params.subject}`);
@@ -98,7 +98,7 @@ export async function sendAutomatedEmail(params: {
       subject: params.subject,
       status: 'SKIPPED_NO_KEY',
     });
-    return;
+    return { sent: false, status: 'SKIPPED_NO_KEY', error: 'RESEND_API_KEY is not configured on the API server' };
   }
 
   try {
@@ -129,7 +129,7 @@ export async function sendAutomatedEmail(params: {
         status: 'FAILED',
         errorMessage: errMsg,
       });
-      return;
+      return { sent: false, status: 'FAILED', error: errMsg };
     }
 
     await logEmailAttempt({
@@ -140,6 +140,7 @@ export async function sendAutomatedEmail(params: {
       status: 'SENT',
       providerId: data?.id || null,
     });
+    return { sent: true, status: 'SENT' };
   } catch (err) {
     const errMsg = (err as Error)?.message || 'Unknown email error';
     console.warn(`[Email Automation:${params.template}] Error -> ${recipient}:`, errMsg);
@@ -151,6 +152,7 @@ export async function sendAutomatedEmail(params: {
       status: 'FAILED',
       errorMessage: errMsg,
     });
+    return { sent: false, status: 'FAILED', error: errMsg };
   }
 }
 
@@ -399,7 +401,7 @@ export async function sendSignupCodeEmail(params: {
   fullName: string;
   code: string;
   expiresMinutes?: number;
-}): Promise<void> {
+}): Promise<{ sent: boolean; status: 'SENT' | 'SKIPPED_NO_KEY' | 'FAILED'; error?: string }> {
   const mins = params.expiresMinutes ?? 10;
   const subject = `${params.code} is your CampusX verification code`;
   const html = renderEmailShell(
@@ -416,7 +418,7 @@ export async function sendSignupCodeEmail(params: {
   );
   const text = `Hi ${params.fullName || 'there'},\n\nYour CampusX verification code is: ${params.code}\n\nThis code expires in ${mins} minutes. Enter it on CampusX to confirm your account and continue.`;
 
-  await sendAutomatedEmail({
+  return sendAutomatedEmail({
     userId: params.userId,
     to: params.to,
     template: 'SIGNUP_CODE',

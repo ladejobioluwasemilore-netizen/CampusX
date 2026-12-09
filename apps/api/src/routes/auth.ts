@@ -241,13 +241,19 @@ async function issueSignupCode(userId: string, email: string, fullName: string):
     [userId, cleanEmail, fullName, codeHash]
   );
 
-  await sendSignupCodeEmail({
+  const delivery = await sendSignupCodeEmail({
     userId,
     to: cleanEmail,
     fullName,
     code,
     expiresMinutes: 10,
   });
+  if (!delivery.sent) {
+    throw Object.assign(
+      new Error(delivery.error || 'Could not send verification email. Check RESEND_API_KEY and domain verification.'),
+      { status: 502 }
+    );
+  }
 }
 
 const registerCodeSchema = z.object({
