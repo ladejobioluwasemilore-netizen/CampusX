@@ -12,7 +12,7 @@ function getSmtpTransporter(): nodemailer.Transporter | null {
       port,
       secure: port === 465,
       auth: {
-        user: env.SMTP_USER,
+        user: env.SMTP_USER.trim(),
         pass: env.SMTP_PASS.replace(/\s+/g, ''),
       },
     });
@@ -122,9 +122,9 @@ export async function sendAutomatedEmail(params: {
     return { sent: false, status: 'SKIPPED_NO_KEY', error: 'Email delivery not configured. Set SMTP_USER & SMTP_PASS (Gmail App Password) or RESEND_API_KEY on the API server.' };
   }
 
-  if (transporter && !env.RESEND_API_KEY) {
+  if (transporter) {
     try {
-      const smtpFrom = env.SMTP_FROM || `CampusX <${env.SMTP_USER}>`;
+      const smtpFrom = env.SMTP_FROM || `CampusX <${env.SMTP_USER.trim()}>`;
       const info = await transporter.sendMail({
         from: smtpFrom,
         to: recipient,

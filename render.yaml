@@ -31,6 +31,16 @@ services:
         sync: false
       - key: EMAIL_FROM
         value: CampusX <noreply@campusx.site>
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
       - key: APP_URL
         value: https://campusx.site
       - key: ALLOWED_ORIGINS
