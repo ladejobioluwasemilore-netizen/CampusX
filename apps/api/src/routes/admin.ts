@@ -876,6 +876,7 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       id: string;
       user_id: string;
       amount_kobo: string;
+      fee_kobo: string;
       net_kobo: string;
       bank_name: string;
       account_number: string;
@@ -883,7 +884,7 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       reference: string;
       status: string;
     }>(
-      `SELECT id, user_id, amount_kobo, net_kobo, bank_name, account_number, account_name, reference, status
+      `SELECT id, user_id, amount_kobo, fee_kobo, net_kobo, bank_name, account_number, account_name, reference, status
        FROM public.withdrawals WHERE id = $1 FOR UPDATE`,
       [withdrawalId]
     );
@@ -897,6 +898,18 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       `UPDATE public.withdrawals SET status = $1, reviewed_by = $2, reviewed_at = now(), rejection_reason = $3, updated_at = now() WHERE id = $4`,
       [nextStatus, req.user!.id, reason ?? null, withdrawalId]
     );
+    if (decision === 'APPROVE' && Number(w.fee_kobo || 0) > 0) {
+      await postCreatorWalletEntry({
+        client,
+        sourceType: 'WITHDRAWAL_FEE',
+        direction: 'CREDIT',
+        amountKobo: Number(w.fee_kobo),
+        reference: w.reference,
+        userId: w.user_id,
+        idempotencyKey: `cw_wdfee:${w.id}`,
+        metadata: { withdrawalId: w.id },
+      });
+    }
     if (decision === 'REJECT') {
       await postLedgerEntry({
         client,
@@ -1383,12 +1396,13 @@ adminRouter.get('/creator-wallet', async (req, res) => {
     return;
   }
   await pool.query(`INSERT INTO public.creator_wallet (id) VALUES ('CREATOR_TREASURY') ON CONFLICT (id) DO NOTHING`);
-  const [wRes, lRes] = await Promise.all([
+  const [wRes, lRes, depSummaryRes, wdSummaryRes, recentDepsRes, recentWdsRes] = await Promise.all([
     pool.query<{
       available_kobo: string;
       total_fees_kobo: string;
       total_sell_deductions_kobo: string;
       total_trade_losses_kobo: string;
+      total_withdrawal_fees_kobo: string;
       total_withdrawn_kobo: string;
       updated_at: string;
     }>(`SELECT * FROM public.creator_wallet WHERE id = 'CREATOR_TREASURY' LIMIT 1`),
@@ -1402,19 +1416,57 @@ adminRouter.get('/creator-wallet', async (req, res) => {
        ORDER BY l.created_at DESC
        LIMIT 100`
     ),
+    pool.query<{ completed_kobo: string; completed_count: string; pending_count: string; failed_count: string }>(
+      `SELECT
+         COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN amount_kobo ELSE 0 END), 0)::bigint AS completed_kobo,
+         COUNT(*) FILTER (WHERE status = 'COMPLETED')::int AS completed_count,
+         COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending_count,
+         COUNT(*) FILTER (WHERE status = 'FAILED')::int AS failed_count
+       FROM public.deposits`
+    ),
+    pool.query<{ successful_kobo: string; successful_fees_kobo: string; successful_count: string; pending_count: string; failed_count: string }>(
+      `SELECT
+         COALESCE(SUM(CASE WHEN status IN ('APPROVED', 'COMPLETED') THEN amount_kobo ELSE 0 END), 0)::bigint AS successful_kobo,
+         COALESCE(SUM(CASE WHEN status IN ('APPROVED', 'COMPLETED') THEN fee_kobo ELSE 0 END), 0)::bigint AS successful_fees_kobo,
+         COUNT(*) FILTER (WHERE status IN ('APPROVED', 'COMPLETED'))::int AS successful_count,
+         COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending_count,
+         COUNT(*) FILTER (WHERE status IN ('REJECTED', 'FAILED'))::int AS failed_count
+       FROM public.withdrawals`
+    ),
+    pool.query(
+      `SELECT d.id, d.user_id, p.full_name AS user_name, p.email AS user_email,
+              d.provider, d.reference, d.amount_kobo, d.status, d.created_at
+       FROM public.deposits d
+       JOIN public.profiles p ON p.id = d.user_id
+       ORDER BY d.created_at DESC
+       LIMIT 50`
+    ),
+    pool.query(
+      `SELECT w.id, w.user_id, p.full_name AS user_name, p.email AS user_email,
+              w.bank_name, w.account_number, w.reference, w.amount_kobo, w.fee_kobo, w.net_kobo, w.status, w.created_at
+       FROM public.withdrawals w
+       JOIN public.profiles p ON p.id = w.user_id
+       ORDER BY w.created_at DESC
+       LIMIT 50`
+    ),
   ]);
   const w = wRes.rows[0] || {
     available_kobo: '0',
     total_fees_kobo: '0',
     total_sell_deductions_kobo: '0',
     total_trade_losses_kobo: '0',
+    total_withdrawal_fees_kobo: '0',
     total_withdrawn_kobo: '0',
     updated_at: new Date().toISOString(),
   };
   const totalIncomeKobo =
     Number(w.total_fees_kobo || 0) +
     Number(w.total_sell_deductions_kobo || 0) +
-    Number(w.total_trade_losses_kobo || 0);
+    Number(w.total_trade_losses_kobo || 0) +
+    Number(w.total_withdrawal_fees_kobo || 0);
+
+  const ds = depSummaryRes.rows[0] || { completed_kobo: '0', completed_count: '0', pending_count: '0', failed_count: '0' };
+  const ws = wdSummaryRes.rows[0] || { successful_kobo: '0', successful_fees_kobo: '0', successful_count: '0', pending_count: '0', failed_count: '0' };
 
   res.json({
     wallet: {
@@ -1422,10 +1474,24 @@ adminRouter.get('/creator-wallet', async (req, res) => {
       totalFeesKobo: Number(w.total_fees_kobo || 0),
       totalSellDeductionsKobo: Number(w.total_sell_deductions_kobo || 0),
       totalTradeLossesKobo: Number(w.total_trade_losses_kobo || 0),
+      totalWithdrawalFeesKobo: Number(w.total_withdrawal_fees_kobo || 0),
       totalWithdrawnKobo: Number(w.total_withdrawn_kobo || 0),
       totalIncomeKobo,
       updatedAt: w.updated_at,
     },
+    platformSummary: {
+      completedDepositsKobo: Number(ds.completed_kobo || 0),
+      completedDepositsCount: Number(ds.completed_count || 0),
+      pendingDepositsCount: Number(ds.pending_count || 0),
+      failedDepositsCount: Number(ds.failed_count || 0),
+      successfulWithdrawalsKobo: Number(ws.successful_kobo || 0),
+      successfulWithdrawalFeesKobo: Number(ws.successful_fees_kobo || 0),
+      successfulWithdrawalsCount: Number(ws.successful_count || 0),
+      pendingWithdrawalsCount: Number(ws.pending_count || 0),
+      failedWithdrawalsCount: Number(ws.failed_count || 0),
+    },
+    recentDeposits: recentDepsRes.rows,
+    recentWithdrawals: recentWdsRes.rows,
     ledger: lRes.rows,
   });
 });

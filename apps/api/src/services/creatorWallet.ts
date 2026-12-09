@@ -4,6 +4,7 @@ export type CreatorWalletSourceType =
   | 'TRADE_FEE'
   | 'SELL_DEDUCTION'
   | 'TRADE_LOSS'
+  | 'WITHDRAWAL_FEE'
   | 'WITHDRAWAL_RESERVE'
   | 'WITHDRAWAL_RELEASE'
   | 'WITHDRAWAL_PAYOUT';
@@ -62,6 +63,7 @@ export async function postCreatorWalletEntry(params: {
   const feeDelta = sourceType === 'TRADE_FEE' ? amountKobo : 0;
   const sellDelta = sourceType === 'SELL_DEDUCTION' ? amountKobo : 0;
   const lossDelta = sourceType === 'TRADE_LOSS' ? amountKobo : 0;
+  const wdFeeDelta = sourceType === 'WITHDRAWAL_FEE' ? amountKobo : 0;
   const wdDelta =
     sourceType === 'WITHDRAWAL_RESERVE'
       ? amountKobo
@@ -75,10 +77,11 @@ export async function postCreatorWalletEntry(params: {
          total_fees_kobo = total_fees_kobo + $2,
          total_sell_deductions_kobo = total_sell_deductions_kobo + $3,
          total_trade_losses_kobo = total_trade_losses_kobo + $4,
-         total_withdrawn_kobo = GREATEST(0, total_withdrawn_kobo + $5),
+         total_withdrawal_fees_kobo = total_withdrawal_fees_kobo + $5,
+         total_withdrawn_kobo = GREATEST(0, total_withdrawn_kobo + $6),
          updated_at = now()
      WHERE id = 'CREATOR_TREASURY'`,
-    [nextBalance, feeDelta, sellDelta, lossDelta, wdDelta]
+    [nextBalance, feeDelta, sellDelta, lossDelta, wdFeeDelta, wdDelta]
   );
 
   await client.query(
