@@ -6057,7 +6057,7 @@ body.light .cx-wallet-virtual-card span,
 body.light .cx-wallet-virtual-card div {
   color: #ffffff !important;
 }
-/* Keep light/white secondary buttons & inputs readable even inside green cards */
+/* Keep light/white secondary buttons & icons readable even inside green cards */
 body.light .btn.secondary,
 body.light .dashboard-hero .btn.secondary,
 body.light .cx-admin-hero .btn.secondary,
@@ -6066,6 +6066,15 @@ body.light .cx-wallet-virtual-card .btn.secondary {
   background: #ffffff !important;
   color: #0d4a32 !important;
   border: 1px solid rgba(13, 74, 50, 0.25) !important;
+}
+body.light .btn.secondary svg,
+body.light .btn.secondary *,
+body.light .terminal-balance-card .btn.secondary svg,
+body.light .terminal-balance-card .btn.secondary *,
+body.light .cx-wallet-virtual-card .btn.secondary svg,
+body.light .cx-wallet-virtual-card .btn.secondary * {
+  color: #0d4a32 !important;
+  stroke: currentColor !important;
 }
 /* Super Admin Treasury panel adapts cleanly to both dark & light mode */
 .cx-treasury-panel {
