@@ -955,103 +955,24 @@ function openMoneySuccessCard({type='deposit',status='success',title='',subtitle
  const retryBtn=$('#cxTxRetryBtn');
  if(retryBtn){retryBtn.addEventListener('click',()=>{if(typeof onRetry==='function'){onRetry(retryBtn);}else if(stateKey==='failed'){closeModal();if(isWd)withdrawModal();else depositModal();}});}
 }
-function openEmailConfirmationCard({email='',username='',expiresInSeconds=600,onVerifyCode=null,onResend=null}={}){
+function openEmailConfirmationCard({email='',username='',onResend=null}={}){
  const mailSvg='<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><polyline points="3 7 12 13 21 7"/></svg>';
  const rows=[
   email?`<div class="cx-confirm-row"><span>Sent to</span><strong>${esc(email)}</strong></div>`:'',
   username?`<div class="cx-confirm-row"><span>Account</span><strong>@${esc(username)}</strong></div>`:'',
-  `<div class="cx-confirm-row"><span>Expires in</span><strong id="cxCodeCountdown">10:00</strong></div>`
+  `<div class="cx-confirm-row"><span>Action needed</span><strong>Click the link in your email</strong></div>`
  ].filter(Boolean).join('');
- const otpBoxes=[0,1,2,3,4,5].map(i=>`<input class="cx-otp-box" data-otp-idx="${i}" type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" autocomplete="${i===0?'one-time-code':'off'}" aria-label="Digit ${i+1}">`).join('');
- modal(`<div class="cx-confirm-email-card"><div class="cx-confirm-emblem">${mailSvg}</div><span class="cx-confirm-pill">6-Digit Code Sent</span><div class="cx-confirm-eyebrow">CAMPUSX · VERIFY YOUR EMAIL</div><h2>Enter verification code</h2><p class="cx-confirm-sub">We sent a 6-digit code to <b>${esc(email||'your email')}</b>. Enter it below within 10 minutes to continue.</p>${rows?`<div class="cx-confirm-details">${rows}</div>`:''}<form id="cxConfirmCodeForm" class="cx-confirm-code-form" autocomplete="off"><div class="cx-otp-grid" id="cxOtpGrid">${otpBoxes}</div><div id="cxConfirmCodeError" class="cx-confirm-error" hidden></div><div class="cx-confirm-actions">${typeof onResend==='function'?'<button type="button" class="btn secondary cx-confirm-resend" id="cxResendConfirmBtn">Resend Code</button>':''}<button type="submit" class="btn cx-confirm-primary" id="cxVerifyCodeBtn">Verify &amp; Continue</button></div></form><p class="cx-confirm-note">Can't find it? Check your Spam or Promotions folder.</p></div>`,'money-flow-modal cx-confirm-email-modal');
- const boxes=[...document.querySelectorAll('#cxOtpGrid .cx-otp-box')],errEl=$('#cxConfirmCodeError'),verifyBtn=$('#cxVerifyCodeBtn'),resendBtn=$('#cxResendConfirmBtn'),timerEl=$('#cxCodeCountdown');
- let remaining=Math.max(60,Number(expiresInSeconds)||600);
- const fmt=s=>`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
- if(timerEl)timerEl.textContent=fmt(remaining);
- const iv=setInterval(()=>{
-  if(!boxes[0]||!document.body.contains(boxes[0])){clearInterval(iv);return;}
-  remaining=Math.max(0,remaining-1);
-  if(timerEl)timerEl.textContent=remaining>0?fmt(remaining):'Expired';
-  if(remaining===0)clearInterval(iv);
- },1000);
- const getCode=()=>boxes.map(b=>b.value).join('');
- const syncBoxStates=()=>boxes.forEach(b=>b.classList.toggle('has-val',Boolean(b.value)));
- boxes.forEach((box,idx)=>{
-  box.addEventListener('input',()=>{
-   const digits=box.value.replace(/\D/g,'');
-   if(digits.length>1){
-    digits.slice(0,6).split('').forEach((d,k)=>{if(boxes[k])boxes[k].value=d;});
-    syncBoxStates();
-    boxes[Math.min(5,digits.length-1)]?.focus();
-   }else{
-    box.value=digits;
-    syncBoxStates();
-    if(digits&&boxes[idx+1])boxes[idx+1].focus();
-   }
-   if(errEl)errEl.hidden=true;
-  });
-  box.addEventListener('keydown',ev=>{
-   if(ev.key==='Backspace'&&!box.value&&boxes[idx-1]){
-    boxes[idx-1].value='';
-    syncBoxStates();
-    boxes[idx-1].focus();
-   }else if(ev.key==='ArrowLeft'&&boxes[idx-1]){
-    ev.preventDefault();boxes[idx-1].focus();
-   }else if(ev.key==='ArrowRight'&&boxes[idx+1]){
-    ev.preventDefault();boxes[idx+1].focus();
-   }
-  });
-  box.addEventListener('paste',ev=>{
-   const pasted=(ev.clipboardData?.getData('text')||'').replace(/\D/g,'').slice(0,6);
-   if(!pasted)return;
-   ev.preventDefault();
-   pasted.split('').forEach((d,k)=>{if(boxes[k])boxes[k].value=d;});
-   syncBoxStates();
-   boxes[Math.min(5,pasted.length-1)]?.focus();
-   if(errEl)errEl.hidden=true;
-  });
- });
- setTimeout(()=>boxes[0]?.focus(),60);
- $('#cxConfirmCodeForm')?.addEventListener('submit',async e=>{
-  e.preventDefault();
-  const code=getCode();
-  if(!/^[0-9]{6}$/.test(code)){
-   if(errEl){errEl.textContent='Please enter all 6 digits of the verification code.';errEl.hidden=false;}
-   (boxes.find(b=>!b.value)||boxes[0])?.focus();
-   return;
-  }
-  if(typeof onVerifyCode!=='function')return;
-  if(verifyBtn){verifyBtn.disabled=true;verifyBtn.textContent='Verifying…';}
-  if(errEl)errEl.hidden=true;
-  try{
-   await onVerifyCode(code);
-   clearInterval(iv);
-   closeModal();
-  }catch(err){
-   if(errEl){errEl.textContent=err?.message||'Incorrect or expired code. Please try again.';errEl.hidden=false;}
-   if(verifyBtn){verifyBtn.disabled=false;verifyBtn.textContent='Verify & Continue';}
-   boxes[0]?.focus();
-  }
- });
+ modal(`<div class="cx-confirm-email-card"><div class="cx-confirm-emblem">${mailSvg}</div><span class="cx-confirm-pill">Verification Link Sent</span><div class="cx-confirm-eyebrow">CAMPUSX · CONFIRM YOUR EMAIL</div><h2>Check your inbox</h2><p class="cx-confirm-sub">We sent a confirmation link to <b>${esc(email||'your email')}</b>. Click the link in your mail to verify your account and continue.</p>${rows?`<div class="cx-confirm-details">${rows}</div>`:''}<p class="cx-confirm-note">Can't find it? Check your Spam or Promotions folder.</p><div class="cx-confirm-actions">${typeof onResend==='function'?'<button type="button" class="btn secondary cx-confirm-resend" id="cxResendConfirmBtn">Resend Link</button>':''}<button type="button" class="btn cx-confirm-primary" id="cxConfirmLoginBtn">Continue to Sign In</button></div></div>`,'money-flow-modal cx-confirm-email-modal');
+ const resendBtn=$('#cxResendConfirmBtn');
  if(resendBtn&&typeof onResend==='function'){
   resendBtn.addEventListener('click',async()=>{
    resendBtn.disabled=true;
    resendBtn.textContent='Sending…';
-   if(errEl)errEl.hidden=true;
-   try{
-    await onResend();
-    remaining=600;
-    if(timerEl)timerEl.textContent=fmt(remaining);
-    resendBtn.textContent='Code Resent';
-    toast('A new 6-digit verification code has been sent.');
-    setTimeout(()=>{if(document.body.contains(resendBtn)){resendBtn.disabled=false;resendBtn.textContent='Resend Code';}},15000);
-   }catch(err){
-    resendBtn.disabled=false;
-    resendBtn.textContent='Resend Code';
-    toast(err?.message||'Could not resend verification code.');
-   }
+   try{await onResend();resendBtn.textContent='Link Resent';toast('Confirmation link resent to your email.');}
+   catch(err){resendBtn.disabled=false;resendBtn.textContent='Resend Link';toast(err?.message||'Could not resend confirmation link.');}
   });
  }
+ $('#cxConfirmLoginBtn')?.addEventListener('click',()=>{closeModal();if(typeof state!=='undefined'){state.page='login';render();}});
 }
 window.openEmailConfirmationCard=openEmailConfirmationCard;
 const openTransactionStatusCard=openMoneySuccessCard;
