@@ -179,12 +179,18 @@
   }
 
   function mapBackendMarket(m) {
-    const outcomes = (m.outcomes || []).map(o => ({
-      id: o.id,
-      name: o.label || o.code,
-      code: o.code,
-      price: Math.max(1, Math.min(99, Math.round(Number(o.price ?? o.probability ?? 0.5) * 100)))
-    }));
+    const rawSettle = Number(m.settlement_value_kobo || 10000);
+    const settlementNgn = (rawSettle <= 100 ? 10000 : rawSettle) / 100;
+    const outcomes = (m.outcomes || []).map(o => {
+      const prob = Number(o.price ?? o.probability ?? 0.5);
+      return {
+        id: o.id,
+        name: o.label || o.code,
+        code: o.code,
+        probability: Math.max(1, Math.min(99, Math.round(prob * 100))),
+        price: Math.max(0.5, Number((prob * settlementNgn).toFixed(2)))
+      };
+    });
     const statusMap = {
       OPEN: 'Open',
       SUSPENDED: 'Paused',

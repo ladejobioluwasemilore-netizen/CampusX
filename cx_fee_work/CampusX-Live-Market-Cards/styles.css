@@ -5955,4 +5955,15 @@ body.light .modal {
   align-items: center;
   gap: 5px;
 }
+.cx-multi-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.cx-multi-pick-btn {
+  min-height: 36px !important;
+  padding: 6px 8px !important;
+  font-size: 11px !important;
+}
 

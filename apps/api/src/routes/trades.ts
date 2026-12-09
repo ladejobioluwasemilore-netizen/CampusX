@@ -360,8 +360,8 @@ tradesRouter.get('/portfolio', requireAuth, asyncHandler(async (req, res) => {
             mr.official_source_url, p.ticket_group,
             p.shares, p.total_cost_kobo, p.avg_entry_price, p.realized_pnl_kobo, p.status AS position_status,
             mp.price AS current_price, mp.decimal_odds,
-            ROUND(p.shares * mp.price * GREATEST(m.settlement_value_kobo, 10000)) AS current_value_kobo,
-            ROUND(p.shares * GREATEST(m.settlement_value_kobo, 10000)) AS potential_settlement_kobo
+            ROUND(p.shares * mp.price * (CASE WHEN m.settlement_value_kobo <= 100 THEN 10000 ELSE m.settlement_value_kobo END)) AS current_value_kobo,
+            ROUND(p.shares * (CASE WHEN m.settlement_value_kobo <= 100 THEN 10000 ELSE m.settlement_value_kobo END)) AS potential_settlement_kobo
      FROM public.market_positions p
      JOIN public.markets m ON m.id = p.market_id
      JOIN public.market_outcomes mo ON mo.id = p.outcome_id
