@@ -16,6 +16,8 @@ const envSchema = z.object({
   SUPER_ADMIN_EMAILS: z.string().optional().default(''),
   RESEND_API_KEY: z.string().optional().default(''),
   BREVO_API_KEY: z.string().optional().default(''),
+  GMAIL_WEBHOOK_URL: z.string().optional().default(''),
+  GMAIL_WEBHOOK_SECRET: z.string().optional().default(''),
   EMAIL_FROM: z.string().optional().default('CampusX <onboarding@campusx.site>'),
   SMTP_HOST: z.string().optional().default('smtp.gmail.com'),
   SMTP_PORT: z.coerce.number().int().positive().default(465),

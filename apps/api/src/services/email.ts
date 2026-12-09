@@ -116,8 +116,8 @@ export async function sendAutomatedEmail(params: {
 
   const transporter = getSmtpTransporter();
 
-  if (!env.BREVO_API_KEY && !env.RESEND_API_KEY && !transporter) {
-    console.info(`[Email Automation:${params.template}] Skipped (no BREVO_API_KEY, RESEND_API_KEY, or SMTP configured) -> ${recipient} | ${params.subject}`);
+  if (!env.GMAIL_WEBHOOK_URL && !env.BREVO_API_KEY && !env.RESEND_API_KEY && !transporter) {
+    console.info(`[Email Automation:${params.template}] Skipped (no GMAIL_WEBHOOK_URL, BREVO_API_KEY, RESEND_API_KEY, or SMTP configured) -> ${recipient} | ${params.subject}`);
     await logEmailAttempt({
       userId: params.userId,
       to: recipient,
@@ -125,7 +125,61 @@ export async function sendAutomatedEmail(params: {
       subject: params.subject,
       status: 'SKIPPED_NO_KEY',
     });
-    return { sent: false, status: 'SKIPPED_NO_KEY', error: 'Email delivery not configured. Set BREVO_API_KEY or RESEND_API_KEY on the API server.' };
+    return { sent: false, status: 'SKIPPED_NO_KEY', error: 'Email delivery not configured. Set GMAIL_WEBHOOK_URL, BREVO_API_KEY, or RESEND_API_KEY on the API server.' };
+  }
+
+  if (env.GMAIL_WEBHOOK_URL) {
+    try {
+      const resp = await fetch(env.GMAIL_WEBHOOK_URL.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          secret: env.GMAIL_WEBHOOK_SECRET || '',
+          to: recipient,
+          subject: params.subject,
+          html: params.html,
+          text: params.text,
+          name: 'CampusX',
+        }),
+      });
+      const rawText = await resp.text().catch(() => '');
+      let data: { ok?: boolean; error?: string } = {};
+      try { data = JSON.parse(rawText); } catch {}
+      if (!resp.ok || data.ok === false) {
+        const errMsg = data?.error || `Gmail webhook HTTP ${resp.status}`;
+        console.warn(`[Email Automation:${params.template}] Gmail Webhook Failed -> ${recipient}:`, errMsg);
+        await logEmailAttempt({
+          userId: params.userId,
+          to: recipient,
+          template: params.template,
+          subject: params.subject,
+          status: 'FAILED',
+          errorMessage: errMsg,
+        });
+        return { sent: false, status: 'FAILED', error: errMsg };
+      }
+      await logEmailAttempt({
+        userId: params.userId,
+        to: recipient,
+        template: params.template,
+        subject: params.subject,
+        status: 'SENT',
+        providerId: 'gmail-webhook',
+      });
+      return { sent: true, status: 'SENT' };
+    } catch (err) {
+      const errMsg = (err as Error)?.message || 'Gmail webhook error';
+      console.warn(`[Email Automation:${params.template}] Gmail Webhook Error -> ${recipient}:`, errMsg);
+      await logEmailAttempt({
+        userId: params.userId,
+        to: recipient,
+        template: params.template,
+        subject: params.subject,
+        status: 'FAILED',
+        errorMessage: errMsg,
+      });
+      return { sent: false, status: 'FAILED', error: errMsg };
+    }
   }
 
   if (env.BREVO_API_KEY) {
