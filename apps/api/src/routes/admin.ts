@@ -6,6 +6,8 @@ import { seedQuantitiesFromProbabilities, lmsrPrices } from '@campusx/shared';
 import { calculateOutcomeOdds } from '@campusx/shared';
 import { executeMarketSettlement } from '../services/settlement.js';
 import { postLedgerEntry } from '../services/ledger.js';
+import { postCreatorWalletEntry } from '../services/creatorWallet.js';
+import { verifyUserWalletPin } from '../services/walletPin.js';
 import { initiatePaystackBankPayout, verifyPaystackTransaction } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -1370,4 +1372,183 @@ adminRouter.put('/payment-settings', requireAdmin('MANAGE_FINANCE'), async (req,
     ip: req.ip,
   });
   res.json({ ok: true, ...parsed.data });
+});
+
+// ----------------------------------------------------------------------------
+// SUPER ADMIN CREATOR TREASURY WALLET (STRICTLY SUPER_ADMIN ONLY)
+// ----------------------------------------------------------------------------
+adminRouter.get('/creator-wallet', async (req, res) => {
+  if (!req.user?.isSuperAdmin) {
+    res.status(403).json({ error: 'Super Admin access is required to view the Creator Wallet.' });
+    return;
+  }
+  await pool.query(`INSERT INTO public.creator_wallet (id) VALUES ('CREATOR_TREASURY') ON CONFLICT (id) DO NOTHING`);
+  const [wRes, lRes] = await Promise.all([
+    pool.query<{
+      available_kobo: string;
+      total_fees_kobo: string;
+      total_sell_deductions_kobo: string;
+      total_trade_losses_kobo: string;
+      total_withdrawn_kobo: string;
+      updated_at: string;
+    }>(`SELECT * FROM public.creator_wallet WHERE id = 'CREATOR_TREASURY' LIMIT 1`),
+    pool.query(
+      `SELECT l.id, l.source_type, l.direction, l.amount_kobo, l.balance_after_kobo,
+              l.reference, l.market_id, m.title AS market_title,
+              l.user_id, p.full_name AS user_name, l.metadata, l.created_at
+       FROM public.creator_wallet_ledger l
+       LEFT JOIN public.markets m ON m.id = l.market_id
+       LEFT JOIN public.profiles p ON p.id = l.user_id
+       ORDER BY l.created_at DESC
+       LIMIT 100`
+    ),
+  ]);
+  const w = wRes.rows[0] || {
+    available_kobo: '0',
+    total_fees_kobo: '0',
+    total_sell_deductions_kobo: '0',
+    total_trade_losses_kobo: '0',
+    total_withdrawn_kobo: '0',
+    updated_at: new Date().toISOString(),
+  };
+  const totalIncomeKobo =
+    Number(w.total_fees_kobo || 0) +
+    Number(w.total_sell_deductions_kobo || 0) +
+    Number(w.total_trade_losses_kobo || 0);
+
+  res.json({
+    wallet: {
+      availableKobo: Number(w.available_kobo || 0),
+      totalFeesKobo: Number(w.total_fees_kobo || 0),
+      totalSellDeductionsKobo: Number(w.total_sell_deductions_kobo || 0),
+      totalTradeLossesKobo: Number(w.total_trade_losses_kobo || 0),
+      totalWithdrawnKobo: Number(w.total_withdrawn_kobo || 0),
+      totalIncomeKobo,
+      updatedAt: w.updated_at,
+    },
+    ledger: lRes.rows,
+  });
+});
+
+adminRouter.post('/creator-wallet/withdraw', async (req, res) => {
+  if (!req.user?.isSuperAdmin) {
+    res.status(403).json({ error: 'Super Admin access is required to withdraw from the Creator Wallet.' });
+    return;
+  }
+  const schema = z.object({
+    amountNgn: z.number().min(500).max(50_000_000),
+    bankName: z.string().trim().min(2).max(120),
+    accountNumber: z.string().trim().regex(/^\d{10}$/),
+    accountName: z.string().trim().min(2).max(120).optional(),
+    walletPin: z.string().regex(/^\d{4}$/),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid creator withdrawal request' });
+    return;
+  }
+
+  await verifyUserWalletPin(req.user.id, parsed.data.walletPin);
+
+  const amountKobo = Math.round(parsed.data.amountNgn * 100);
+  const reference = `cw_wd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const reserved = await withTransaction(async (client) => {
+    const wRow = await client.query<{ id: string }>(
+      `SELECT id FROM public.wallets WHERE user_id = $1 LIMIT 1`,
+      [req.user!.id]
+    );
+    if (!wRow.rowCount) {
+      await client.query(`INSERT INTO public.wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [req.user!.id]);
+    }
+    const walletRes = await client.query<{ id: string }>(`SELECT id FROM public.wallets WHERE user_id = $1 LIMIT 1`, [req.user!.id]);
+
+    const { balanceAfterKobo } = await postCreatorWalletEntry({
+      client,
+      sourceType: 'WITHDRAWAL_RESERVE',
+      direction: 'DEBIT',
+      amountKobo,
+      reference,
+      userId: req.user!.id,
+      idempotencyKey: `cw_wd_res:${reference}`,
+      metadata: {
+        bankName: parsed.data.bankName,
+        accountNumber: parsed.data.accountNumber,
+        accountName: parsed.data.accountName || 'Super Admin',
+      },
+    });
+
+    const wdIns = await client.query<{ id: string }>(
+      `INSERT INTO public.withdrawals
+        (user_id, wallet_id, provider, reference, amount_kobo, fee_kobo, net_kobo, bank_name, account_number, account_name, status, reviewed_by, reviewed_at)
+       VALUES ($1, $2, 'PAYSTACK', $3, $4, 0, $4, $5, $6, $7, 'APPROVED', $1, now())
+       RETURNING id`,
+      [
+        req.user!.id,
+        walletRes.rows[0].id,
+        reference,
+        amountKobo,
+        parsed.data.bankName,
+        parsed.data.accountNumber,
+        parsed.data.accountName || 'CampusX Creator',
+      ]
+    );
+
+    return { withdrawalId: wdIns.rows[0].id, balanceAfterKobo };
+  });
+
+  const payout = await initiatePaystackBankPayout({
+    bankName: parsed.data.bankName,
+    accountNumber: parsed.data.accountNumber,
+    accountName: parsed.data.accountName || 'CampusX Creator',
+    netKobo: amountKobo,
+    reference,
+    reason: `CampusX Creator Treasury payout ${reference}`,
+  }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
+
+  let finalBalanceKobo = reserved.balanceAfterKobo;
+  if (!payout.ok) {
+    // Release funds back to creator wallet so no balance is lost on gateway failure
+    await withTransaction(async (client) => {
+      const rel = await postCreatorWalletEntry({
+        client,
+        sourceType: 'WITHDRAWAL_RELEASE',
+        direction: 'CREDIT',
+        amountKobo,
+        reference,
+        userId: req.user!.id,
+        idempotencyKey: `cw_wd_rel:${reference}`,
+        metadata: { reason: payout.message || 'Paystack payout failed' },
+      });
+      finalBalanceKobo = rel.balanceAfterKobo;
+      await client.query(
+        `UPDATE public.withdrawals SET status = 'FAILED', rejection_reason = $1, updated_at = now() WHERE id = $2`,
+        [payout.message || 'Paystack payout failed', reserved.withdrawalId]
+      );
+    });
+    res.status(502).json({
+      error: payout.message || 'Paystack payout failed; creator wallet balance was restored.',
+      balanceAfterKobo: finalBalanceKobo,
+    });
+    return;
+  }
+
+  await logAudit({
+    actorId: req.user.id,
+    actorRoles: req.user.roles,
+    action: 'CREATOR_WALLET_WITHDRAWAL',
+    entityType: 'CREATOR_WALLET',
+    entityId: reserved.withdrawalId,
+    afterState: { reference, amountKobo, payout },
+    ip: req.ip,
+  });
+  broadcastGlobalSync('WALLET_UPDATED');
+  res.status(201).json({
+    ok: true,
+    reference,
+    withdrawalId: reserved.withdrawalId,
+    amountKobo,
+    balanceAfterKobo: finalBalanceKobo,
+    payout,
+  });
 });

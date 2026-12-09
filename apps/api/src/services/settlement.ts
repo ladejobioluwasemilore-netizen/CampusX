@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { postLedgerEntry } from './ledger.js';
+import { postCreatorWalletEntry } from './creatorWallet.js';
 
 /**
  * Execute idempotent settlement for an approved market resolution.
@@ -96,6 +97,18 @@ export async function executeMarketSettlement(params: {
         metadata: { settlementType, positionId: pos.id },
       });
       totalPayoutKobo += payoutKobo;
+    } else if (resolution.resolution_action === 'RESOLVE' && Number(pos.total_cost_kobo) > 0) {
+      await postCreatorWalletEntry({
+        client,
+        sourceType: 'TRADE_LOSS',
+        direction: 'CREDIT',
+        amountKobo: Math.round(Number(pos.total_cost_kobo)),
+        reference: idempKey,
+        marketId,
+        userId: pos.user_id,
+        idempotencyKey: `cw_loss:${marketId}:${pos.id}`,
+        metadata: { positionId: pos.id, outcomeId: pos.outcome_id },
+      });
     }
 
     const realizedPnl = payoutKobo - Number(pos.total_cost_kobo);

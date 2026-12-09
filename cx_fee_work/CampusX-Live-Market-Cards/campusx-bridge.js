@@ -509,6 +509,7 @@
         }
         if (isAdm) {
           syncAdminUsersFromBackend(token);
+          if (isSuper) syncCreatorWalletFromBackend(token, true);
         }
         if (typeof render === 'function' && typeof state !== 'undefined' && !['welcome', 'login', 'register'].includes(state.page)) {
           render();
@@ -848,6 +849,23 @@
     } catch {}
   }
 
+  let lastCreatorWalletSig = '';
+  async function syncCreatorWalletFromBackend(tokenArg, force) {
+    try {
+      const isSup = typeof isSuperAdmin === 'function' ? isSuperAdmin() : currentUser?.adminRole === 'Super Admin';
+      if (!isSup) return;
+      const token = tokenArg || (await getToken());
+      if (!token) return;
+      const res = await apiCall('/api/admin/creator-wallet', { method: 'GET' }, token);
+      if (!res?.wallet) return;
+      const sig = JSON.stringify([res.wallet.availableKobo, res.wallet.totalIncomeKobo, (res.ledger || []).slice(0, 5).map(l => l.id)]);
+      if (!force && sig === lastCreatorWalletSig) return;
+      lastCreatorWalletSig = sig;
+      window.__cxCreatorWallet = res;
+      if (typeof state !== 'undefined' && state.page === 'admin') safeRenderIfIdle(true);
+    } catch {}
+  }
+
   let lastAdminUsersSig = '';
   async function syncAdminUsersFromBackend(token) {
     try {
@@ -1072,6 +1090,9 @@
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) {
                 syncAdminUsersFromBackend();
                 syncAdminActivityFromBackend(null, true);
+                if (typeof isSuperAdmin === 'function' ? isSuperAdmin() : currentUser?.adminRole === 'Super Admin') {
+                  syncCreatorWalletFromBackend(null, true);
+                }
               }
             } else if (ev === 'USER_STATUS_UPDATED' || ev === 'ROLE_UPDATED') {
               syncCurrentUserFromBackend();
@@ -1079,8 +1100,16 @@
             } else if (ev === 'USER_ACTIVITY') {
               syncLeaderboardFromBackend();
               syncUserSupportFromBackend();
-              if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
+              if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) {
+                syncAdminUsersFromBackend();
+                if (typeof isSuperAdmin === 'function' ? isSuperAdmin() : currentUser?.adminRole === 'Super Admin') {
+                  syncCreatorWalletFromBackend(null, true);
+                }
+              }
             } else if (ev === 'MARKET_SETTLED' || ev === 'MARKET_EDITED' || ev === 'MARKET_CREATED' || ev === 'MARKET_DELETED') {
+              if (ev === 'MARKET_SETTLED' && (typeof isSuperAdmin === 'function' ? isSuperAdmin() : currentUser?.adminRole === 'Super Admin')) {
+                syncCreatorWalletFromBackend(null, true);
+              }
               lastMarketsSig = '';
               syncMarketsFromBackend();
               syncLeaderboardFromBackend();
@@ -1425,6 +1454,35 @@
         body: JSON.stringify({ outcomeId, side: side || 'SELL', shares: Number(shares) })
       });
       return res?.quote || null;
+    };
+    window.__cxSyncCreatorWallet = async function (force) {
+      return syncCreatorWalletFromBackend(null, force);
+    };
+    window.__cxCreatorWithdraw = async function (payload) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again to continue.');
+      const res = await apiCall('/api/admin/creator-wallet/withdraw', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      }, token);
+      await syncCreatorWalletFromBackend(token, true);
+      if (typeof closeModal === 'function') closeModal();
+      if (typeof render === 'function') render();
+      const balAfter = Number(res.balanceAfterKobo || 0) / 100;
+      if (typeof openMoneySuccessCard === 'function') {
+        openMoneySuccessCard({
+          type: 'withdrawal',
+          status: 'success',
+          title: 'Creator Payout Successful',
+          subtitle: 'Funds have been sent from the Creator Treasury Wallet via Paystack.',
+          amount: Number(payload.amountNgn || 0),
+          reference: res.reference || '',
+          destination: `${payload.bankName || 'Bank'} · ${payload.accountNumber || ''}${payload.accountName ? ' (' + payload.accountName + ')' : ''}`,
+          statusLabel: 'Successful withdrawal',
+          balanceAfter: balAfter
+        });
+      }
+      return res;
     };
     window.__cxDepositInit = async function (amountNgn, walletPin) {
       const token = await getToken();
@@ -2465,6 +2523,9 @@
       setTimeout(injectWithdrawalSettingsCard, 30);
       syncAdminUsersFromBackend();
       syncAdminActivityFromBackend(null, true);
+      if (typeof isSuperAdmin === 'function' ? isSuperAdmin() : currentUser?.adminRole === 'Super Admin') {
+        syncCreatorWalletFromBackend(null, true);
+      }
     }
 
     const watchBtn = e.target.closest('[data-watch-toggle]');

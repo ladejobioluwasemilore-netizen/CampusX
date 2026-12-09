@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
 import { quoteRegulatedTrade, calculateOutcomeOdds } from '@campusx/shared';
 import { postLedgerEntry } from '../services/ledger.js';
+import { postCreatorWalletEntry } from '../services/creatorWallet.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendTradeConfirmationEmail } from '../services/email.js';
 import { evaluateTradeRisk } from '../services/risk.js';
@@ -205,8 +206,20 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
         await client.query(
           `INSERT INTO public.trade_fees (trade_id, market_id, user_id, fee_kobo, fee_bps)
            VALUES ($1, $2, $3, $4, $5)`,
-          [tradeId, marketId, userId, quote.feeKobo, market.fee_bps]
+          [tradeId, marketId, userId, quote.feeKobo, quote.regulatedFeeBps ?? market.fee_bps]
         );
+        await postCreatorWalletEntry({
+          client,
+          sourceType: side === 'SELL' ? 'SELL_DEDUCTION' : 'TRADE_FEE',
+          direction: 'CREDIT',
+          amountKobo: quote.feeKobo,
+          reference: tradeRef,
+          marketId,
+          tradeId,
+          userId,
+          idempotencyKey: `${side === 'SELL' ? 'cw_sell' : 'cw_fee'}:${tradeId}`,
+          metadata: { side, shares, feeBps: quote.regulatedFeeBps ?? market.fee_bps },
+        });
       }
 
       // Upsert position
