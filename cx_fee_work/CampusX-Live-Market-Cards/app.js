@@ -638,7 +638,7 @@ function reportMarketModal(id){const m=markets.find(x=>x.id===id);if(!m)return;m
 function notificationCentrePage(){const list=notifications.filter(n=>!n.userIds||n.userIds.includes(currentUser.id)).sort((a,b)=>(Number(!!b.pinned)-Number(!!a.pinned))||new Date(b.createdAt)-new Date(a.createdAt));return `${pageHead('CAMPUSX UPDATES','Notifications <span>centre.</span>','Announcements and important updates for your account.',`<button class="btn secondary" data-action="mark-notifications-read">Mark all as read</button>`)}<div class="panel">${list.length?list.map(n=>`<article class="cx-notify-item ${n.priority==='urgent'?'urgent':''}"><span class="cx-notify-icon">${icon(notificationIcon(n.type),17)}</span><div class="cx-notify-copy"><div class="cx-notify-meta"><b>${esc(n.sender||'CampusX Admin')}</b><time>${new Date(n.createdAt).toLocaleString('en-NG',{dateStyle:'medium',timeStyle:'short'})}</time></div><h3>${esc(n.title)}</h3><p>${esc(n.message)}</p>${n.link?`<a href="${esc(n.link)}" target="_blank" rel="noopener">View update ${icon('arrow',13)}</a>`:''}</div></article>`).join(''):'<div class="empty-state"><div class="empty-icon">'+icon('bell',24)+'</div><h3>You’re all caught up</h3><p>New announcements from CampusX will appear here.</p></div>'}</div>`;}
 function securityPage(){const own=activityLog.filter(a=>a.userId===currentUser.id);const sessions=Array.isArray(window.__cxUserSessions)?window.__cxUserSessions:[];return `${pageHead('ACCOUNT PROTECTION','Security <span>centre.</span>','Review sign-in protection, active sessions and recent account activity.')}<div class="cx-essential-grid"><section class="panel"><div class="eyebrow">PASSWORD & ACCESS</div><h3>Sign-in security</h3><p>Use a unique password and never share your login details.</p><button class="btn" data-page="settings">Change password</button><div class="cx-essential-row"><span><b>Wallet PIN</b><small>${wallet[currentUser.id]?.pinHash?'A transaction PIN is configured':'No transaction PIN configured'}</small></span><button class="btn secondary" data-action="wallet-pin">${wallet[currentUser.id]?.pinHash?'Change PIN':'Set PIN'}</button></div></section><section class="panel"><div class="eyebrow">ACTIVE SESSIONS</div><h3>Signed-in devices</h3>${sessions.length?sessions.filter(s=>!s.revoked_at).slice(0,8).map(s=>`<div class="cx-essential-row"><span><b>${esc((s.user_agent||'Browser session').slice(0,46))}</b><small>IP ${esc(s.ip_address||'—')} · Seen ${new Date(s.last_seen_at||s.created_at).toLocaleString('en-NG')}</small></span><button type="button" class="table-action" data-revoke-session="${esc(s.id)}">Revoke</button></div>`).join(''):'<p>Your current authenticated session is active.</p>'}</section></div><section class="panel" style="margin-top:14px"><div class="eyebrow">RECENT ACCOUNT ACTIVITY</div><h3>Recent sign-in and account events</h3>${own.slice(0,12).map(a=>`<div class="cx-essential-row"><span><b>${esc(a.type)}</b><small>${esc(a.detail)}</small></span><time>${new Date(a.date).toLocaleString('en-NG')}</time></div>`).join('')||'<p>No account activity recorded yet.</p>'}</section>`;}
 function privacyPage(){return `${pageHead('YOUR DATA & CHOICES','Privacy <span>centre.</span>','Manage responsible participation limits, data export and account closure.')}<div class="grid two-col"><section class="panel"><div class="eyebrow">DATA PORTABILITY</div><h3>Export your CampusX data</h3><p>Download a copy of your profile, preferences and account records.</p><button class="btn" data-action="export-account-data">${icon('download',15)} Export my data</button></section><section class="panel"><div class="eyebrow">RESPONSIBLE PARTICIPATION</div><h3>Trading cool-off (self-exclusion)</h3><p>Temporarily pause trading on your account if you need a break.</p><form id="selfExcludeForm" class="form-grid"><div class="field full"><label>Pause trading for</label><select name="days"><option value="1">24 hours</option><option value="7">7 days</option><option value="30">30 days</option></select></div><div class="field full"><button class="btn secondary" type="submit">Activate trading pause</button></div></form></section></div><section class="panel" style="margin-top:14px"><div class="eyebrow">ACCOUNT CONTROL</div><h3>Request account closure</h3><p>Submit a closure request for review by CampusX operations.</p><form id="closureRequestForm" class="form-grid"><div class="field full"><label>Reason for closure</label><input name="reason" required minlength="5" maxlength="400" placeholder="Briefly tell us why you want to close your account"></div><div class="field full"><button class="btn danger" type="submit">Submit closure request</button></div></form></section>`;}
-function helpPage(){const faqs=[['How do market prices work?','Prices represent the current listed probability/share price for an outcome. They may change as market activity is recorded.'],['When is a market resolved?','A market should be resolved only against the official source and criteria stated on its market detail page.'],['Where can I find a deposit or withdrawal update?','Open Wallet, then Transactions and select View receipt for the recorded request details.'],['How do I report a problem?','Use Support & disputes to record the issue and include the relevant transaction or market reference.'],['How do I suggest a new market?','Use Suggest a market and provide a measurable event, clear resolution rules and an official source.']];return `${pageHead('CAMPUSX SUPPORT','Help <span>centre.</span>','Find answers to common questions and contact the support team.')}<div class="grid two-col"><section class="panel"><div class="eyebrow">COMMON QUESTIONS</div>${faqs.map(([q,a])=>`<details class="cx-faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section><section class="panel"><div class="eyebrow">CONTACT SUPPORT</div><h3>Need a hand?</h3><p>For account access, wallet requests, market reports or general enquiries, contact the CampusX support team.</p><a class="btn" href="mailto:campusxofficial@gmail.com?subject=CampusX%20support%20request">Email campusxofficial@gmail.com</a><p class="cx-essential-note">For transaction disputes, include your transaction reference. Never email your password or wallet PIN.</p><button class="btn secondary" data-page="support">Open support & disputes</button></section></div>`;}
+function helpPage(){const faqs=[['How do market prices work?','Prices represent the current listed probability/share price for an outcome. They may change as market activity is recorded.'],['When is a market resolved?','A market should be resolved only against the official source and criteria stated on its market detail page.'],['Where can I find a deposit or withdrawal update?','Open Wallet, then Transactions and select View receipt for the recorded request details.'],['How do I report a problem?','Use Support & disputes to record the issue and include the relevant transaction or market reference.'],['How do I suggest a new market?','Use Suggest a market and provide a measurable event, clear resolution rules and an official source.']];return `${pageHead('CAMPUSX SUPPORT','Help <span>centre.</span>','Find answers to common questions and contact the support team.')}<div class="grid two-col"><section class="panel"><div class="eyebrow">COMMON QUESTIONS</div>${faqs.map(([q,a])=>`<details class="cx-faq"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section><section class="panel"><div class="eyebrow">CONTACT SUPPORT</div><h3>Need a hand?</h3><p>For account access, wallet requests, market reports or general enquiries, contact the CampusX support team.</p><a class="btn" href="mailto:campusxofficial@gmail.com?subject=CampusX%20support%20request">Email campusxofficial@gmail.com</a><p class="cx-essential-note">For transaction disputes, include your transaction reference. Never email your password or wallet PIN.</p><button class="btn secondary" data-page="support">Open support & disputes</button><button class="btn secondary" data-action="dashboard-tour" style="margin-top:8px">${icon('sparkles',14)} Take dashboard tour</button></section></div>`;}
 function resolutionPage(){const resolved=markets.filter(m=>['Resolved','Voided'].includes(m.status)).sort((a,b)=>new Date(b.resolvedAt||b.closeDate)-new Date(a.resolvedAt||a.closeDate));const pendingRes=markets.filter(m=>m.status==='Review').sort((a,b)=>new Date(b.resolvedAt||b.closeDate)-new Date(a.resolvedAt||a.closeDate));const rowMarkup=(m,isPending)=>`<article class="cx-resolution-row" data-market="${esc(m.id)}" style="cursor:pointer"><div><span class="eyebrow">${esc(m.category)} · ${esc(m.college||'Campus-wide')}</span><h3>${esc(m.title)}</h3><p>${esc(m.resolutionNote||m.rules||m.description||'Resolution criteria not supplied.')}</p><small>Source: ${esc(m.resultRef||m.source||'Not recorded')}</small></div><div class="cx-resolution-status"><b>${isPending?'Pending verification':esc(m.status)}${m.resolution&&m.resolution!=='VOIDED'?` · ${esc(m.resolution)}`:''}</b><small>${m.resolvedAt?new Date(m.resolvedAt).toLocaleDateString('en-NG'):'Date pending'}</small>${m.outcomes?.length?m.outcomes.map(o=>`<small>${esc(o.name)} · ${Number(o.price)}%</small>`).join(''):''}</div></article>`;return `${pageHead('OFFICIAL OUTCOMES','Results & <span>resolutions.</span>','Review completed markets, published outcomes and the stated resolution criteria.')}<div class="panel cx-essential-notice"><b>Resolution transparency</b><p>Each market is settled using its published rules and official source. Settled outcomes and pending verifications update here in real time.</p></div>${pendingRes.length?`<div class="eyebrow" style="margin:14px 0 8px">PENDING VERIFICATION (${pendingRes.length})</div>${pendingRes.map(m=>rowMarkup(m,true)).join('')}`:''}${resolved.length?`<div class="eyebrow" style="margin:14px 0 8px">SETTLED RESULTS (${resolved.length})</div>${resolved.map(m=>rowMarkup(m,false)).join('')}`:(!pendingRes.length?'<div class="panel"><div class="empty-state"><div class="empty-icon">✓</div><h3>No resolved markets yet</h3><p>Official results and resolution records will appear here once markets are settled.</p><button class="btn secondary" data-page="markets">Explore markets</button></div></div>':'')}`;}
 function policiesPage(){return `${pageHead('CAMPUSX INFORMATION','Rules, fees & <span>policies.</span>','Understand participation, pricing, wallet handling and market resolution.')}<div class="cx-policy-stack"><section class="panel"><h3>Market participation rules</h3><ul><li>Read the full market question, closing date and resolution criteria before participating.</li><li>Only use the official result source stated on the market.</li><li>Market prices can move and are not guarantees of a particular result.</li><li>Resolved and voided positions are handled according to the market's published rules.</li></ul></section><section class="panel"><h3>Fees & wallet handling</h3><ul><li>Any applicable fee must be displayed before a wallet request is confirmed.</li><li>Pending deposits and withdrawals remain subject to review and payment-provider verification.</li><li>Never share your password, wallet PIN or full payment-card details with support.</li></ul></section><section class="panel"><h3>Responsible participation</h3><ul><li>Only participate if eligible under applicable law and CampusX rules.</li><li>Set personal limits and do not use money needed for essential expenses.</li><li>CampusX must not present outcomes as guaranteed returns.</li></ul></section><section class="panel"><h3>Privacy & service status</h3><p>These policy summaries are informational and do not replace the final legal terms and privacy notice. Before enabling real-money services, CampusX must publish reviewed legal terms, privacy disclosures, eligibility rules and applicable regulatory information.</p><button class="btn secondary" data-page="privacy">Privacy & account management</button></section></div>`;}
 
@@ -776,7 +776,7 @@ function positionBottomNavGlass(animate=true){
  state.prevBottomPage=state.page;
 }
 window.addEventListener('resize',()=>positionBottomNavGlass(false));
-function render(){applyTheme();const app=$('#app');if(state.page==='landing'){app.innerHTML=landing();startHeroRotation();initScrollReveals();return;}if(state.page==='login'||state.page==='register'){app.innerHTML=authPage(state.page);bindPageEvents();return;}if(state.page==='welcome'){app.innerHTML=welcomePage();bindPageEvents();startWelcomeLoader();return;}if(!currentUser){state.page='login';app.innerHTML=authPage('login');return;}ensureTestingTradeCredit(currentUser.id);startMarketSimulation();if(state.page==='admin'&&!isAdmin())state.page='overview';const pages={overview:overviewPage,markets:marketsPage,watchlist:watchlistPage,calendar:calendarPage,leaderboard:leaderboardPage,community:communityPage,alerts:alertsPage,support:supportPage,positions:positionsPage,wallet:walletPage,transactions:transactionsPage,suggestion:suggestionPage,profile:profilePage,settings:settingsPage,activity:activityPage,notifications:notificationCentrePage,security:securityPage,privacy:privacyPage,help:helpPage,resolutions:resolutionPage,policies:policiesPage,admin:adminPage};app.innerHTML=`<div class="app-shell">${sidebar()}<main class="main-area">${topbar()}<div class="content">${(pages[state.page]||overviewPage)()}</div></main>${bottomNav()}<div class="mobile-overlay ${state.mobileNav?'show':''}" data-action="close-menu"></div>${state.slip.length?slipFab():''}${state.slip.length?slipPanel():''}</div>`;bindPageEvents();requestAnimationFrame(()=>{positionBottomNavGlass(state.prevBottomPage!==state.page);document.body.classList.add('cx-rendered');});}
+function render(){applyTheme();const app=$('#app');if(state.page==='landing'){app.innerHTML=landing();startHeroRotation();initScrollReveals();return;}if(state.page==='login'||state.page==='register'){app.innerHTML=authPage(state.page);bindPageEvents();return;}if(state.page==='welcome'){app.innerHTML=welcomePage();bindPageEvents();startWelcomeLoader();return;}if(!currentUser){state.page='login';app.innerHTML=authPage('login');return;}ensureTestingTradeCredit(currentUser.id);startMarketSimulation();if(state.page==='admin'&&!isAdmin())state.page='overview';const pages={overview:overviewPage,markets:marketsPage,watchlist:watchlistPage,calendar:calendarPage,leaderboard:leaderboardPage,community:communityPage,alerts:alertsPage,support:supportPage,positions:positionsPage,wallet:walletPage,transactions:transactionsPage,suggestion:suggestionPage,profile:profilePage,settings:settingsPage,activity:activityPage,notifications:notificationCentrePage,security:securityPage,privacy:privacyPage,help:helpPage,resolutions:resolutionPage,policies:policiesPage,admin:adminPage};app.innerHTML=`<div class="app-shell">${sidebar()}<main class="main-area">${topbar()}<div class="content">${(pages[state.page]||overviewPage)()}</div></main>${bottomNav()}<div class="mobile-overlay ${state.mobileNav?'show':''}" data-action="close-menu"></div>${state.slip.length?slipFab():''}${state.slip.length?slipPanel():''}</div>`;bindPageEvents();requestAnimationFrame(()=>{positionBottomNavGlass(state.prevBottomPage!==state.page);document.body.classList.add('cx-rendered');maybeStartNewUserDashboardTour();});}
 let revealObserver=null;
 function initScrollReveals(){
  const app=$('#app');if(!app)return;
@@ -1167,7 +1167,114 @@ const campusTour=[
 ];
 function renderTour(){const step=campusTour[tourStep];const progress=((tourStep+1)/campusTour.length)*100;modal(`<div class="tour-modal"><div class="tour-topline"><span class="eyebrow">CAMPUSX QUICK TOUR</span><span class="tour-count">${String(tourStep+1).padStart(2,'0')} / ${campusTour.length}</span></div><div class="tour-progress"><span style="width:${progress}%"></span></div><div class="tour-visual tour-visual-step-${tourStep+1}">${step.visual}</div><div class="eyebrow tour-step-eyebrow">${step.eyebrow}</div><h2>${step.title}</h2><p class="tour-body">${step.body}</p><div class="tour-controls"><button class="btn secondary" data-action="tour-prev" ${tourStep===0?'disabled':''}>${icon('arrowLeft',15)} Back</button><button class="btn" data-action="${tourStep===campusTour.length-1?'tour-finish':'tour-next'}">${tourStep===campusTour.length-1?'Finish tour':'Continue'}</button></div><button class="tour-skip" data-action="tour-close">Skip tour</button></div>`);}
 function startTour(){tourStep=0;renderTour();}
-function handleTourAction(action){if(action==='tour'){startTour();return true;}if(action==='tour-next'){tourStep=Math.min(campusTour.length-1,tourStep+1);renderTour();return true;}if(action==='tour-prev'){tourStep=Math.max(0,tourStep-1);renderTour();return true;}if(action==='tour-finish'||action==='tour-close'){closeModal();if(action==='tour-finish')toast('You’re ready to explore CampusX.');return true;}return false;}
+function handleTourAction(action){if(action==='tour'){startTour();return true;}if(action==='dashboard-tour'){closeModal();startDashboardTour(true);return true;}if(action==='tour-next'){tourStep=Math.min(campusTour.length-1,tourStep+1);renderTour();return true;}if(action==='tour-prev'){tourStep=Math.max(0,tourStep-1);renderTour();return true;}if(action==='tour-finish'||action==='tour-close'){closeModal();if(action==='tour-finish')toast('You’re ready to explore CampusX.');return true;}return false;}
+let dashTourStep=0,dashTourResizeBound=false;
+const dashboardTourSteps=[
+  {selector:'.terminal-welcome-row',eyebrow:'01 / TERMINAL',title:'Welcome to your CampusX dashboard',body:'This is your live prediction terminal. Track market sentiment, open positions, and real-time campus activity from one place.'},
+  {selector:'.terminal-balance-card',eyebrow:'02 / NAIRA WALLET',title:'Your Available Cash & instant actions',body:'Tap + Add funds to deposit securely via Paystack, or Withdraw anytime to your verified Nigerian bank account with 1-tap saved beneficiaries.'},
+  {selector:'.cx-terminal-tape',eyebrow:'03 / LIVE EXCHANGE',title:'Live market ticker tape',body:'Market prices update continuously as campus traders buy and sell shares. Tap any ticker item to open its chart and trade.'},
+  {selector:'.cx-subnav',eyebrow:'04 / OVERVIEW TABS',title:'Switch between terminal views',body:'Move effortlessly between Summary, Market Watch (live rows & sparklines), and Portfolio & Activity.'},
+  {selector:'.topbar',eyebrow:'05 / QUICK CONTROLS',title:'Search, alerts & instant theme',body:'Use Search (or Cmd/Ctrl+K) to jump to any market, check live notifications, and toggle Light or Dark mode anytime.'},
+  {selector:()=>window.innerWidth<=960?'.cx-bottom-nav':'.sidebar-nav-scroll',eyebrow:'06 / NAVIGATION',title:'Explore Markets, Positions & Wallet',body:'Use the navigation bar to browse all campus markets, manage open positions, set limit orders, or view your transaction receipts.'}
+];
+function markDashboardTourDone(){
+  try{
+    if(currentUser?.id)localStorage.setItem(`cx_dashboard_tour_done_${currentUser.id}`,'1');
+    localStorage.removeItem('cx_pending_new_user_tour');
+  }catch{}
+}
+function closeDashboardTour(completed=false){
+  markDashboardTourDone();
+  document.getElementById('cxDashTourHost')?.remove();
+  if(completed)toast('Dashboard tour complete — welcome to CampusX!');
+}
+function positionDashboardTour(){
+  const host=document.getElementById('cxDashTourHost');
+  if(!host)return;
+  const step=dashboardTourSteps[dashTourStep];
+  if(!step)return;
+  const sel=typeof step.selector==='function'?step.selector():step.selector;
+  const target=document.querySelector(sel);
+  const spot=host.querySelector('.cx-dash-tour-spot');
+  const card=host.querySelector('.cx-dash-tour-card');
+  if(!card||!spot)return;
+  if(!target){
+    spot.style.opacity='0';
+    card.style.left='50%';card.style.top='50%';card.style.transform='translate(-50%,-50%)';
+    return;
+  }
+  const r=target.getBoundingClientRect();
+  const pad=8;
+  spot.style.opacity='1';
+  spot.style.left=`${Math.max(4,r.left-pad)}px`;
+  spot.style.top=`${Math.max(4,r.top-pad)}px`;
+  spot.style.width=`${Math.min(window.innerWidth-8,r.width+pad*2)}px`;
+  spot.style.height=`${Math.min(window.innerHeight-8,r.height+pad*2)}px`;
+  const cw=Math.min(360,window.innerWidth-24);
+  card.style.width=`${cw}px`;
+  card.style.transform='none';
+  const ch=card.offsetHeight||210;
+  const spaceBelow=window.innerHeight-r.bottom;
+  const top=spaceBelow>=ch+24?r.bottom+14:Math.max(14,r.top-ch-14);
+  const clampedTop=Math.min(window.innerHeight-ch-14,Math.max(14,top));
+  const left=Math.min(window.innerWidth-cw-12,Math.max(12,r.left+(r.width/2)-(cw/2)));
+  card.style.left=`${left}px`;
+  card.style.top=`${clampedTop}px`;
+}
+function renderDashboardTourStep(){
+  let host=document.getElementById('cxDashTourHost');
+  if(!host){
+    host=document.createElement('div');
+    host.id='cxDashTourHost';
+    host.className='cx-dash-tour-host';
+    document.body.appendChild(host);
+  }
+  const step=dashboardTourSteps[dashTourStep];
+  const pct=Math.round(((dashTourStep+1)/dashboardTourSteps.length)*100);
+  const isLast=dashTourStep===dashboardTourSteps.length-1;
+  host.innerHTML=`<div class="cx-dash-tour-spot"></div><div class="cx-dash-tour-card" role="dialog" aria-modal="true" aria-label="Dashboard walkthrough"><div class="cx-dash-tour-head"><span class="eyebrow">${step.eyebrow}</span><span class="cx-dash-tour-count">${String(dashTourStep+1).padStart(2,'0')} / ${String(dashboardTourSteps.length).padStart(2,'0')}</span></div><div class="cx-dash-tour-bar"><i style="width:${pct}%"></i></div><h3>${step.title}</h3><p>${step.body}</p><div class="cx-dash-tour-actions"><button type="button" class="btn secondary" id="cxDashTourPrev" ${dashTourStep===0?'disabled':''}>${icon('arrowLeft',14)} Back</button><button type="button" class="btn" id="cxDashTourNext">${isLast?'Finish tour':'Next'}</button></div><button type="button" class="cx-dash-tour-skip" id="cxDashTourSkip">Skip walkthrough</button></div>`;
+  const sel=typeof step.selector==='function'?step.selector():step.selector;
+  const target=document.querySelector(sel);
+  if(target&&target.scrollIntoView){
+    target.scrollIntoView({block:'center',behavior:'smooth'});
+    setTimeout(positionDashboardTour,220);
+  }
+  requestAnimationFrame(positionDashboardTour);
+  host.querySelector('#cxDashTourPrev')?.addEventListener('click',()=>{dashTourStep=Math.max(0,dashTourStep-1);renderDashboardTourStep();});
+  host.querySelector('#cxDashTourNext')?.addEventListener('click',()=>{if(isLast)closeDashboardTour(true);else{dashTourStep++;renderDashboardTourStep();}});
+  host.querySelector('#cxDashTourSkip')?.addEventListener('click',()=>closeDashboardTour(false));
+  if(!dashTourResizeBound){
+    dashTourResizeBound=true;
+    window.addEventListener('resize',positionDashboardTour,{passive:true});
+    window.addEventListener('scroll',positionDashboardTour,{passive:true});
+    document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&document.getElementById('cxDashTourHost'))closeDashboardTour(false);});
+  }
+}
+function startDashboardTour(fromReplay=false){
+  if(!currentUser)return;
+  if(state.page!=='overview'||state.overviewTab!=='summary'){
+    state.page='overview';
+    state.overviewTab='summary';
+    render();
+  }
+  dashTourStep=0;
+  setTimeout(()=>renderDashboardTourStep(),fromReplay?120:420);
+}
+function maybeStartNewUserDashboardTour(){
+  if(state.dashTourAutoChecked||!currentUser||state.page!=='overview')return;
+  if($('#modalHost .modal')||document.getElementById('cxDashTourHost'))return;
+  let done=false,pending=false;
+  try{
+    done=localStorage.getItem(`cx_dashboard_tour_done_${currentUser.id}`)==='1';
+    pending=localStorage.getItem('cx_pending_new_user_tour')==='1';
+  }catch{}
+  const createdMs=currentUser.createdAt?Date.parse(currentUser.createdAt):NaN;
+  const isFresh=!Number.isNaN(createdMs)&&(Date.now()-createdMs)<24*60*60*1000;
+  state.dashTourAutoChecked=true;
+  if(!done&&(pending||isFresh)){
+    startDashboardTour(false);
+  }
+}
 
 // Keep this single-page app from navigating away on an unhandled form submit.
 // Capture-phase preventDefault does not stop the form's own submit handlers.

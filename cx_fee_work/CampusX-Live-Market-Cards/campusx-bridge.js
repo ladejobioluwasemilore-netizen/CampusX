@@ -1778,6 +1778,7 @@
           showMsg('An account with this email already exists. Please sign in.');
           return;
         }
+        try { localStorage.setItem('cx_pending_new_user_tour', '1'); } catch {}
         if (res?.session) {
           welcomeTriggeredForSession = false;
           await syncSessionToApp(res.session, true);

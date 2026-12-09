@@ -1334,6 +1334,20 @@ body.light .app-shell{background:radial-gradient(ellipse at 80% -12%,rgba(31,185
 @media(max-width:560px){.welcome-screen{padding:18px 14px max(20px,env(safe-area-inset-bottom))}.welcome-content{padding:24px 18px;border-radius:24px}.welcome-brand{margin-bottom:20px}.welcome-emblem-wrap{width:92px;height:92px;margin:20px auto 16px}.welcome-emblem{width:74px;height:74px}.welcome-content h1{font-size:32px}.welcome-content p{font-size:12px}.welcome-load-steps{font-size:9px;gap:6px}.welcome-footer{font-size:7px;letter-spacing:.65px}}
 @media(prefers-reduced-motion:reduce){.welcome-status-dot,.welcome-emblem-ring,.welcome-orbit{animation:none}.welcome-progress i{width:100%}}
 
+.cx-dash-tour-host{position:fixed;inset:0;z-index:1250;pointer-events:auto}
+.cx-dash-tour-spot{position:fixed;border-radius:18px;border:2px solid #2ec48a;box-shadow:0 0 0 9999px rgba(7,11,15,.76),0 0 28px rgba(46,196,138,.35);pointer-events:none;transition:all .26s cubic-bezier(.22,1,.36,1)}
+.cx-dash-tour-card{position:fixed;z-index:1252;padding:18px 20px;border-radius:20px;background:var(--cx-surface,#171e24);color:var(--cx-text,#eef3f6);border:1px solid rgba(86,226,173,.28);box-shadow:0 24px 64px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:10px;animation:cxSheetUp .24s cubic-bezier(.22,1,.36,1)}
+.cx-dash-tour-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cx-dash-tour-count{font-size:11px;font-weight:800;color:var(--cx-accent-text,#56e2ad);font-variant-numeric:tabular-nums}
+.cx-dash-tour-bar{height:4px;border-radius:99px;background:rgba(128,150,140,.2);overflow:hidden}
+.cx-dash-tour-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#19a370,#56e2ad);transition:width .25s ease}
+.cx-dash-tour-card h3{margin:2px 0 0;font-size:17px;line-height:1.25}
+.cx-dash-tour-card p{margin:0;font-size:13px;line-height:1.55;color:var(--cx-muted,#9eb2a8)}
+.cx-dash-tour-actions{display:flex;gap:10px;margin-top:4px}.cx-dash-tour-actions .btn{flex:1;min-height:42px}
+.cx-dash-tour-skip{background:none;border:0;color:var(--cx-muted,#9eb2a8);font-size:12px;font-weight:600;cursor:pointer;padding:4px 0 0;align-self:center}
+.cx-dash-tour-skip:hover{color:var(--cx-text,#eef3f6)}
+body.light .cx-dash-tour-card{background:#ffffff;color:#14281f;border-color:#cfe2d6;box-shadow:0 22px 56px rgba(15,35,26,.22)}
+body.light .cx-dash-tour-card p,body.light .cx-dash-tour-skip{color:#586e62}
 /* Final light-theme contrast corrections for market preview/detail modal. */
 body.light .modal.market-detail-modal{background:#fff!important;color:#18372a!important;border-color:#dce9e1!important}
 body.light .modal.market-detail-modal h1,body.light .modal.market-detail-modal h2,body.light .modal.market-detail-modal h3,body.light .modal.market-detail-modal h4,body.light .modal.market-detail-modal strong,body.light .modal.market-detail-modal b{color:#18372a!important}
