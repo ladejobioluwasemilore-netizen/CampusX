@@ -5967,3 +5967,54 @@ body.light .modal {
   font-size: 11px !important;
 }
 
+/* Premium Fintech Polish: Tabular Numerals, Interactive Crosshair & Gold/Emerald Accents */
+.stat-value,
+.price-pill,
+.market-pick-btn strong,
+.cx-success-amount,
+.cx-receipt-total,
+.data-table td,
+.cx-position-metrics b,
+.terminal-summary-card strong {
+  font-variant-numeric: tabular-nums;
+}
+.live-market-chart {
+  position: relative;
+}
+.cx-chart-crosshair {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.05), rgba(52, 211, 153, 0.65), rgba(52, 211, 153, 0.05));
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.live-market-chart:hover .cx-chart-crosshair,
+.live-market-chart:hover .cx-chart-tip {
+  opacity: 1;
+}
+.cx-chart-tip {
+  box-shadow: 0 8px 22px rgba(7, 26, 18, 0.35);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  font-weight: 800;
+}
+body:not(.light) .dashboard-hero,
+body:not(.light) .cx-admin-hero {
+  background: radial-gradient(ellipse at 82% 24%, rgba(245, 185, 66, 0.14), transparent 45%),
+              radial-gradient(ellipse at 25% 80%, rgba(25, 163, 112, 0.24), transparent 55%),
+              linear-gradient(145deg, #0c261b 0%, #071710 100%) !important;
+  border-color: rgba(52, 211, 153, 0.24) !important;
+}
+body:not(.light) .btn:not(.secondary) {
+  background: linear-gradient(135deg, #22c58b 0%, #108956 100%);
+  color: #041b11;
+  font-weight: 800;
+  box-shadow: 0 8px 20px rgba(25, 163, 112, 0.25);
+}
+body:not(.light) .btn:not(.secondary):hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+

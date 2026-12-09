@@ -198,19 +198,27 @@ function stats(items){return `<div class="grid stats-grid">${items.map(x=>`<arti
 function chartSvg(values,color){
  const raw=(Array.isArray(values)&&values.length?values:[50]).map(v=>Number(v)||50);
  const series=raw.length===1?[raw[0],raw[0]]:raw;
- const w=640,h=200,lPad=10,rPad=54,tPad=14,bPad=18;
+ const w=640,h=200,lPad=10,rPad=56,tPad=22,bPad=16;
  const plotW=w-lPad-rPad,plotH=h-tPad-bPad;
  const lo=Math.max(0,Math.min(...series)-4),hi=Math.min(100,Math.max(...series)+4),span=Math.max(1,hi-lo);
  const toX=i=>lPad+i*plotW/Math.max(1,series.length-1);
  const toY=v=>tPad+plotH-((v-lo)/span)*plotH;
  const coords=series.map((v,i)=>[toX(i),toY(v)]);
- const pts=coords.map(([x,y])=>`${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+ let smoothD=`M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+ for(let i=0;i<coords.length-1;i++){
+  const [x0,y0]=coords[i],[x1,y1]=coords[i+1];
+  const mx=((x0+x1)/2).toFixed(1);
+  smoothD+=` C ${mx} ${y0.toFixed(1)}, ${mx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+ }
  const lastVal=series[series.length-1],firstVal=series[0];
+ const deltaPct=firstVal>0?((lastVal-firstVal)/firstVal)*100:0;
+ const deltaStr=`${deltaPct>=0?'+':''}${deltaPct.toFixed(1)}%`;
  const lastX=coords[coords.length-1][0],lastY=coords[coords.length-1][1],baseY=toY(firstVal);
+ const areaD=`${smoothD} L ${lastX.toFixed(1)} ${(tPad+plotH).toFixed(1)} L ${lPad} ${(tPad+plotH).toFixed(1)} Z`;
  const gid='cxCg'+Math.random().toString(36).slice(2,8);
- const ticks=[hi,(hi+lo)/2,lo];
- const grid=ticks.map(t=>{const y=toY(t).toFixed(1);return `<line x1="${lPad}" y1="${y}" x2="${w-rPad}" y2="${y}" stroke="currentColor" stroke-opacity=".1" stroke-dasharray="3 5"/><text x="${w-rPad+6}" y="${Number(y)+3.5}" fill="currentColor" fill-opacity=".55" font-size="10" font-weight="700" font-family="Manrope,sans-serif">₦${Math.round(t)}</text>`;}).join('');
- return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="cx-stock-svg"><defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset=".85" stop-color="${color}" stop-opacity=".03"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${grid}<line x1="${lPad}" y1="${baseY.toFixed(1)}" x2="${w-rPad}" y2="${baseY.toFixed(1)}" stroke="${color}" stroke-opacity=".35" stroke-dasharray="4 4"/><polygon points="${lPad},${tPad+plotH} ${pts} ${lastX.toFixed(1)},${tPad+plotH}" fill="url(#${gid})"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="6" fill="${color}" fill-opacity=".24"/><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3.4" fill="${color}"/><rect x="${w-rPad+3}" y="${Math.max(2,Math.min(h-18,lastY-9)).toFixed(1)}" width="48" height="18" rx="6" fill="${color}"/><text x="${w-rPad+27}" y="${(Math.max(2,Math.min(h-18,lastY-9))+12.5).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="800" font-family="Manrope,sans-serif">₦${Math.round(lastVal)}</text></svg>`;
+ const ticks=[hi,lo+span*0.66,lo+span*0.33,lo];
+ const grid=ticks.map(t=>{const y=toY(t).toFixed(1);return `<line x1="${lPad}" y1="${y}" x2="${w-rPad}" y2="${y}" stroke="currentColor" stroke-opacity=".09" stroke-dasharray="3 5"/><text x="${w-rPad+6}" y="${Number(y)+3.5}" fill="currentColor" fill-opacity=".55" font-size="10" font-weight="700" font-family="Manrope,sans-serif">₦${Math.round(t)}</text>`;}).join('');
+ return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="cx-stock-svg"><defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".32"/><stop offset=".8" stop-color="${color}" stop-opacity=".04"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${grid}<line x1="${lPad}" y1="${baseY.toFixed(1)}" x2="${w-rPad}" y2="${baseY.toFixed(1)}" stroke="${color}" stroke-opacity=".35" stroke-dasharray="4 4"/><path d="${areaD}" fill="url(#${gid})"/><path d="${smoothD}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="${lPad}" y="2" width="58" height="17" rx="6" fill="${color}" fill-opacity=".16"/><text x="${lPad+29}" y="13.5" text-anchor="middle" fill="${color}" font-size="10" font-weight="800" font-family="Manrope,sans-serif">${deltaStr}</text><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="7" fill="${color}" fill-opacity=".22"/><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3.5" fill="${color}"/><rect x="${w-rPad+3}" y="${Math.max(2,Math.min(h-18,lastY-9)).toFixed(1)}" width="50" height="18" rx="6" fill="${color}"/><text x="${w-rPad+28}" y="${(Math.max(2,Math.min(h-18,lastY-9))+12.5).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="800" font-family="Manrope,sans-serif">₦${Math.round(lastVal)}</text></svg>`;
 }
 function marketTrend(m){if(m.lastMove==='up'||m.lastMove==='down')return m.lastMove;const h=m.history||[m.outcomes[0].price];return h[h.length-1]>=h[Math.max(0,h.length-2)]?'up':'down';}
 function marketOrderFlow(m){
@@ -1144,7 +1152,11 @@ render();
     const idx=Math.min(vals.length-1,Math.round(ratio*(vals.length-1)));
     let tip=box.querySelector('.cx-chart-tip');
     if(!tip){tip=document.createElement('div');tip.className='cx-chart-tip';box.appendChild(tip);}
-    tip.style.left=`${Math.max(10,Math.min(90,ratio*100))}%`;
+    let hair=box.querySelector('.cx-chart-crosshair');
+    if(!hair){hair=document.createElement('div');hair.className='cx-chart-crosshair';box.appendChild(hair);}
+    const pct=Math.max(4,Math.min(92,ratio*100));
+    tip.style.left=`${Math.max(12,Math.min(88,pct))}%`;
+    hair.style.left=`${pct}%`;
     tip.textContent=`₦${vals[idx]} / share`;
   };
   document.addEventListener('mousemove',scrubChart);
