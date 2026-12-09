@@ -5918,3 +5918,41 @@ body.light .modal {
   min-height: 54px;
 }
 
+/* Clean, icon-led Market Card Typography & Clamping */
+.cx-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  background: var(--cx-accent-soft, rgba(46, 196, 138, 0.14));
+  color: var(--cx-accent-text, #43d6a2);
+  border: 1px solid rgba(46, 196, 138, 0.24);
+}
+.cx-card-clean .cx-card-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.32;
+  margin-bottom: 6px;
+}
+.cx-card-clean .cx-card-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.82;
+  margin-bottom: 10px;
+}
+.cx-card-clean .market-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
