@@ -1757,15 +1757,45 @@
         const prevBtnHtml = submitBtn ? submitBtn.innerHTML : '';
         if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Sending code…'; }
         let regRes;
+        let usedSupabaseFallback = false;
         try {
           regRes = await apiCall('/api/auth/register-code', {
             method: 'POST',
             body: JSON.stringify({ email, password, fullName, username, phone, department })
           });
         } catch (err) {
-          if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
-          showMsg(err?.message || 'Could not create your account. Please try again.');
-          return;
+          if (err?.status === 404) {
+            usedSupabaseFallback = true;
+            const { data: sbRes, error: sbErr } = await sb.auth.signUp({
+              email,
+              password,
+              options: {
+                emailRedirectTo: window.location.origin,
+                data: { full_name: fullName, username, phone, department, campus: 'FUNAAB' }
+              }
+            });
+            if (sbErr) {
+              if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
+              showMsg(sbErr.message || 'Could not create your account.');
+              return;
+            }
+            if (sbRes?.user && Array.isArray(sbRes.user.identities) && sbRes.user.identities.length === 0) {
+              if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
+              showMsg('An account with this email already exists. Please sign in.');
+              return;
+            }
+            if (sbRes?.session) {
+              if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
+              try { localStorage.setItem('cx_pending_new_user_tour', '1'); } catch {}
+              welcomeTriggeredForSession = false;
+              await syncSessionToApp(sbRes.session, true);
+              return;
+            }
+          } else {
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
+            showMsg(err?.message || 'Could not create your account. Please try again.');
+            return;
+          }
         }
         if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
         try { localStorage.setItem('cx_pending_new_user_tour', '1'); } catch {}
@@ -1775,10 +1805,24 @@
             username,
             expiresInSeconds: regRes?.expiresInSeconds || 600,
             onVerifyCode: async (code) => {
-              await apiCall('/api/auth/verify-signup-code', {
-                method: 'POST',
-                body: JSON.stringify({ email, code })
-              });
+              if (usedSupabaseFallback) {
+                const { data: otpData, error: otpErr } = await sb.auth.verifyOtp({
+                  email,
+                  token: code,
+                  type: 'signup'
+                });
+                if (otpErr) throw otpErr;
+                if (otpData?.session) {
+                  welcomeTriggeredForSession = false;
+                  await syncSessionToApp(otpData.session, true);
+                  return;
+                }
+              } else {
+                await apiCall('/api/auth/verify-signup-code', {
+                  method: 'POST',
+                  body: JSON.stringify({ email, code })
+                });
+              }
               const { data: loginData, error: loginErr } = await sb.auth.signInWithPassword({
                 email,
                 password
@@ -1790,10 +1834,19 @@
               }
             },
             onResend: async () => {
-              await apiCall('/api/auth/resend-signup-code', {
-                method: 'POST',
-                body: JSON.stringify({ email })
-              });
+              if (usedSupabaseFallback) {
+                const { error: resendErr } = await sb.auth.resend({
+                  type: 'signup',
+                  email,
+                  options: { emailRedirectTo: window.location.origin }
+                });
+                if (resendErr) throw resendErr;
+              } else {
+                await apiCall('/api/auth/resend-signup-code', {
+                  method: 'POST',
+                  body: JSON.stringify({ email })
+                });
+              }
             }
           });
         } else {
