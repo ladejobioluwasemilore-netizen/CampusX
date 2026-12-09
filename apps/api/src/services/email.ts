@@ -116,8 +116,8 @@ export async function sendAutomatedEmail(params: {
 
   const transporter = getSmtpTransporter();
 
-  if (!env.RESEND_API_KEY && !transporter) {
-    console.info(`[Email Automation:${params.template}] Skipped (no SMTP_USER/SMTP_PASS or RESEND_API_KEY configured) -> ${recipient} | ${params.subject}`);
+  if (!env.BREVO_API_KEY && !env.RESEND_API_KEY && !transporter) {
+    console.info(`[Email Automation:${params.template}] Skipped (no BREVO_API_KEY, RESEND_API_KEY, or SMTP configured) -> ${recipient} | ${params.subject}`);
     await logEmailAttempt({
       userId: params.userId,
       to: recipient,
@@ -125,7 +125,65 @@ export async function sendAutomatedEmail(params: {
       subject: params.subject,
       status: 'SKIPPED_NO_KEY',
     });
-    return { sent: false, status: 'SKIPPED_NO_KEY', error: 'Email delivery not configured. Set SMTP_USER & SMTP_PASS (Gmail App Password) or RESEND_API_KEY on the API server.' };
+    return { sent: false, status: 'SKIPPED_NO_KEY', error: 'Email delivery not configured. Set BREVO_API_KEY or RESEND_API_KEY on the API server.' };
+  }
+
+  if (env.BREVO_API_KEY) {
+    const rawFrom = (env.SMTP_FROM || (env.SMTP_USER ? `CampusX <${env.SMTP_USER.trim()}>` : env.EMAIL_FROM)).trim();
+    const match = rawFrom.match(/^(.*)<([^>]+)>$/);
+    const senderName = (match?.[1] || 'CampusX').trim().replace(/^["']|["']$/g, '') || 'CampusX';
+    const senderEmail = (match?.[2] || rawFrom).trim();
+    try {
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-key': env.BREVO_API_KEY.trim(),
+        },
+        body: JSON.stringify({
+          sender: { name: senderName, email: senderEmail },
+          to: [{ email: recipient }],
+          subject: params.subject,
+          htmlContent: params.html,
+          textContent: params.text,
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as { messageId?: string; message?: string };
+      if (!resp.ok) {
+        const errMsg = `${data?.message || `HTTP ${resp.status}`} (from: ${senderEmail})`;
+        console.warn(`[Email Automation:${params.template}] Brevo Failed -> ${recipient}:`, errMsg);
+        await logEmailAttempt({
+          userId: params.userId,
+          to: recipient,
+          template: params.template,
+          subject: params.subject,
+          status: 'FAILED',
+          errorMessage: errMsg,
+        });
+        return { sent: false, status: 'FAILED', error: errMsg };
+      }
+      await logEmailAttempt({
+        userId: params.userId,
+        to: recipient,
+        template: params.template,
+        subject: params.subject,
+        status: 'SENT',
+        providerId: data?.messageId || null,
+      });
+      return { sent: true, status: 'SENT' };
+    } catch (err) {
+      const errMsg = (err as Error)?.message || 'Brevo email error';
+      console.warn(`[Email Automation:${params.template}] Brevo Error -> ${recipient}:`, errMsg);
+      await logEmailAttempt({
+        userId: params.userId,
+        to: recipient,
+        template: params.template,
+        subject: params.subject,
+        status: 'FAILED',
+        errorMessage: errMsg,
+      });
+      return { sent: false, status: 'FAILED', error: errMsg };
+    }
   }
 
   if (transporter) {
