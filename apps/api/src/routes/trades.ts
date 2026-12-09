@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { withTransaction, pool } from '../db/pool.js';
 import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
-import { quoteBuyShares, quoteSellShares, computeAmmExposureKobo, computeDynamicRegulatedFeeBps, calculateOutcomeOdds } from '@campusx/shared';
+import { quoteRegulatedTrade, calculateOutcomeOdds } from '@campusx/shared';
 import { postLedgerEntry } from '../services/ledger.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendTradeConfirmationEmail } from '../services/email.js';
@@ -105,74 +105,31 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
       if (side === 'SELL' && currentShares < shares) {
         throw Object.assign(new Error('Insufficient shares to sell'), { status: 400 });
       }
+      if (side === 'SELL') {
+        const maxEarlySellShares = Math.floor(currentShares * 0.6);
+        if (maxEarlySellShares < 1 || shares > maxEarlySellShares) {
+          throw Object.assign(
+            new Error('Only a partial early exit is permitted before official market settlement.'),
+            { status: 400 }
+          );
+        }
+      }
       if (side === 'BUY' && currentShares + shares > Number(market.max_position_shares)) {
         throw Object.assign(new Error(`Exceeds maximum position limit of ${market.max_position_shares} shares`), { status: 400 });
       }
 
-      const baseQuote =
-        side === 'BUY'
-          ? quoteBuyShares({
-              quantities,
-              b: market.liquidity_b,
-              outcomeIndex: targetIdx,
-              shares,
-              feeBps: market.fee_bps,
-              settlementValueKobo,
-            })
-          : quoteSellShares({
-              quantities,
-              b: market.liquidity_b,
-              outcomeIndex: targetIdx,
-              shares,
-              feeBps: market.fee_bps,
-              settlementValueKobo,
-            });
-
-      const currentExposure = computeAmmExposureKobo({
-        netShares: quantities,
+      const quote = quoteRegulatedTrade({
+        quantities,
         initialQuantities,
-        poolCollectedKobo: Number(market.pool_collected_kobo),
-        settlementValueKobo,
-      });
-      const preRegProjectedPool =
-        side === 'BUY'
-          ? Number(market.pool_collected_kobo) + baseQuote.grossKobo
-          : Math.max(0, Number(market.pool_collected_kobo) - baseQuote.grossKobo);
-      const projectedExposure = computeAmmExposureKobo({
-        netShares: baseQuote.newQuantities,
-        initialQuantities,
-        poolCollectedKobo: preRegProjectedPool,
-        settlementValueKobo,
-      });
-      const regulatedFeeBps = computeDynamicRegulatedFeeBps({
-        baseFeeBps: market.fee_bps,
-        currentExposureKobo: currentExposure.maxAmmNetDeficitKobo,
-        projectedExposureKobo: projectedExposure.maxAmmNetDeficitKobo,
-        maxExposureKobo: Number(market.max_exposure_kobo),
-        outcomePriceAfter: baseQuote.pricesAfter[targetIdx],
+        b: market.liquidity_b,
+        outcomeIndex: targetIdx,
+        shares,
         side,
+        baseFeeBps: market.fee_bps,
+        poolCollectedKobo: Number(market.pool_collected_kobo),
+        maxExposureKobo: Number(market.max_exposure_kobo),
+        settlementValueKobo,
       });
-
-      const quote =
-        regulatedFeeBps === market.fee_bps
-          ? baseQuote
-          : side === 'BUY'
-            ? quoteBuyShares({
-                quantities,
-                b: market.liquidity_b,
-                outcomeIndex: targetIdx,
-                shares,
-                feeBps: regulatedFeeBps,
-                settlementValueKobo,
-              })
-            : quoteSellShares({
-                quantities,
-                b: market.liquidity_b,
-                outcomeIndex: targetIdx,
-                shares,
-                feeBps: regulatedFeeBps,
-                settlementValueKobo,
-              });
 
       if (quote.netKobo <= 0) {
         throw Object.assign(new Error('Trade amount is too small to settle (0 kobo)'), { status: 400 });
@@ -384,7 +341,8 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
 tradesRouter.get('/portfolio', requireAuth, asyncHandler(async (req, res) => {
   const q = await pool.query(
     `SELECT p.id, p.market_id, m.title AS market_title, m.status AS market_status, m.category_slug,
-            m.settlement_value_kobo, p.outcome_id, mo.code AS outcome_code, mo.label AS outcome_label,
+            m.settlement_value_kobo, m.liquidity_b, m.fee_bps, m.pool_collected_kobo, m.max_exposure_kobo,
+            p.outcome_id, mo.code AS outcome_code, mo.label AS outcome_label, mo.outcome_index,
             COALESCE(mo.is_winner, (mr.proposed_outcome_id = p.outcome_id AND m.status = 'RESOLVED')) AS is_winner,
             mr.official_source_url, p.ticket_group,
             p.shares, p.total_cost_kobo, p.avg_entry_price, p.realized_pnl_kobo, p.status AS position_status,
@@ -401,26 +359,94 @@ tradesRouter.get('/portfolio', requireAuth, asyncHandler(async (req, res) => {
     [req.user!.id]
   );
 
-  let totalInvestedKobo = 0;
-  let currentValueKobo = 0;
-  let realizedPnlKobo = 0;
-  for (const row of q.rows) {
-    realizedPnlKobo += Number(row.realized_pnl_kobo || 0);
-    if (row.position_status === 'OPEN') {
-      totalInvestedKobo += Number(row.total_cost_kobo || 0);
-      currentValueKobo += Number(row.current_value_kobo || 0);
+  // Batch-load outcome quantities for open markets so we can compute exact LMSR cash-out values
+  const openMarketIds = Array.from(
+    new Set(q.rows.filter((r) => r.position_status === 'OPEN' && r.market_status === 'OPEN' && Number(r.shares) > 0).map((r) => r.market_id))
+  );
+  const outcomesByMarket = new Map<string, Array<{ id: string; outcome_index: number; net_shares: string; initial_q: string }>>();
+  if (openMarketIds.length > 0) {
+    const oq = await pool.query<{ market_id: string; id: string; outcome_index: number; net_shares: string; initial_q: string }>(
+      `SELECT market_id, id, outcome_index, net_shares, initial_q
+       FROM public.market_outcomes
+       WHERE market_id = ANY($1::uuid[])
+       ORDER BY outcome_index ASC`,
+      [openMarketIds]
+    );
+    for (const o of oq.rows) {
+      const list = outcomesByMarket.get(o.market_id) ?? [];
+      list.push(o);
+      outcomesByMarket.set(o.market_id, list);
     }
   }
+
+  let totalInvestedKobo = 0;
+  let currentValueKobo = 0;
+  let totalCashoutKobo = 0;
+  let realizedPnlKobo = 0;
+
+  const enrichedPositions = q.rows.map((row) => {
+    realizedPnlKobo += Number(row.realized_pnl_kobo || 0);
+    const shares = Number(row.shares || 0);
+    const costKobo = Number(row.total_cost_kobo || 0);
+    const mtmKobo = Number(row.current_value_kobo || 0);
+    let cashoutKobo = mtmKobo;
+    let priceImpactBps = 0;
+
+    if (row.position_status === 'OPEN') {
+      totalInvestedKobo += costKobo;
+      currentValueKobo += mtmKobo;
+
+      if (row.market_status === 'OPEN' && shares > 0) {
+        const mOutcomes = outcomesByMarket.get(row.market_id);
+        const idx = mOutcomes ? mOutcomes.findIndex((o) => o.id === row.outcome_id) : -1;
+        const sellableShares = Math.floor(shares * 0.6);
+        if (mOutcomes && idx >= 0 && sellableShares >= 1) {
+          try {
+            const rawSettle = Number(row.settlement_value_kobo);
+            const settlementValueKobo = rawSettle <= 100 ? 10000 : rawSettle;
+            const exitQuote = quoteRegulatedTrade({
+              quantities: mOutcomes.map((o) => o.net_shares),
+              initialQuantities: mOutcomes.map((o) => o.initial_q),
+              b: row.liquidity_b,
+              outcomeIndex: idx,
+              shares: sellableShares,
+              side: 'SELL',
+              baseFeeBps: Number(row.fee_bps || 200),
+              poolCollectedKobo: Number(row.pool_collected_kobo || 0),
+              maxExposureKobo: Number(row.max_exposure_kobo || 1_000_000),
+              settlementValueKobo,
+            });
+            cashoutKobo = exitQuote.netKobo;
+            priceImpactBps = exitQuote.priceImpactBps;
+          } catch {
+            cashoutKobo = mtmKobo;
+          }
+        } else if (sellableShares < 1) {
+          cashoutKobo = 0;
+        }
+      }
+      totalCashoutKobo += cashoutKobo;
+    }
+
+    const roiPct = costKobo > 0 ? Number((((mtmKobo - costKobo) / costKobo) * 100).toFixed(2)) : 0;
+    return {
+      ...row,
+      cashout_kobo: cashoutKobo,
+      price_impact_bps: priceImpactBps,
+      roi_pct: roiPct,
+    };
+  });
 
   res.json({
     summary: {
       totalInvestedKobo,
       currentValueKobo,
+      totalCashoutKobo,
       unrealizedPnlKobo: currentValueKobo - totalInvestedKobo,
       realizedPnlKobo,
-      activePositionsCount: q.rows.filter((r) => r.position_status === 'OPEN').length,
+      activePositionsCount: enrichedPositions.filter((r) => r.position_status === 'OPEN').length,
     },
-    positions: q.rows,
+    positions: enrichedPositions,
   });
 }));
 

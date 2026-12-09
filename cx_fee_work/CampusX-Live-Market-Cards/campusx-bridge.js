@@ -138,6 +138,7 @@
       if (!res.ok) {
         const err = new Error(data.error || ('Request failed (' + res.status + ')'));
         err.status = res.status;
+        err.data = data;
         throw err;
       }
       return data;
@@ -335,6 +336,10 @@
         };
         w.ledger.forEach(l => {
           const meta = (l.metadata && typeof l.metadata === 'object') ? l.metadata : {};
+          const amt = Number(l.amount_kobo || 0) / 100;
+          const feeAmt = meta.feeKobo ? Number(meta.feeKobo) / 100 : 0;
+          const grossAmt = meta.grossKobo ? Number(meta.grossKobo) / 100 : amt;
+          const isDebit = String(l.direction || '').toUpperCase() === 'DEBIT';
           const entry = {
             id: l.id,
             userId: currentUser.id,
@@ -342,14 +347,19 @@
             userEmail: currentUser.email,
             type: typeLabelMap[l.entry_type] || String(l.entry_type || 'LEDGER').replace(/_/g, ' '),
             direction: l.direction,
-            amount: Number(l.amount_kobo || 0) / 100,
+            amount: amt,
+            grossAmount: grossAmt,
+            fee: feeAmt,
+            amountDebited: isDebit ? amt : 0,
+            amountCredited: isDebit ? 0 : amt,
+            totalDebit: isDebit ? amt : undefined,
+            netAmount: isDebit ? undefined : amt,
             balanceAfter: Number(l.balance_after_kobo || 0) / 100,
             status: 'Completed',
-            method: meta.bankName ? `${meta.bankName}${meta.accountNumber ? ' · ' + meta.accountNumber : ''}` : (l.direction === 'DEBIT' ? 'Wallet debit' : 'Wallet credit'),
+            method: meta.bankName ? `${meta.bankName}${meta.accountNumber ? ' · ' + meta.accountNumber : ''}` : (isDebit ? 'Wallet debit' : 'Wallet credit'),
             bank: meta.bankName || '',
             accountNumber: meta.accountNumber || '',
             accountName: meta.accountName || '',
-            fee: meta.feeKobo ? Number(meta.feeKobo) / 100 : undefined,
             reference: l.reference || l.id,
             date: l.created_at,
             createdAt: l.created_at
@@ -381,7 +391,7 @@
       if (!token || typeof currentUser === 'undefined' || !currentUser || typeof positions === 'undefined') return;
       const pRes = await apiCall('/api/portfolio', { method: 'GET' }, token);
       if (!Array.isArray(pRes?.positions)) return;
-      const nextSig = JSON.stringify(pRes.positions.map(p => [p.id, p.shares, p.total_cost_kobo, p.market_status, p.position_status, p.is_winner, p.ticket_group]));
+      const nextSig = JSON.stringify(pRes.positions.map(p => [p.id, p.shares, p.total_cost_kobo, p.cashout_kobo, p.market_status, p.position_status, p.is_winner, p.ticket_group]));
       if (!force && nextSig === lastPortfolioSig) return;
       lastPortfolioSig = nextSig;
 
@@ -414,6 +424,9 @@
           shares: Number(bp.shares || 0),
           price: Math.round(Number(bp.avg_entry_price || 0.5) * 100),
           cost: Number(bp.total_cost_kobo || 0) / 100,
+          cashoutValue: bp.cashout_kobo != null ? Number(bp.cashout_kobo) / 100 : null,
+          priceImpactBps: Number(bp.price_impact_bps || 0),
+          roiPct: Number(bp.roi_pct || 0),
           potentialPayout: Number(bp.potential_settlement_kobo || 0) / 100,
           ...(selStatus ? { status: selStatus } : {})
         };
@@ -605,9 +618,12 @@
         data.summary?.total_volume_kobo,
         data.summary?.total_orders,
         data.summary?.unique_participants,
+        data.summary?.pending_deposits,
+        data.summary?.pending_withdrawals,
         (data.trades || []).slice(0, 10).map(t => t.id),
         (data.ledger || []).slice(0, 10).map(l => l.id),
-        (data.deposits || []).slice(0, 10).map(d => [d.id, d.status]),
+        (data.deposits || []).slice(0, 15).map(d => [d.id, d.status]),
+        (data.withdrawals || []).slice(0, 15).map(w => [w.id, w.status]),
         (data.auditEvents || []).slice(0, 10).map(a => a.id),
         (data.disputes || []).slice(0, 10).map(d => [d.id, d.status]),
         (data.suggestions || []).slice(0, 10).map(s => [s.id, s.status]),
@@ -695,8 +711,11 @@
           });
         });
         (data.deposits || []).forEach(d => {
+          const dStat = String(d.status || 'PENDING').toUpperCase();
           txMerged.push({
             id: d.reference || String(d.id).slice(0, 8).toUpperCase(),
+            rawId: d.id,
+            reference: d.reference,
             __backendAdmin: true,
             userId: d.user_id,
             userName: d.user_name || d.user_email,
@@ -704,8 +723,37 @@
             type: 'Deposit',
             method: String(d.provider || 'PAYSTACK').toUpperCase(),
             amount: Number(d.amount_kobo || 0) / 100,
-            status: d.status || 'PENDING',
+            status: dStat === 'COMPLETED' ? 'Completed' : (dStat === 'FAILED' ? 'Failed' : 'Pending'),
             createdAt: d.created_at
+          });
+        });
+        (data.withdrawals || []).forEach(w => {
+          const wStat = String(w.status || 'PENDING').toUpperCase();
+          const mappedWdStatus = (wStat === 'APPROVED' || wStat === 'COMPLETED')
+            ? 'Successful withdrawal'
+            : (wStat === 'REJECTED' || wStat === 'FAILED')
+              ? 'Failed'
+              : 'Pending';
+          txMerged.push({
+            id: w.id,
+            rawId: w.id,
+            reference: w.reference || ('WD-' + String(w.id).slice(0, 8).toUpperCase()),
+            __backendAdmin: true,
+            userId: w.user_id,
+            userName: w.user_name || w.user_email,
+            userEmail: w.user_email,
+            type: 'Withdrawal',
+            method: `${w.bank_name || 'Bank'}${w.account_number ? ' · ' + w.account_number : ''}`,
+            bank: w.bank_name || '',
+            accountNumber: w.account_number || '',
+            accountName: w.account_name || '',
+            amount: Number(w.amount_kobo || 0) / 100,
+            fee: Number(w.fee_kobo || 0) / 100,
+            totalDebit: Number(w.amount_kobo || 0) / 100,
+            netAmount: Number(w.net_kobo || w.amount_kobo || 0) / 100,
+            status: mappedWdStatus,
+            rejectionReason: w.rejection_reason || '',
+            createdAt: w.created_at
           });
         });
         (data.ledger || []).forEach(l => {
@@ -786,12 +834,13 @@
       if (typeof persist === 'function') persist();
       if (typeof state !== 'undefined' && state.page === 'admin') {
         const nextActSig = JSON.stringify([
-          (data.withdrawals || []).length,
+          (data.withdrawals || []).map(w => [w.id, w.status]),
+          (data.deposits || []).slice(0, 20).map(d => [d.id, d.status]),
           (data.disputes || []).length,
           (data.suggestions || []).length,
-          (data.auditLogs || []).slice(0, 5).map(a => a.id)
+          (data.auditEvents || []).slice(0, 5).map(a => a.id)
         ]);
-        if (nextActSig !== window.__lastAdminActSig) {
+        if (force || nextActSig !== window.__lastAdminActSig) {
           window.__lastAdminActSig = nextActSig;
           safeRenderIfIdle(true);
         }
@@ -1020,7 +1069,10 @@
             } else if (ev === 'WALLET_UPDATED' || ev === 'WITHDRAWAL_UPDATED') {
               syncWalletFromBackend();
               syncNotificationsFromBackend();
-              if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
+              if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) {
+                syncAdminUsersFromBackend();
+                syncAdminActivityFromBackend(null, true);
+              }
             } else if (ev === 'USER_STATUS_UPDATED' || ev === 'ROLE_UPDATED') {
               syncCurrentUserFromBackend();
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
@@ -1366,6 +1418,14 @@
         throw pinErr;
       }
     };
+    window.__cxQuoteMarket = async function ({ marketId, outcomeId, side, shares }) {
+      if (!UUID_RE.test(marketId || '') || !UUID_RE.test(outcomeId || '')) return null;
+      const res = await apiCall('/api/markets/' + encodeURIComponent(marketId) + '/quote', {
+        method: 'POST',
+        body: JSON.stringify({ outcomeId, side: side || 'SELL', shares: Number(shares) })
+      });
+      return res?.quote || null;
+    };
     window.__cxDepositInit = async function (amountNgn, walletPin) {
       const token = await getToken();
       if (!token) throw new Error('Please sign in again to continue.');
@@ -1425,15 +1485,17 @@
       if (typeof persist === 'function') persist();
       if (typeof render === 'function') render();
       const balAfter = Number(res.balanceAfterKobo || 0) / 100;
+      const isInstantApproved = res.status === 'APPROVED' && !res.payoutError;
       if (typeof openMoneySuccessCard === 'function') {
         openMoneySuccessCard({
           type: 'withdrawal',
-          title: res.payoutError ? 'Withdrawal Queued for Review' : 'Withdrawal Submitted',
-          subtitle: res.payoutError || 'Your bank payout request has been submitted.',
+          status: isInstantApproved ? 'success' : 'pending',
+          title: isInstantApproved ? 'Withdrawal Successful' : (res.payoutError ? 'Withdrawal Pending Review' : 'Withdrawal Pending'),
+          subtitle: res.payoutError || (isInstantApproved ? 'Your bank payout has been approved and sent.' : 'Your payout request is queued for admin approval.'),
           amount: Number(payload.amountNgn || 0),
           reference: res.reference || '',
           destination: `${payload.bankName || 'Bank'} · ${payload.accountNumber || ''}${res.accountName ? ' (' + res.accountName + ')' : ''}`,
-          statusLabel: res.status === 'APPROVED' && !res.payoutError ? 'Processing' : 'Pending review',
+          statusLabel: isInstantApproved ? 'Successful withdrawal' : 'Pending approval',
           balanceAfter: balAfter
         });
       } else {
@@ -2130,14 +2192,17 @@
               });
             });
             (data?.withdrawals || []).forEach(w => {
+              const wStat = String(w.status || 'PENDING').toUpperCase();
               transactions.push({
-                id: 'WD-' + String(w.id).slice(0, 8).toUpperCase(),
+                id: w.id,
+                rawId: w.id,
+                reference: w.reference || ('WD-' + String(w.id).slice(0, 8).toUpperCase()),
                 __backend: true,
                 userId: uid,
                 type: 'Withdrawal',
                 method: `${w.bank_name || 'Bank'} · ${w.account_number || ''}`,
                 amount: Number(w.amount_kobo || 0) / 100,
-                status: w.status || 'PENDING',
+                status: (wStat === 'APPROVED' || wStat === 'COMPLETED') ? 'Successful withdrawal' : (wStat === 'REJECTED' || wStat === 'FAILED' ? 'Failed' : 'Pending'),
                 createdAt: w.created_at
               });
             });
@@ -2314,15 +2379,81 @@
           body: JSON.stringify({ decision })
         }, token).then(res => {
           if (typeof closeModal === 'function') closeModal();
+          if (typeof transactions !== 'undefined') {
+            const localTx = transactions.find(t => t.id === txIdMatch[0] || t.rawId === txIdMatch[0]);
+            if (localTx) localTx.status = decision === 'APPROVE' ? 'Successful withdrawal' : 'Failed';
+          }
+          if (typeof render === 'function') render();
           syncAdminUsersFromBackend(token);
+          syncAdminActivityFromBackend(token, true);
           syncWalletFromBackend(token, true);
           if (decision === 'APPROVE') {
-            showMsg(res?.payout?.ok ? 'Withdrawal approved & sent to bank!' : ('Withdrawal approved · Paystack: ' + (res?.payout?.message || 'queued')));
+            showMsg(res?.payout?.ok ? 'Withdrawal approved — marked Successful withdrawal!' : ('Successful withdrawal · Paystack: ' + (res?.payout?.message || 'queued')));
           } else {
             showMsg('Withdrawal rejected & refunded to wallet.');
           }
         }).catch(err => {
           wdDecisionBtn.disabled = false;
+          showMsg(err.message);
+        });
+      }
+      return;
+    }
+
+    const quickWdBtn = e.target.closest('[data-admin-wd-action]');
+    if (quickWdBtn) {
+      const wdId = quickWdBtn.dataset.wdId;
+      const decision = quickWdBtn.dataset.adminWdAction === 'approve' ? 'APPROVE' : 'REJECT';
+      const token = await getToken();
+      if (token && wdId) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        quickWdBtn.disabled = true;
+        apiCall('/api/admin/withdrawals/' + encodeURIComponent(wdId), {
+          method: 'PATCH',
+          body: JSON.stringify({ decision, reason: decision === 'REJECT' ? 'Rejected by admin from Pending Transactions' : undefined })
+        }, token).then(res => {
+          if (typeof transactions !== 'undefined') {
+            const localTx = transactions.find(t => t.id === wdId || t.rawId === wdId);
+            if (localTx) localTx.status = decision === 'APPROVE' ? 'Successful withdrawal' : 'Failed';
+          }
+          if (typeof render === 'function') render();
+          syncAdminActivityFromBackend(token, true);
+          syncAdminUsersFromBackend(token);
+          syncWalletFromBackend(token, true);
+          showMsg(decision === 'APPROVE'
+            ? (res?.payout?.ok ? 'Approved! Status updated to Successful withdrawal.' : 'Approved! Marked as Successful withdrawal.')
+            : 'Withdrawal rejected & refunded to wallet.');
+        }).catch(err => {
+          quickWdBtn.disabled = false;
+          showMsg(err.message);
+        });
+      }
+      return;
+    }
+
+    const quickDepBtn = e.target.closest('[data-admin-dep-action]');
+    if (quickDepBtn) {
+      const depId = quickDepBtn.dataset.depId;
+      const action = quickDepBtn.dataset.adminDepAction;
+      const token = await getToken();
+      if (token && depId) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        quickDepBtn.disabled = true;
+        const reqPromise = action === 'verify'
+          ? apiCall('/api/admin/deposits/' + encodeURIComponent(depId) + '/verify', { method: 'POST' }, token)
+          : apiCall('/api/admin/deposits/' + encodeURIComponent(depId), {
+              method: 'PATCH',
+              body: JSON.stringify({ decision: action === 'approve' ? 'APPROVE' : 'REJECT' })
+            }, token);
+        reqPromise.then(res => {
+          syncAdminActivityFromBackend(token, true);
+          syncAdminUsersFromBackend(token);
+          syncWalletFromBackend(token, true);
+          showMsg(res?.message || (res?.ok ? 'Deposit updated successfully.' : 'Deposit status updated.'));
+        }).catch(err => {
+          quickDepBtn.disabled = false;
           showMsg(err.message);
         });
       }
@@ -2561,35 +2692,90 @@
     const { data } = await sb.auth.getSession();
     const urlParams = new URLSearchParams(window.location.search);
     const payRef = urlParams.get('reference') || urlParams.get('trxref');
-    if (payRef && data?.session?.access_token) {
-      apiCall('/api/wallet/deposits/verify/' + encodeURIComponent(payRef), { method: 'GET' }, data.session.access_token)
+    const verifyCheckoutDeposit = (ref, accessToken, userObj) => {
+      return apiCall('/api/wallet/deposits/verify/' + encodeURIComponent(ref), { method: 'GET' }, accessToken)
         .then(res => {
-          if (typeof wallet !== 'undefined' && data.session.user) {
-            wallet[data.session.user.id] = Object.assign({}, wallet[data.session.user.id] || {}, {
-              balance: Number(res.balanceAfterKobo || 0) / 100
-            });
+          const balAfter = Number(res.balanceAfterKobo || 0) / 100;
+          const depAmt = Number(res.amountKobo || res.amount_kobo || 0) / 100;
+          if (res.ok === false || res.status === 'PENDING') {
+            if (typeof openMoneySuccessCard === 'function') {
+              openMoneySuccessCard({
+                type: 'deposit',
+                status: 'pending',
+                title: 'Payment Pending Confirmation',
+                subtitle: res.error || 'Paystack has not confirmed this payment yet. You can check again in a moment.',
+                amount: depAmt,
+                reference: ref,
+                destination: 'Paystack Checkout',
+                statusLabel: 'Pending (' + (res.paystackStatus || 'awaiting confirmation') + ')',
+                onRetry: (btn) => {
+                  if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+                  verifyCheckoutDeposit(ref, accessToken, userObj);
+                }
+              });
+            } else {
+              showMsg(res.error || 'Payment is still pending confirmation.');
+            }
+            return;
+          }
+          if (typeof wallet !== 'undefined' && userObj) {
+            wallet[userObj.id] = Object.assign({}, wallet[userObj.id] || {}, { balance: balAfter });
           }
           if (typeof persist === 'function') persist();
           if (typeof render === 'function') render();
-          const balAfter = Number(res.balanceAfterKobo || 0) / 100;
-          const depAmt = Number(res.amountKobo || res.amount_kobo || 0) / 100;
-          if (typeof openMoneySuccessCard === 'function' && !res.alreadyCredited) {
+          if (typeof openMoneySuccessCard === 'function') {
             openMoneySuccessCard({
               type: 'deposit',
-              title: 'Deposit Successful',
-              subtitle: 'Your Paystack payment has been verified and credited.',
+              status: 'success',
+              title: res.alreadyCredited ? 'Deposit Already Confirmed' : 'Deposit Successful',
+              subtitle: res.alreadyCredited
+                ? 'This Paystack payment was already verified and credited to your wallet.'
+                : 'Your Paystack payment has been verified and credited.',
               amount: depAmt || balAfter,
-              reference: payRef,
+              reference: ref,
               destination: 'Paystack Checkout',
-              statusLabel: 'Credited',
+              statusLabel: 'Successful',
               balanceAfter: balAfter
             });
           } else {
             showMsg(res.alreadyCredited ? 'Deposit already verified.' : 'Paystack deposit verified and credited!');
           }
-          history.replaceState(null, '', window.location.pathname);
+          syncWalletFromBackend(accessToken, true);
         })
-        .catch(err => showMsg(err.message));
+        .catch(err => {
+          const d = err?.data || {};
+          const depAmt = Number(d.amountKobo || 0) / 100;
+          const isPending = d.status === 'PENDING';
+          if (typeof openMoneySuccessCard === 'function') {
+            openMoneySuccessCard({
+              type: 'deposit',
+              status: isPending ? 'pending' : 'failed',
+              title: isPending ? 'Payment Pending Confirmation' : 'Checkout Payment Failed',
+              subtitle: isPending
+                ? 'Your payment is still being processed by Paystack.'
+                : 'We could not verify this Paystack checkout payment.',
+              amount: depAmt,
+              reference: ref,
+              destination: 'Paystack Checkout',
+              statusLabel: isPending ? 'Pending' : ('Failed' + (d.paystackStatus ? ' (' + d.paystackStatus + ')' : '')),
+              reason: err?.message || 'Verification failed',
+              onRetry: isPending
+                ? (btn) => {
+                    if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+                    verifyCheckoutDeposit(ref, accessToken, userObj);
+                  }
+                : null
+            });
+          } else {
+            showMsg(err.message);
+          }
+        });
+    };
+    if (payRef && data?.session?.access_token) {
+      verifyCheckoutDeposit(payRef, data.session.access_token, data.session.user)
+        .finally(() => {
+          history.replaceState(null, '', window.location.pathname);
+        });
     }
     if (isRecovery && data?.session) {
       openSetNewPasswordCard();

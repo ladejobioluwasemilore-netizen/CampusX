@@ -45,7 +45,9 @@ export function lmsrPrices(quantities: (number | string | Decimal)[], bInput: nu
   const maxQ = Decimal.max(...q);
   const exps = q.map((qi) => qi.minus(maxQ).div(b).exp());
   const sumExp = exps.reduce((acc, e) => acc.plus(e), new Decimal(0));
-  return exps.map((e) => Number(e.div(sumExp).toFixed(8)));
+  const raw = exps.map((e) => Math.min(0.9999, Math.max(0.0001, Number(e.div(sumExp).toFixed(8)))));
+  const total = raw.reduce((a, x) => a + x, 0);
+  return raw.map((x) => Number((x / total).toFixed(8)));
 }
 
 /**
@@ -200,4 +202,106 @@ export function computeDynamicRegulatedFeeBps(params: {
   const exitSpreadBps = side === 'SELL' ? 150 : 0;
   const deficitRecoveryBps = projectedExposureKobo > 0 ? 100 : 0;
   return Math.min(1000, baseFeeBps + utilizationSpreadBps + skewSpreadBps + exitSpreadBps + deficitRecoveryBps);
+}
+
+export function computePriceImpactBps(priceBefore: number, priceAfter: number): number {
+  if (!(priceBefore > 0)) return 0;
+  return Math.round((Math.abs(priceAfter - priceBefore) / priceBefore) * 10000);
+}
+
+export interface RegulatedLmsrQuote extends LmsrQuote {
+  regulatedFeeBps: number;
+  priceImpactBps: number;
+  currentExposureKobo: number;
+  projectedExposureKobo: number;
+}
+
+/**
+ * Unified LMSR + dynamic exposure-regulated quote used across /quote, /trades, and portfolio cash-out valuation.
+ */
+export function quoteRegulatedTrade(params: {
+  quantities: (number | string)[];
+  initialQuantities: (number | string)[];
+  b: number | string;
+  outcomeIndex: number;
+  shares: number | string;
+  side: 'BUY' | 'SELL';
+  baseFeeBps: number;
+  poolCollectedKobo: number;
+  maxExposureKobo: number;
+  settlementValueKobo?: number;
+}): RegulatedLmsrQuote {
+  const {
+    quantities,
+    initialQuantities,
+    b,
+    outcomeIndex,
+    shares,
+    side,
+    baseFeeBps,
+    poolCollectedKobo,
+    maxExposureKobo,
+    settlementValueKobo = 100,
+  } = params;
+
+  const quoteFn = side === 'BUY' ? quoteBuyShares : quoteSellShares;
+  const baseQuote = quoteFn({
+    quantities,
+    b,
+    outcomeIndex,
+    shares,
+    feeBps: baseFeeBps,
+    settlementValueKobo,
+  });
+
+  const currentExposure = computeAmmExposureKobo({
+    netShares: quantities,
+    initialQuantities,
+    poolCollectedKobo,
+    settlementValueKobo,
+  });
+  const preRegProjectedPool =
+    side === 'BUY'
+      ? poolCollectedKobo + baseQuote.grossKobo
+      : Math.max(0, poolCollectedKobo - baseQuote.grossKobo);
+  const projectedExposure = computeAmmExposureKobo({
+    netShares: baseQuote.newQuantities,
+    initialQuantities,
+    poolCollectedKobo: preRegProjectedPool,
+    settlementValueKobo,
+  });
+
+  const regulatedFeeBps = computeDynamicRegulatedFeeBps({
+    baseFeeBps,
+    currentExposureKobo: currentExposure.maxAmmNetDeficitKobo,
+    projectedExposureKobo: projectedExposure.maxAmmNetDeficitKobo,
+    maxExposureKobo,
+    outcomePriceAfter: baseQuote.pricesAfter[outcomeIndex],
+    side,
+  });
+
+  const finalQuote =
+    regulatedFeeBps === baseFeeBps
+      ? baseQuote
+      : quoteFn({
+          quantities,
+          b,
+          outcomeIndex,
+          shares,
+          feeBps: regulatedFeeBps,
+          settlementValueKobo,
+        });
+
+  const priceImpactBps = computePriceImpactBps(
+    finalQuote.pricesBefore[outcomeIndex],
+    finalQuote.pricesAfter[outcomeIndex]
+  );
+
+  return {
+    ...finalQuote,
+    regulatedFeeBps,
+    priceImpactBps,
+    currentExposureKobo: currentExposure.maxAmmNetDeficitKobo,
+    projectedExposureKobo: projectedExposure.maxAmmNetDeficitKobo,
+  };
 }

@@ -6,7 +6,7 @@ import { seedQuantitiesFromProbabilities, lmsrPrices } from '@campusx/shared';
 import { calculateOutcomeOdds } from '@campusx/shared';
 import { executeMarketSettlement } from '../services/settlement.js';
 import { postLedgerEntry } from '../services/ledger.js';
-import { initiatePaystackBankPayout } from '../services/payments.js';
+import { initiatePaystackBankPayout, verifyPaystackTransaction } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -347,7 +347,7 @@ adminRouter.get('/users/:id/activity', requireAdmin('MANAGE_USERS'), async (req,
 });
 
 adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
-  const [summaryRes, tradesRes, ledgerRes, depositsRes, positionsRes, auditRes, disputesRes, suggestionsRes, supportRes] = await Promise.all([
+  const [summaryRes, tradesRes, ledgerRes, depositsRes, withdrawalsRes, positionsRes, auditRes, disputesRes, suggestionsRes, supportRes] = await Promise.all([
     pool.query(
       `SELECT
          COALESCE((SELECT SUM(total_volume_kobo) FROM public.markets), 0)::bigint AS total_volume_kobo,
@@ -384,6 +384,15 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
        ORDER BY d.created_at DESC
        LIMIT 100`
     ).catch((err) => { console.error('admin activity deposits query error:', err.message); return { rows: [] }; }),
+    pool.query(
+      `SELECT w.id, w.user_id, p.full_name AS user_name, p.email AS user_email,
+              w.amount_kobo, w.fee_kobo, w.net_kobo, w.bank_name, w.account_number, w.account_name,
+              w.reference, w.status, w.rejection_reason, w.reviewed_at, w.created_at, w.updated_at
+       FROM public.withdrawals w
+       JOIN public.profiles p ON p.id = w.user_id
+       ORDER BY w.created_at DESC
+       LIMIT 100`
+    ).catch((err) => { console.error('admin activity withdrawals query error:', err.message); return { rows: [] }; }),
     pool.query(
       `SELECT mp.id, mp.user_id, p.full_name AS user_name, mp.market_id, m.title AS market_title,
               m.status AS market_status, mo.label AS outcome_label, mp.shares,
@@ -433,6 +442,7 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
     trades: tradesRes.rows,
     ledger: ledgerRes.rows,
     deposits: depositsRes.rows,
+    withdrawals: withdrawalsRes.rows,
     positions: positionsRes.rows,
     auditEvents: auditRes.rows,
     disputes: disputesRes.rows,
@@ -942,6 +952,139 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
 
   broadcastGlobalSync('WITHDRAWAL_UPDATED');
   res.json({ ok: true, withdrawal: { id: updated.id, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' }, payout });
+});
+
+adminRouter.post('/deposits/:id/verify', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const key = String(req.params.id || '').trim();
+  const depLookup = await pool.query<{ id: string; user_id: string; reference: string; amount_kobo: string; status: string }>(
+    `SELECT id, user_id, reference, amount_kobo, status
+     FROM public.deposits
+     WHERE id::text = $1 OR reference = $1
+     LIMIT 1`,
+    [key]
+  );
+  if (!depLookup.rowCount) {
+    res.status(404).json({ error: 'Deposit not found' });
+    return;
+  }
+  const dep = depLookup.rows[0];
+  if (dep.status === 'COMPLETED') {
+    res.json({ ok: true, status: 'COMPLETED', alreadyCredited: true, reference: dep.reference });
+    return;
+  }
+
+  const verified = await verifyPaystackTransaction(dep.reference);
+  if (!verified.verified) {
+    const psStatus = String(verified.status || 'unknown').toLowerCase();
+    const isPending = ['pending', 'ongoing', 'processing', 'queued'].includes(psStatus);
+    if (!isPending && dep.status === 'PENDING') {
+      await pool.query(`UPDATE public.deposits SET status = 'FAILED', updated_at = now() WHERE id = $1`, [dep.id]);
+      broadcastGlobalSync('WALLET_UPDATED');
+    }
+    res.json({
+      ok: false,
+      status: isPending ? 'PENDING' : 'FAILED',
+      paystackStatus: psStatus,
+      reference: dep.reference,
+      message: isPending ? 'Paystack still shows this deposit as pending.' : `Paystack status: ${psStatus}. Marked as failed.`,
+    });
+    return;
+  }
+
+  await withTransaction(async (client) => {
+    const locked = await client.query<{ id: string; user_id: string; amount_kobo: string; status: string }>(
+      `SELECT id, user_id, amount_kobo, status FROM public.deposits WHERE id = $1 FOR UPDATE`,
+      [dep.id]
+    );
+    const row = locked.rows[0];
+    if (!row || row.status === 'COMPLETED') return;
+    await client.query(`UPDATE public.deposits SET status = 'COMPLETED', verified_at = now(), updated_at = now() WHERE id = $1`, [row.id]);
+    await postLedgerEntry({
+      client,
+      userId: row.user_id,
+      entryType: 'DEPOSIT',
+      direction: 'CREDIT',
+      amountKobo: verified.amountKobo,
+      reference: dep.reference,
+      idempotencyKey: `paystack:${dep.reference}`,
+    });
+    await client.query(
+      `INSERT INTO public.notifications (user_id, title, message, type)
+       VALUES ($1, 'Deposit Confirmed', $2, 'DEPOSIT')`,
+      [row.user_id, `₦${(verified.amountKobo / 100).toLocaleString()} credited to your wallet.`]
+    );
+  });
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'DEPOSIT_ADMIN_VERIFIED',
+    entityType: 'DEPOSIT',
+    entityId: dep.id,
+    afterState: { reference: dep.reference, amountKobo: verified.amountKobo },
+    ip: req.ip,
+  });
+  broadcastGlobalSync('WALLET_UPDATED');
+  res.json({ ok: true, status: 'COMPLETED', reference: dep.reference });
+});
+
+adminRouter.patch('/deposits/:id', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const schema = z.object({ decision: z.enum(['APPROVE', 'REJECT']), reason: z.string().max(400).optional() });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid deposit decision' });
+    return;
+  }
+  const key = String(req.params.id || '').trim();
+  const { decision, reason } = parsed.data;
+
+  const updated = await withTransaction(async (client) => {
+    const depRes = await client.query<{ id: string; user_id: string; reference: string; amount_kobo: string; status: string }>(
+      `SELECT id, user_id, reference, amount_kobo, status FROM public.deposits WHERE id::text = $1 OR reference = $1 FOR UPDATE`,
+      [key]
+    );
+    if (!depRes.rowCount) throw Object.assign(new Error('Deposit not found'), { status: 404 });
+    const d = depRes.rows[0];
+    if (d.status !== 'PENDING') throw Object.assign(new Error(`Deposit is already ${d.status}`), { status: 409 });
+
+    const nextStatus = decision === 'APPROVE' ? 'COMPLETED' : 'FAILED';
+    await client.query(`UPDATE public.deposits SET status = $1, verified_at = CASE WHEN $1 = 'COMPLETED' THEN now() ELSE verified_at END, updated_at = now() WHERE id = $2`, [nextStatus, d.id]);
+    if (decision === 'APPROVE') {
+      await postLedgerEntry({
+        client,
+        userId: d.user_id,
+        entryType: 'DEPOSIT',
+        direction: 'CREDIT',
+        amountKobo: Number(d.amount_kobo),
+        reference: d.reference,
+        idempotencyKey: `admin_dep:${d.id}`,
+        metadata: { approvedBy: req.user!.id, reason: reason ?? 'Admin approved deposit' },
+      });
+    }
+    await client.query(
+      `INSERT INTO public.notifications (user_id, title, message, type) VALUES ($1, $2, $3, 'DEPOSIT')`,
+      [
+        d.user_id,
+        decision === 'APPROVE' ? 'Deposit Approved' : 'Deposit Marked Failed',
+        decision === 'APPROVE'
+          ? `Your deposit ${d.reference} (₦${(Number(d.amount_kobo) / 100).toLocaleString()}) has been credited.`
+          : `Your deposit ${d.reference} was marked failed${reason ? ': ' + reason : '.'}`,
+      ]
+    );
+    return { ...d, status: nextStatus };
+  });
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: `DEPOSIT_${decision}`,
+    entityType: 'DEPOSIT',
+    entityId: updated.id,
+    afterState: { decision, reason, status: updated.status },
+    ip: req.ip,
+  });
+  broadcastGlobalSync('WALLET_UPDATED');
+  res.json({ ok: true, deposit: { id: updated.id, reference: updated.reference, status: updated.status } });
 });
 
 // ----------------------------------------------------------------------------

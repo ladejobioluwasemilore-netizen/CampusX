@@ -1,8 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { pool } from '../db/pool.js';
-import { quoteBuyShares, quoteSellShares } from '@campusx/shared';
-import { calculateOutcomeOdds } from '@campusx/shared';
+import { quoteRegulatedTrade, calculateOutcomeOdds } from '@campusx/shared';
 
 export const marketsRouter = Router();
 const wrap = (fn: RequestHandler): RequestHandler => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -165,16 +164,23 @@ marketsRouter.post('/:id/quote', wrap(async (req, res) => {
     liquidity_b: string;
     fee_bps: number;
     settlement_value_kobo: string;
+    pool_collected_kobo: string;
+    max_exposure_kobo: string;
     status: string;
-  }>(`SELECT id, liquidity_b, fee_bps, settlement_value_kobo, status FROM public.markets WHERE id = $1`, [req.params.id]);
+  }>(
+    `SELECT id, liquidity_b, fee_bps, settlement_value_kobo, pool_collected_kobo, max_exposure_kobo, status
+     FROM public.markets WHERE id = $1`,
+    [req.params.id]
+  );
 
   if (!mRes.rowCount) {
     res.status(404).json({ error: 'Market not found' });
     return;
   }
 
-  const oRes = await pool.query<{ id: string; outcome_index: number; net_shares: string }>(
-    `SELECT id, outcome_index, net_shares FROM public.market_outcomes WHERE market_id = $1 ORDER BY outcome_index ASC`,
+  const oRes = await pool.query<{ id: string; outcome_index: number; net_shares: string; initial_q: string }>(
+    `SELECT id, outcome_index, net_shares, initial_q
+     FROM public.market_outcomes WHERE market_id = $1 ORDER BY outcome_index ASC`,
     [req.params.id]
   );
 
@@ -185,16 +191,20 @@ marketsRouter.post('/:id/quote', wrap(async (req, res) => {
   }
 
   const quantities = oRes.rows.map((o) => o.net_shares);
+  const initialQuantities = oRes.rows.map((o) => o.initial_q);
   const market = mRes.rows[0];
   const rawSettlement = Number(market.settlement_value_kobo);
   const settlementValueKobo = rawSettlement <= 100 ? 10000 : rawSettlement;
-  const quoteFn = parsed.data.side === 'BUY' ? quoteBuyShares : quoteSellShares;
-  const quote = quoteFn({
+  const quote = quoteRegulatedTrade({
     quantities,
+    initialQuantities,
     b: market.liquidity_b,
     outcomeIndex: targetIdx,
     shares: parsed.data.shares,
-    feeBps: market.fee_bps,
+    side: parsed.data.side,
+    baseFeeBps: market.fee_bps,
+    poolCollectedKobo: Number(market.pool_collected_kobo || 0),
+    maxExposureKobo: Number(market.max_exposure_kobo || 1_000_000),
     settlementValueKobo,
   });
 

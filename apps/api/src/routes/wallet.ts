@@ -143,12 +143,59 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
 walletRouter.get('/deposits/verify/:reference', requireAuth, asyncHandler(async (req, res) => {
   const reference = String(req.params.reference || '').trim();
   if (!reference) {
-    res.status(400).json({ error: 'Reference is required' });
+    res.status(400).json({ error: 'Reference is required', status: 'FAILED' });
     return;
   }
+
+  const existingRes = await pool.query<{ id: string; user_id: string; amount_kobo: string; status: string }>(
+    `SELECT id, user_id, amount_kobo, status FROM public.deposits WHERE reference = $1 LIMIT 1`,
+    [reference]
+  );
+  if (!existingRes.rowCount) {
+    res.status(404).json({ error: 'Deposit record not found', status: 'FAILED', reference });
+    return;
+  }
+  const existing = existingRes.rows[0];
+  if (existing.user_id !== req.user!.id) {
+    res.status(403).json({ error: 'Forbidden', status: 'FAILED', reference });
+    return;
+  }
+  const existingAmountKobo = Number(existing.amount_kobo || 0);
+
+  if (existing.status === 'COMPLETED') {
+    const wRes = await pool.query<{ available_kobo: string }>(`SELECT available_kobo FROM public.wallets WHERE user_id = $1`, [existing.user_id]);
+    res.json({
+      ok: true,
+      reference,
+      status: 'SUCCESS',
+      alreadyCredited: true,
+      amountKobo: existingAmountKobo,
+      balanceAfterKobo: Number(wRes.rows[0]?.available_kobo ?? 0),
+    });
+    return;
+  }
+
   const verified = await verifyPaystackTransaction(reference);
   if (!verified.verified) {
-    res.status(400).json({ error: `Payment not verified (${verified.status})` });
+    const psStatus = String(verified.status || 'unknown').toLowerCase();
+    const isPending = ['pending', 'ongoing', 'processing', 'queued'].includes(psStatus);
+    if (!isPending && existing.status === 'PENDING') {
+      await pool.query(
+        `UPDATE public.deposits SET status = 'FAILED', updated_at = now() WHERE id = $1 AND status = 'PENDING'`,
+        [existing.id]
+      );
+      broadcastGlobalSync('WALLET_UPDATED');
+    }
+    res.status(isPending ? 202 : 400).json({
+      ok: false,
+      reference,
+      status: isPending ? 'PENDING' : 'FAILED',
+      paystackStatus: psStatus,
+      amountKobo: existingAmountKobo,
+      error: isPending
+        ? 'Your payment is still pending confirmation from Paystack.'
+        : `Payment not verified (${psStatus})`,
+    });
     return;
   }
 
@@ -161,12 +208,9 @@ walletRouter.get('/deposits/verify/:reference', requireAuth, asyncHandler(async 
       throw Object.assign(new Error('Deposit record not found'), { status: 404 });
     }
     const dep = depRes.rows[0];
-    if (dep.user_id !== req.user!.id) {
-      throw Object.assign(new Error('Forbidden'), { status: 403 });
-    }
     if (dep.status === 'COMPLETED') {
       const wRes = await client.query<{ available_kobo: string }>(`SELECT available_kobo FROM public.wallets WHERE user_id = $1`, [dep.user_id]);
-      return { alreadyCredited: true, balanceAfterKobo: Number(wRes.rows[0]?.available_kobo ?? 0) };
+      return { alreadyCredited: true, amountKobo: Number(dep.amount_kobo), balanceAfterKobo: Number(wRes.rows[0]?.available_kobo ?? 0) };
     }
     if (Number(dep.amount_kobo) !== verified.amountKobo) {
       throw Object.assign(new Error('Deposit amount mismatch'), { status: 400 });
@@ -190,11 +234,11 @@ walletRouter.get('/deposits/verify/:reference', requireAuth, asyncHandler(async 
        VALUES ($1, 'Deposit Confirmed', $2, 'DEPOSIT')`,
       [dep.user_id, `₦${(verified.amountKobo / 100).toLocaleString()} credited to your wallet via Paystack.`]
     );
-    return { alreadyCredited: false, balanceAfterKobo: ledger.balanceAfterKobo };
+    return { alreadyCredited: false, amountKobo: verified.amountKobo, balanceAfterKobo: ledger.balanceAfterKobo };
   });
 
   broadcastGlobalSync('WALLET_UPDATED');
-  res.json({ ok: true, reference, ...out });
+  res.json({ ok: true, reference, status: 'SUCCESS', ...out });
 }));
 
 // Paystack signed webhook handler
