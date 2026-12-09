@@ -137,8 +137,13 @@ export async function sendAutomatedEmail(params: {
       html: params.html,
       text: params.text,
     };
+    const sendWithTimeout = (t: nodemailer.Transporter, ms: number) =>
+      Promise.race([
+        t.sendMail(mailOpts),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`SMTP timed out after ${ms}ms`)), ms)),
+      ]);
     try {
-      const info = await transporter.sendMail(mailOpts);
+      const info = await sendWithTimeout(transporter, 7000);
       await logEmailAttempt({
         userId: params.userId,
         to: recipient,
@@ -154,7 +159,7 @@ export async function sendAutomatedEmail(params: {
         try {
           const fallbackTransport = getSmtpTransporter(587);
           if (fallbackTransport) {
-            const info587 = await fallbackTransport.sendMail(mailOpts);
+            const info587 = await sendWithTimeout(fallbackTransport, 7000);
             await logEmailAttempt({
               userId: params.userId,
               to: recipient,
