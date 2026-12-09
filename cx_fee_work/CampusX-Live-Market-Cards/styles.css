@@ -6008,10 +6008,28 @@ body:not(.light) .cx-admin-hero {
   border-color: rgba(52, 211, 153, 0.24) !important;
 }
 body:not(.light) .btn:not(.secondary) {
-  background: linear-gradient(135deg, #22c58b 0%, #108956 100%);
-  color: #041b11;
+  background: linear-gradient(135deg, #19a370 0%, #0f7a52 100%);
+  color: #ffffff !important;
   font-weight: 800;
   box-shadow: 0 8px 20px rgba(25, 163, 112, 0.25);
+}
+body.light .btn:not(.secondary) {
+  background: linear-gradient(135deg, #158f5e 0%, #0d6842 100%) !important;
+  color: #ffffff !important;
+  font-weight: 800;
+}
+body.light .dashboard-hero,
+body.light .dashboard-hero h2,
+body.light .dashboard-hero p,
+body.light .cx-admin-hero,
+body.light .cx-admin-hero h2,
+body.light .cx-admin-hero p,
+body.light .cx-admin-hero-meta,
+body.light .terminal-balance-card,
+body.light .terminal-balance-card *,
+body.light .cx-wallet-virtual-card,
+body.light .cx-wallet-virtual-card * {
+  color: #ffffff !important;
 }
 body:not(.light) .btn:not(.secondary):hover {
   filter: brightness(1.06);

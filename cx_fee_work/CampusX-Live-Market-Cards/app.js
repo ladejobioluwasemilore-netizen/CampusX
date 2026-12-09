@@ -234,7 +234,7 @@ function marketOrderFlow(m){
  return {outcomes:byOutcome.map(x=>({...x,userCount:x.users.size,users:undefined})),totalAmount,totalShares,totalUsers,totalOrders:byOutcome.reduce((n,x)=>n+x.orders,0)};
 }
 function updateMarketDemandPrice(m,step=.22){
- if(!m||m.backendSynced||m.status!=='Open'||!Array.isArray(m.outcomes)||m.outcomes.length<2)return false;
+ if(!m||m.status!=='Open'||!Array.isArray(m.outcomes)||m.outcomes.length<2)return false;
  if(m.temporaryPriceUntil&&Date.now()<Number(m.temporaryPriceUntil))return false;
  if(m.temporaryPriceUntil&&Date.now()>=Number(m.temporaryPriceUntil)){m.temporaryPriceUntil=null;m.temporaryPriceSetAt=null;m.temporaryPriceDuration=null;m.temporaryPriceBy=null;}
  const flow=marketOrderFlow(m);m.orderFlow=flow;
