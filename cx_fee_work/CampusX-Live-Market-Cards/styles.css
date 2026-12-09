@@ -5860,3 +5860,61 @@ body.light .modal {
   box-shadow: 0 10px 24px rgba(19, 138, 92, 0.28);
 }
 
+/* Clean compact layout for multi-outcome (4+ outcomes) market cards & modal grid */
+.cx-multi-card-list {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 8px;
+}
+.cx-multi-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--cx-surface-2, rgba(255,255,255,0.04));
+  border: 1px solid var(--cx-border, rgba(255,255,255,0.1));
+  font-size: 12px;
+}
+.cx-multi-card-row span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cx-text);
+}
+.cx-multi-card-row span b {
+  color: var(--cx-accent-text, #34d399);
+  margin-right: 4px;
+}
+.cx-multi-card-row strong {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--cx-accent-text, #34d399);
+}
+.cx-multi-more {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cx-muted);
+  text-align: center;
+  padding: 2px 0;
+}
+.outcome-actions.multi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.market-prices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.market-prices.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.market-prices .price-pill {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 54px;
+}
+
