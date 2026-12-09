@@ -1759,45 +1759,47 @@
         let regRes;
         let usedSupabaseFallback = false;
         try {
-          regRes = await apiCall('/api/auth/register-code', {
-            method: 'POST',
-            body: JSON.stringify({ email, password, fullName, username, phone, department })
-          });
-        } catch (err) {
-          if (err?.status === 404) {
-            usedSupabaseFallback = true;
-            const { data: sbRes, error: sbErr } = await sb.auth.signUp({
-              email,
-              password,
-              options: {
-                emailRedirectTo: window.location.origin,
-                data: { full_name: fullName, username, phone, department, campus: 'FUNAAB' }
-              }
+          try {
+            regRes = await apiCall('/api/auth/register-code', {
+              method: 'POST',
+              body: JSON.stringify({ email, password, fullName, username, phone, department })
             });
-            if (sbErr) {
-              if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
-              showMsg(sbErr.message || 'Could not create your account.');
+          } catch (err) {
+            if (err?.status === 404) {
+              usedSupabaseFallback = true;
+              const { data: sbRes, error: sbErr } = await sb.auth.signUp({
+                email,
+                password,
+                options: {
+                  emailRedirectTo: window.location.origin,
+                  data: { full_name: fullName, username, phone, department, campus: 'FUNAAB' }
+                }
+              });
+              if (sbErr) {
+                showMsg(sbErr.message || 'Could not create your account.');
+                return;
+              }
+              if (sbRes?.user && Array.isArray(sbRes.user.identities) && sbRes.user.identities.length === 0) {
+                showMsg('An account with this email already exists. Please sign in.');
+                return;
+              }
+              if (sbRes?.session) {
+                try { localStorage.setItem('cx_pending_new_user_tour', '1'); } catch {}
+                welcomeTriggeredForSession = false;
+                await syncSessionToApp(sbRes.session, true);
+                return;
+              }
+            } else {
+              const msg = err?.name === 'AbortError'
+                ? 'Request timed out while sending your verification code. Please try again.'
+                : (err?.message || 'Could not create your account. Please try again.');
+              showMsg(msg);
               return;
             }
-            if (sbRes?.user && Array.isArray(sbRes.user.identities) && sbRes.user.identities.length === 0) {
-              if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
-              showMsg('An account with this email already exists. Please sign in.');
-              return;
-            }
-            if (sbRes?.session) {
-              if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
-              try { localStorage.setItem('cx_pending_new_user_tour', '1'); } catch {}
-              welcomeTriggeredForSession = false;
-              await syncSessionToApp(sbRes.session, true);
-              return;
-            }
-          } else {
-            if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
-            showMsg(err?.message || 'Could not create your account. Please try again.');
-            return;
           }
+        } finally {
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
         }
-        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
         try { localStorage.setItem('cx_pending_new_user_tour', '1'); } catch {}
         if (typeof openEmailConfirmationCard === 'function') {
           openEmailConfirmationCard({

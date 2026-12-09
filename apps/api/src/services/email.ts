@@ -3,21 +3,24 @@ import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 
 let smtpTransporter: nodemailer.Transporter | null = null;
-function getSmtpTransporter(): nodemailer.Transporter | null {
+function getSmtpTransporter(portOverride?: number): nodemailer.Transporter | null {
   if (!env.SMTP_USER || !env.SMTP_PASS) return null;
-  if (!smtpTransporter) {
-    const port = env.SMTP_PORT || 465;
-    smtpTransporter = nodemailer.createTransport({
-      host: env.SMTP_HOST || 'smtp.gmail.com',
-      port,
-      secure: port === 465,
-      auth: {
-        user: env.SMTP_USER.trim(),
-        pass: env.SMTP_PASS.replace(/\s+/g, ''),
-      },
-    });
-  }
-  return smtpTransporter;
+  const port = portOverride ?? (env.SMTP_PORT || 465);
+  if (!portOverride && smtpTransporter) return smtpTransporter;
+  const transport = nodemailer.createTransport({
+    host: env.SMTP_HOST || 'smtp.gmail.com',
+    port,
+    secure: port === 465,
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
+    auth: {
+      user: env.SMTP_USER.trim(),
+      pass: env.SMTP_PASS.replace(/\s+/g, ''),
+    },
+  });
+  if (!portOverride) smtpTransporter = transport;
+  return transport;
 }
 
 function escapeHtml(value: string): string {
@@ -123,15 +126,16 @@ export async function sendAutomatedEmail(params: {
   }
 
   if (transporter) {
+    const smtpFrom = env.SMTP_FROM || `CampusX <${env.SMTP_USER.trim()}>`;
+    const mailOpts = {
+      from: smtpFrom,
+      to: recipient,
+      subject: params.subject,
+      html: params.html,
+      text: params.text,
+    };
     try {
-      const smtpFrom = env.SMTP_FROM || `CampusX <${env.SMTP_USER.trim()}>`;
-      const info = await transporter.sendMail({
-        from: smtpFrom,
-        to: recipient,
-        subject: params.subject,
-        html: params.html,
-        text: params.text,
-      });
+      const info = await transporter.sendMail(mailOpts);
       await logEmailAttempt({
         userId: params.userId,
         to: recipient,
@@ -141,8 +145,28 @@ export async function sendAutomatedEmail(params: {
         providerId: info?.messageId || null,
       });
       return { sent: true, status: 'SENT' };
-    } catch (err) {
-      const errMsg = (err as Error)?.message || 'SMTP send error';
+    } catch (primaryErr) {
+      const configuredPort = env.SMTP_PORT || 465;
+      if (configuredPort === 465) {
+        try {
+          const fallbackTransport = getSmtpTransporter(587);
+          if (fallbackTransport) {
+            const info587 = await fallbackTransport.sendMail(mailOpts);
+            await logEmailAttempt({
+              userId: params.userId,
+              to: recipient,
+              template: params.template,
+              subject: params.subject,
+              status: 'SENT',
+              providerId: info587?.messageId || null,
+            });
+            return { sent: true, status: 'SENT' };
+          }
+        } catch {
+          // fall through to primary error logging
+        }
+      }
+      const errMsg = (primaryErr as Error)?.message || 'SMTP send error';
       console.warn(`[Email Automation:${params.template}] SMTP Error -> ${recipient}:`, errMsg);
       await logEmailAttempt({
         userId: params.userId,
