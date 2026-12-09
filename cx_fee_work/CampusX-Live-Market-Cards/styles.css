@@ -2767,6 +2767,15 @@ body.light .school-switch small {
 .sidebar-nav-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
+/* Instant theme switch: disable all transitions during Light/Dark toggle so topbar never lags */
+html.cx-theme-switching *,
+html.cx-theme-switching *::before,
+html.cx-theme-switching *::after {
+  transition: none !important;
+}
+.topbar {
+  transition: none !important;
+}
 .sidebar-nav-scroll::-webkit-scrollbar-thumb {
   background: var(--cx-border-strong);
   border-radius: 99px;
@@ -6157,6 +6166,15 @@ body.light .panel, body.light .market-card, body.light .terminal-summary-card, b
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+/* Instant theme switch: disable all transitions during Light/Dark toggle so topbar never lags */
+html.cx-theme-switching *,
+html.cx-theme-switching *::before,
+html.cx-theme-switching *::after {
+  transition: none !important;
+}
+.topbar {
+  transition: none !important;
 }
 /* Super Admin Treasury panel adapts cleanly to both dark & light mode */
 .cx-treasury-panel {
