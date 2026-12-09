@@ -159,27 +159,34 @@ export async function sendWelcomeEmail(params: {
   to: string;
   fullName: string;
 }): Promise<void> {
-  const safeName = escapeHtml(params.fullName || 'CampusX Member');
-  const subject = `Welcome to CampusX, ${params.fullName || 'Member'}!`;
+  const displayName = (params.fullName || 'CampusX Member').trim();
+  const safeName = escapeHtml(displayName);
+  const subject = `Welcome to CampusX, ${displayName}!`;
   const html = renderEmailShell(
-    `Welcome to CampusX, ${params.fullName || 'Member'}!`,
-    'CAMPUSX · WELCOME',
-    `<p>Hi <strong>${safeName}</strong>,</p>
-     <p>Welcome to <strong>CampusX</strong> — your campus event prediction market built for students.</p>
-     <p>On CampusX, you can explore live campus markets across elections, sports, academics, entertainment, and campus life, take positions on outcomes you believe will happen, track real-time market probabilities, and see verified official outcomes.</p>
-     <div style="margin:18px 0;padding:14px 16px;border-radius:12px;background:#f4f8f5;border:1px solid #d5e2da;">
-       <strong style="display:block;margin-bottom:6px;color:#162920;">Getting started in 3 quick steps:</strong>
-       <ol style="margin:0;padding-left:18px;color:#395246;">
-         <li>Set your <strong>4-digit Wallet PIN</strong> in Wallet Security before trading or funding your wallet.</li>
-         <li>Browse live markets and review each market's resolution criteria and official source.</li>
-         <li>Track your open positions, live share prices, and activity from your dashboard.</li>
-       </ol>
+    `Welcome to CampusX, ${displayName}!`,
+    'CAMPUSX · ACCOUNT CREATED',
+    `<p style="margin-top:0;">Hi <strong>${safeName}</strong>,</p>
+     <p>Welcome to <strong>CampusX</strong> — your campus event prediction exchange built for students. Your account is active and ready.</p>
+     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;border-radius:14px;background:linear-gradient(145deg,#0d3b29,#14543b);color:#ffffff;overflow:hidden;">
+       <tr>
+         <td style="padding:18px 20px;">
+           <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#6ef0c8;font-weight:700;">QUICK START GUIDE</div>
+           <div style="margin-top:10px;font-size:14px;line-height:1.7;color:#eefbf4;">
+             <div><strong style="color:#fcd34d;">1. Set your 4-digit Wallet PIN</strong> — Required before funding, trading, or withdrawing.</div>
+             <div><strong style="color:#fcd34d;">2. Explore Live Markets</strong> — Trade elections, hall debates, sports, and campus events.</div>
+             <div><strong style="color:#fcd34d;">3. Track &amp; Cash Out</strong> — Follow live LMSR prices in <em>My Positions</em> or hold until official settlement (₦100/winning share).</div>
+           </div>
+         </td>
+       </tr>
+     </table>
+     <div style="margin:14px 0;padding:12px 14px;border-radius:10px;background:#f4f8f5;border:1px solid #d5e2da;font-size:13px;color:#395246;">
+       <strong>Security tip:</strong> Never share your password or 4-digit Wallet PIN with anyone, including CampusX support.
      </div>
-     <p style="margin-top:20px;">
-       <a href="${escapeHtml(env.APP_URL)}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#13825a;color:#ffffff;font-weight:700;text-decoration:none;">Explore CampusX</a>
+     <p style="margin:20px 0 4px;">
+       <a href="${escapeHtml(env.APP_URL)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#13825a;color:#ffffff;font-weight:700;text-decoration:none;">Open CampusX →</a>
      </p>`
   );
-  const text = `Hi ${params.fullName || 'Member'},\n\nWelcome to CampusX — your campus event prediction market built for students.\n\nOn CampusX, you can explore live campus markets across elections, sports, academics, entertainment, and campus life, take positions on outcomes, track real-time prices, and follow verified official results.\n\nGetting started:\n1. Set your 4-digit Wallet PIN in Wallet Security before trading or funding your wallet.\n2. Browse live markets and review each market's rules and official source.\n3. Track your positions and activity from your dashboard.\n\nOpen CampusX: ${env.APP_URL}`;
+  const text = `Hi ${displayName},\n\nWelcome to CampusX — your campus event prediction exchange built for students.\n\nQuick start:\n1. Set your 4-digit Wallet PIN in Wallet Security before funding, trading, or withdrawing.\n2. Explore live markets across hall debates, elections, sports, and campus life.\n3. Track live LMSR prices in My Positions or hold until official settlement.\n\nOpen CampusX: ${env.APP_URL}`;
 
   await sendAutomatedEmail({
     userId: params.userId,
@@ -189,6 +196,136 @@ export async function sendWelcomeEmail(params: {
     html,
     text,
   });
+}
+
+export async function sendDepositEmail(params: {
+  userId: string;
+  to: string;
+  fullName: string;
+  amountKobo: number;
+  reference: string;
+  balanceAfterKobo: number;
+  provider?: string;
+}): Promise<void> {
+  const safeName = escapeHtml(params.fullName || 'Member');
+  const subject = `CampusX Deposit Confirmed: ${formatNgnFromKobo(params.amountKobo)} credited`;
+  const html = renderEmailShell(
+    'Deposit Confirmed',
+    'CAMPUSX · WALLET CREDIT',
+    `<p>Hi <strong>${safeName}</strong>,</p>
+     <p>Your wallet deposit has been verified and credited to your CampusX account.</p>
+     <table role="presentation" width="100%" cellspacing="0" cellpadding="8" style="background:#f4f8f5;border-radius:12px;border:1px solid #d5e2da;margin:14px 0;">
+       <tr><td>Amount credited</td><td align="right"><strong style="color:#0d6842;">+${formatNgnFromKobo(params.amountKobo)}</strong></td></tr>
+       <tr><td>Payment method</td><td align="right"><strong>${escapeHtml(params.provider || 'Paystack')}</strong></td></tr>
+       <tr><td>Reference</td><td align="right"><strong>${escapeHtml(params.reference)}</strong></td></tr>
+       <tr><td>New wallet balance</td><td align="right"><strong>${formatNgnFromKobo(params.balanceAfterKobo)}</strong></td></tr>
+     </table>`
+  );
+  const text = `Hi ${params.fullName || 'Member'},\n\nYour deposit of ${formatNgnFromKobo(params.amountKobo)} (${params.reference}) has been credited.\nNew balance: ${formatNgnFromKobo(params.balanceAfterKobo)}`;
+  await sendAutomatedEmail({ userId: params.userId, to: params.to, template: 'DEPOSIT_CONFIRMED', subject, html, text });
+}
+
+export async function sendWithdrawalEmail(params: {
+  userId: string;
+  to: string;
+  fullName: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  amountKobo: number;
+  feeKobo: number;
+  netKobo: number;
+  bankName: string;
+  accountNumber: string;
+  reference: string;
+  reason?: string;
+}): Promise<void> {
+  const safeName = escapeHtml(params.fullName || 'Member');
+  const titleMap = {
+    PENDING: 'Withdrawal Submitted',
+    APPROVED: 'Withdrawal Successful',
+    REJECTED: 'Withdrawal Rejected & Refunded',
+  };
+  const subject = `CampusX ${titleMap[params.status]}: ${formatNgnFromKobo(params.amountKobo)}`;
+  const introMap = {
+    PENDING: 'Your bank withdrawal request has been received and is queued for processing.',
+    APPROVED: 'Your withdrawal has been approved and dispatched to your bank account.',
+    REJECTED: `Your withdrawal request could not be completed and ${formatNgnFromKobo(params.amountKobo)} has been refunded to your wallet.`,
+  };
+  const html = renderEmailShell(
+    titleMap[params.status],
+    `CAMPUSX · WITHDRAWAL ${params.status}`,
+    `<p>Hi <strong>${safeName}</strong>,</p>
+     <p>${escapeHtml(introMap[params.status])}</p>
+     <table role="presentation" width="100%" cellspacing="0" cellpadding="8" style="background:#f4f8f5;border-radius:12px;border:1px solid #d5e2da;margin:14px 0;">
+       <tr><td>Requested amount</td><td align="right"><strong>${formatNgnFromKobo(params.amountKobo)}</strong></td></tr>
+       <tr><td>Transactional fee</td><td align="right"><strong>${formatNgnFromKobo(params.feeKobo)}</strong></td></tr>
+       <tr><td>Net bank payout</td><td align="right"><strong>${formatNgnFromKobo(params.netKobo)}</strong></td></tr>
+       <tr><td>Destination</td><td align="right"><strong>${escapeHtml(params.bankName)} · ${escapeHtml(params.accountNumber)}</strong></td></tr>
+       <tr><td>Reference</td><td align="right"><strong>${escapeHtml(params.reference)}</strong></td></tr>
+       ${params.reason ? `<tr><td>Note</td><td align="right"><strong>${escapeHtml(params.reason)}</strong></td></tr>` : ''}
+     </table>`
+  );
+  const text = `Hi ${params.fullName || 'Member'},\n\n${introMap[params.status]}\nAmount: ${formatNgnFromKobo(params.amountKobo)}\nFee: ${formatNgnFromKobo(params.feeKobo)}\nNet Payout: ${formatNgnFromKobo(params.netKobo)}\nBank: ${params.bankName} (${params.accountNumber})\nRef: ${params.reference}`;
+  await sendAutomatedEmail({ userId: params.userId, to: params.to, template: `WITHDRAWAL_${params.status}`, subject, html, text });
+}
+
+export async function sendSettlementEmail(params: {
+  userId: string;
+  to: string;
+  fullName: string;
+  marketTitle: string;
+  settlementType: 'WIN_PAYOUT' | 'VOID_REFUND' | 'LOSS';
+  payoutKobo: number;
+}): Promise<void> {
+  const safeName = escapeHtml(params.fullName || 'Member');
+  const heading =
+    params.settlementType === 'VOID_REFUND'
+      ? 'Market Voided — Stake Refunded'
+      : params.settlementType === 'WIN_PAYOUT'
+        ? 'Market Settled — You Won!'
+        : 'Market Settled';
+  const subject = `CampusX ${heading}: ${params.marketTitle}`;
+  const detail =
+    params.settlementType === 'VOID_REFUND'
+      ? `The market was voided and your stake of ${formatNgnFromKobo(params.payoutKobo)} has been refunded to your wallet.`
+      : params.settlementType === 'WIN_PAYOUT'
+        ? `Congratulations! Your winning shares settled for ${formatNgnFromKobo(params.payoutKobo)}, credited directly to your wallet.`
+        : `This market has been officially resolved. Your position did not match the winning outcome.`;
+  const html = renderEmailShell(
+    heading,
+    'CAMPUSX · MARKET SETTLEMENT',
+    `<p>Hi <strong>${safeName}</strong>,</p>
+     <p>${escapeHtml(detail)}</p>
+     <table role="presentation" width="100%" cellspacing="0" cellpadding="8" style="background:#f4f8f5;border-radius:12px;border:1px solid #d5e2da;margin:14px 0;">
+       <tr><td>Market</td><td align="right"><strong>${escapeHtml(params.marketTitle)}</strong></td></tr>
+       <tr><td>Credited to wallet</td><td align="right"><strong>${formatNgnFromKobo(params.payoutKobo)}</strong></td></tr>
+     </table>`
+  );
+  const text = `Hi ${params.fullName || 'Member'},\n\n${detail}\nMarket: ${params.marketTitle}\nCredited: ${formatNgnFromKobo(params.payoutKobo)}`;
+  await sendAutomatedEmail({ userId: params.userId, to: params.to, template: 'MARKET_SETTLEMENT', subject, html, text });
+}
+
+export async function sendSupportUpdateEmail(params: {
+  userId: string;
+  to: string;
+  fullName: string;
+  subjectTitle: string;
+  status: string;
+  reply?: string | null;
+}): Promise<void> {
+  const safeName = escapeHtml(params.fullName || 'Member');
+  const subject = `CampusX Support Update: ${params.subjectTitle} (${params.status})`;
+  const html = renderEmailShell(
+    'Support & Dispute Update',
+    'CAMPUSX · SUPPORT',
+    `<p>Hi <strong>${safeName}</strong>,</p>
+     <p>There is an update on your CampusX support request <strong>${escapeHtml(params.subjectTitle)}</strong>:</p>
+     <div style="margin:14px 0;padding:14px 16px;border-radius:12px;background:#f4f8f5;border:1px solid #d5e2da;">
+       <div><strong>Status:</strong> ${escapeHtml(params.status)}</div>
+       ${params.reply ? `<div style="margin-top:8px;"><strong>Response:</strong> ${escapeHtml(params.reply)}</div>` : ''}
+     </div>`
+  );
+  const text = `Hi ${params.fullName || 'Member'},\n\nUpdate on "${params.subjectTitle}": Status is ${params.status}.${params.reply ? '\nResponse: ' + params.reply : ''}`;
+  await sendAutomatedEmail({ userId: params.userId, to: params.to, template: 'SUPPORT_UPDATE', subject, html, text });
 }
 
 export async function sendTradeConfirmationEmail(params: {

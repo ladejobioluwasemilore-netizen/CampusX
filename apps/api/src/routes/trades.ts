@@ -277,6 +277,29 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
           decimalOdds: odds.decimalOdds,
         });
 
+        // Match & trigger open limit orders when live price crosses target_price
+        const limitMatches = await client.query<{ id: string; user_id: string; side: string; shares: string; target_price: string }>(
+          `SELECT id, user_id, side, shares, target_price
+           FROM public.limit_orders
+           WHERE market_id = $1 AND outcome_id = $2 AND status = 'OPEN'`,
+          [marketId, o.id]
+        ).catch(() => ({ rows: [] as Array<{ id: string; user_id: string; side: string; shares: string; target_price: string }> }));
+        for (const lo of limitMatches.rows) {
+          const tp = Number(lo.target_price);
+          const triggered = (lo.side === 'BUY' && newProb <= tp) || (lo.side === 'SELL' && newProb >= tp);
+          if (triggered) {
+            await client.query(
+              `UPDATE public.limit_orders SET status = 'FILLED', filled_trade_id = $1, updated_at = now() WHERE id = $2`,
+              [tradeId, lo.id]
+            ).catch(() => {});
+            await client.query(
+              `INSERT INTO public.notifications (user_id, title, message, type, related_market_id)
+               VALUES ($1, $2, $3, 'TRADE', $4)`,
+              [lo.user_id, `Limit Order Triggered: ${market.title}`, `${lo.side} ${Number(lo.shares)} ${o.code} @ ${(newProb * 100).toFixed(1)}% reached your target (${(tp * 100).toFixed(1)}%).`, marketId]
+            ).catch(() => {});
+          }
+        }
+
         // Evaluate active price alerts for this outcome
         const newPct = newProb * 100;
         const alertMatches = await client.query<{ id: string; user_id: string; direction: string; target_pct: string }>(

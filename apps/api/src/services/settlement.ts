@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { postLedgerEntry } from './ledger.js';
 import { postCreatorWalletEntry } from './creatorWallet.js';
+import { sendSettlementEmail } from './email.js';
 
 /**
  * Execute idempotent settlement for an approved market resolution.
@@ -131,6 +132,21 @@ export async function executeMarketSettlement(params: {
         marketId,
       ]
     );
+
+    const uProf = await client.query<{ email: string; full_name: string }>(
+      `SELECT email, full_name FROM public.profiles WHERE id = $1 LIMIT 1`,
+      [pos.user_id]
+    ).catch(() => ({ rowCount: 0, rows: [] as Array<{ email: string; full_name: string }> }));
+    if (uProf.rows[0]?.email) {
+      void sendSettlementEmail({
+        userId: pos.user_id,
+        to: uProf.rows[0].email,
+        fullName: uProf.rows[0].full_name || 'Member',
+        marketTitle: market.title,
+        settlementType: settlementType === 'VOID_REFUND' ? 'VOID_REFUND' : (payoutKobo > 0 ? 'WIN_PAYOUT' : 'LOSS'),
+        payoutKobo,
+      });
+    }
 
     settledPositions++;
   }

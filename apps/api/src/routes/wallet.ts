@@ -7,7 +7,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
 import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
-import { sendWalletSecurityPinEmail } from '../services/email.js';
+import { sendWalletSecurityPinEmail, sendDepositEmail, sendWithdrawalEmail } from '../services/email.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializePaystackCheckout,
@@ -238,6 +238,17 @@ walletRouter.get('/deposits/verify/:reference', requireAuth, asyncHandler(async 
   });
 
   broadcastGlobalSync('WALLET_UPDATED');
+  if (!out.alreadyCredited && req.user?.email) {
+    void sendDepositEmail({
+      userId: req.user.id,
+      to: req.user.email,
+      fullName: req.user.fullName || 'Member',
+      amountKobo: out.amountKobo,
+      reference,
+      balanceAfterKobo: out.balanceAfterKobo,
+      provider: 'Paystack',
+    });
+  }
   res.json({ ok: true, reference, status: 'SUCCESS', ...out });
 }));
 
@@ -506,6 +517,20 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       }
     }
     broadcastGlobalSync('WALLET_UPDATED');
+    if (req.user?.email) {
+      void sendWithdrawalEmail({
+        userId: req.user.id,
+        to: req.user.email,
+        fullName: req.user.fullName || 'Member',
+        status: body.status === 'APPROVED' ? 'APPROVED' : 'PENDING',
+        amountKobo,
+        feeKobo,
+        netKobo,
+        bankName: d.bankName,
+        accountNumber: d.accountNumber,
+        reference: ref,
+      });
+    }
     await saveIdempotencyResponse(req, res, 201, body);
     res.status(201).json(body);
   } catch (err: any) {

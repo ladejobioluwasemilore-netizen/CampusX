@@ -8,6 +8,7 @@ import { executeMarketSettlement } from '../services/settlement.js';
 import { postLedgerEntry } from '../services/ledger.js';
 import { postCreatorWalletEntry } from '../services/creatorWallet.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
+import { sendDepositEmail, sendWithdrawalEmail, sendSupportUpdateEmail } from '../services/email.js';
 import { initiatePaystackBankPayout, verifyPaystackTransaction } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -966,6 +967,25 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
   });
 
   broadcastGlobalSync('WITHDRAWAL_UPDATED');
+  pool.query<{ email: string; full_name: string }>(`SELECT email, full_name FROM public.profiles WHERE id = $1 LIMIT 1`, [updated.user_id])
+    .then((u) => {
+      if (u.rows[0]?.email) {
+        void sendWithdrawalEmail({
+          userId: updated.user_id,
+          to: u.rows[0].email,
+          fullName: u.rows[0].full_name || 'Member',
+          status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+          amountKobo: Number(updated.amount_kobo),
+          feeKobo: Number(updated.fee_kobo || 0),
+          netKobo: Number(updated.net_kobo || updated.amount_kobo),
+          bankName: updated.bank_name,
+          accountNumber: updated.account_number,
+          reference: updated.reference,
+          reason,
+        });
+      }
+    })
+    .catch(() => {});
   res.json({ ok: true, withdrawal: { id: updated.id, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' }, payout });
 });
 
@@ -1403,6 +1423,20 @@ adminRouter.patch('/support/:id', requireAdmin('MANAGE_USERS'), async (req, res)
   ).catch(() => {});
   broadcastGlobalSync('NOTIFICATION_PUSHED');
   broadcastGlobalSync('USER_ACTIVITY');
+  pool.query<{ email: string; full_name: string }>(`SELECT email, full_name FROM public.profiles WHERE id = $1 LIMIT 1`, [ticket.user_id])
+    .then((u) => {
+      if (u.rows[0]?.email) {
+        void sendSupportUpdateEmail({
+          userId: ticket.user_id,
+          to: u.rows[0].email,
+          fullName: u.rows[0].full_name || 'Member',
+          subjectTitle: ticket.subject,
+          status: ticket.status,
+          reply: parsed.data.adminReply ?? null,
+        });
+      }
+    })
+    .catch(() => {});
   res.json({ ticket });
 });
 
