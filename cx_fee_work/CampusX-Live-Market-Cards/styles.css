@@ -6270,3 +6270,51 @@ body:not(.light) .btn:not(.secondary):hover {
   transform: translateY(-1px);
 }
 
+/* Landing page Quick Tour modal: guarantee crisp contrast on dark-green visuals & light/dark modal */
+.modal .tour-modal .tour-visual {
+  background: radial-gradient(circle at 85% 0, rgba(44, 191, 150, 0.22), transparent 48%), linear-gradient(145deg, #102f2b, #0b211e) !important;
+  color: #eef8f3 !important;
+}
+.modal .tour-modal .tour-visual strong,
+.modal .tour-modal .tour-visual b {
+  color: #f4fbf7 !important;
+}
+.modal .tour-modal .tour-visual small,
+.modal .tour-modal .tour-visual p,
+.modal .tour-modal .tour-visual .tour-chart-foot,
+.modal .tour-modal .tour-visual .tour-outcome span {
+  color: #b7d4c8 !important;
+}
+.modal .tour-modal .tour-visual .tour-outcome.yes small,
+.modal .tour-modal .tour-visual .tour-outcome.yes strong,
+.modal .tour-modal .tour-visual .tour-green,
+.modal .tour-modal .tour-visual .tour-chart-head b,
+.modal .tour-modal .tour-visual .tour-mini-market span,
+.modal .tour-modal .tour-visual .tour-check {
+  color: #6ee7b7 !important;
+}
+.modal .tour-modal .tour-visual .tour-outcome.no small {
+  color: #fca5a5 !important;
+}
+body.light .modal .tour-modal h2 {
+  color: #0f2e22 !important;
+}
+body.light .modal .tour-modal .tour-body {
+  color: #335445 !important;
+}
+body.light .modal .tour-modal .tour-count,
+body.light .modal .tour-modal .tour-step-eyebrow {
+  color: #13825a !important;
+}
+body.light .modal .tour-modal .tour-skip {
+  color: #385c4b !important;
+}
+body.light .modal .tour-modal .tour-controls .btn:not(.secondary) {
+  color: #ffffff !important;
+}
+body.light .modal .tour-modal .tour-controls .btn.secondary {
+  background: #ffffff !important;
+  color: #13825a !important;
+  border-color: rgba(19, 130, 90, 0.28) !important;
+}
+
