@@ -1,6 +1,9 @@
+import dns from 'node:dns';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
+
+try { dns.setDefaultResultOrder('ipv4first'); } catch {}
 
 let smtpTransporter: nodemailer.Transporter | null = null;
 function getSmtpTransporter(portOverride?: number): nodemailer.Transporter | null {
@@ -11,9 +14,9 @@ function getSmtpTransporter(portOverride?: number): nodemailer.Transporter | nul
     host: env.SMTP_HOST || 'smtp.gmail.com',
     port,
     secure: port === 465,
-    connectionTimeout: 8000,
-    greetingTimeout: 8000,
-    socketTimeout: 10000,
+    connectionTimeout: 5000,
+    greetingTimeout: 5000,
+    socketTimeout: 7000,
     auth: {
       user: env.SMTP_USER.trim(),
       pass: env.SMTP_PASS.replace(/\s+/g, ''),

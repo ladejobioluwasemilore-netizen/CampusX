@@ -129,7 +129,10 @@
 
   async function apiCall(path, options, token) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30000);
+    const timeoutMs = (options && options.timeoutMs) || 45000;
+    const timer = setTimeout(() => {
+      try { controller.abort(new Error('Request timed out')); } catch { controller.abort(); }
+    }, timeoutMs);
     const headers = Object.assign({ 'Content-Type': 'application/json' }, (options && options.headers) || {});
     if (token) headers['Authorization'] = 'Bearer ' + token;
     try {
@@ -142,6 +145,13 @@
         throw err;
       }
       return data;
+    } catch (err) {
+      if (err && (err.name === 'AbortError' || String(err.message || '').toLowerCase().includes('aborted'))) {
+        const timeoutErr = new Error('Server took too long to respond. Please try again.');
+        timeoutErr.name = 'AbortError';
+        throw timeoutErr;
+      }
+      throw err;
     } finally {
       clearTimeout(timer);
     }
