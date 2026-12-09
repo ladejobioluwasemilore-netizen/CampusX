@@ -305,3 +305,88 @@ export function quoteRegulatedTrade(params: {
     projectedExposureKobo: projectedExposure.maxAmmNetDeficitKobo,
   };
 }
+
+/**
+ * Adaptive Liquidity Depth (b_eff): scales base liquidity parameter b with
+ * accumulated volume and time-to-close so high-volume or near-expiry markets
+ * resist last-minute manipulation.
+ */
+export function computeAdaptiveLiquidityB(params: {
+  baseB: number;
+  totalVolumeKobo: number;
+  hoursToClose: number;
+}): number {
+  const { baseB, totalVolumeKobo, hoursToClose } = params;
+  const volFactor = 1 + Math.min(0.5, Math.log10(1 + Math.max(0, totalVolumeKobo) / 100_000) * 0.25);
+  const expiryFactor = hoursToClose > 0 && hoursToClose < 6 ? 1 + (6 - hoursToClose) * 0.05 : 1;
+  return Number((Math.max(1, baseB) * volFactor * expiryFactor).toFixed(4));
+}
+
+/**
+ * Exponential Moving Average (EMA) Momentum & Realized Volatility over a price series.
+ */
+export function computeEmaMomentum(prices: number[]): {
+  emaFast: number;
+  emaSlow: number;
+  volatility: number;
+  regime: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+} {
+  if (!prices.length) return { emaFast: 50, emaSlow: 50, volatility: 0, regime: 'NEUTRAL' };
+  const alphaFast = 2 / (5 + 1);
+  const alphaSlow = 2 / (12 + 1);
+  let emaFast = prices[0];
+  let emaSlow = prices[0];
+  let sqDiffSum = 0;
+  for (let i = 1; i < prices.length; i++) {
+    const p = prices[i];
+    emaFast = alphaFast * p + (1 - alphaFast) * emaFast;
+    emaSlow = alphaSlow * p + (1 - alphaSlow) * emaSlow;
+    const diff = p - prices[i - 1];
+    sqDiffSum += diff * diff;
+  }
+  const volatility = prices.length > 1 ? Math.sqrt(sqDiffSum / (prices.length - 1)) : 0;
+  const spread = emaFast - emaSlow;
+  const regime = spread > 0.6 ? 'BULLISH' : spread < -0.6 ? 'BEARISH' : 'NEUTRAL';
+  return {
+    emaFast: Number(emaFast.toFixed(2)),
+    emaSlow: Number(emaSlow.toFixed(2)),
+    volatility: Number(volatility.toFixed(2)),
+    regime,
+  };
+}
+
+/**
+ * Fractional Kelly Criterion & Expected Value (EV) sizing helper.
+ */
+export function computeKellyFraction(params: {
+  estimatedProb: number;
+  marketPriceProb: number;
+  fraction?: number;
+}): { kellyPct: number; expectedValuePct: number } {
+  const { estimatedProb, marketPriceProb, fraction = 0.25 } = params;
+  const p = Math.min(0.99, Math.max(0.01, estimatedProb));
+  const m = Math.min(0.99, Math.max(0.01, marketPriceProb));
+  const bOdds = (1 - m) / m;
+  const rawKelly = (p * bOdds - (1 - p)) / bOdds;
+  const clamped = Math.max(0, Math.min(0.25, rawKelly * fraction));
+  const ev = ((p / m) - 1) * 100;
+  return {
+    kellyPct: Number((clamped * 100).toFixed(2)),
+    expectedValuePct: Number(ev.toFixed(2)),
+  };
+}
+
+/**
+ * Anti-Whale Concentration Guard: measures outcome skew and returns a protective
+ * spread multiplier when one outcome dominates (> 80%).
+ */
+export function computeConcentrationGuard(probabilities: number[]): {
+  maxProbability: number;
+  skewLevel: 'NORMAL' | 'ELEVATED' | 'EXTREME';
+  spreadMultiplier: number;
+} {
+  const maxP = probabilities.length ? Math.max(...probabilities) : 0.5;
+  if (maxP >= 0.85) return { maxProbability: maxP, skewLevel: 'EXTREME', spreadMultiplier: 1.5 };
+  if (maxP >= 0.72) return { maxProbability: maxP, skewLevel: 'ELEVATED', spreadMultiplier: 1.2 };
+  return { maxProbability: maxP, skewLevel: 'NORMAL', spreadMultiplier: 1.0 };
+}
