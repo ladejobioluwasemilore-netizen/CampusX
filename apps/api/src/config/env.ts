@@ -16,6 +16,11 @@ const envSchema = z.object({
   SUPER_ADMIN_EMAILS: z.string().optional().default(''),
   RESEND_API_KEY: z.string().optional().default(''),
   EMAIL_FROM: z.string().optional().default('CampusX <onboarding@campusx.site>'),
+  SMTP_HOST: z.string().optional().default('smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_USER: z.string().optional().default(''),
+  SMTP_PASS: z.string().optional().default(''),
+  SMTP_FROM: z.string().optional().default(''),
   APP_URL: z.string().optional().default('https://campusx.site'),
   ALLOWED_ORIGINS: z.string().optional().default('http://localhost:8000,http://localhost:4000,https://campusx.site,https://www.campusx.site'),
 });

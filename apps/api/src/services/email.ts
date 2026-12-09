@@ -1,5 +1,24 @@
+import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
+
+let smtpTransporter: nodemailer.Transporter | null = null;
+function getSmtpTransporter(): nodemailer.Transporter | null {
+  if (!env.SMTP_USER || !env.SMTP_PASS) return null;
+  if (!smtpTransporter) {
+    const port = env.SMTP_PORT || 465;
+    smtpTransporter = nodemailer.createTransport({
+      host: env.SMTP_HOST || 'smtp.gmail.com',
+      port,
+      secure: port === 465,
+      auth: {
+        user: env.SMTP_USER,
+        pass: env.SMTP_PASS.replace(/\s+/g, ''),
+      },
+    });
+  }
+  return smtpTransporter;
+}
 
 function escapeHtml(value: string): string {
   return String(value || '')
@@ -89,8 +108,10 @@ export async function sendAutomatedEmail(params: {
   const recipient = String(params.to || '').trim().toLowerCase();
   if (!recipient) return { sent: false, status: 'FAILED', error: 'Missing recipient email' };
 
-  if (!env.RESEND_API_KEY) {
-    console.info(`[Email Automation:${params.template}] Skipped (RESEND_API_KEY not configured) -> ${recipient} | ${params.subject}`);
+  const transporter = getSmtpTransporter();
+
+  if (!env.RESEND_API_KEY && !transporter) {
+    console.info(`[Email Automation:${params.template}] Skipped (no SMTP_USER/SMTP_PASS or RESEND_API_KEY configured) -> ${recipient} | ${params.subject}`);
     await logEmailAttempt({
       userId: params.userId,
       to: recipient,
@@ -98,7 +119,41 @@ export async function sendAutomatedEmail(params: {
       subject: params.subject,
       status: 'SKIPPED_NO_KEY',
     });
-    return { sent: false, status: 'SKIPPED_NO_KEY', error: 'RESEND_API_KEY is not configured on the API server' };
+    return { sent: false, status: 'SKIPPED_NO_KEY', error: 'Email delivery not configured. Set SMTP_USER & SMTP_PASS (Gmail App Password) or RESEND_API_KEY on the API server.' };
+  }
+
+  if (transporter && !env.RESEND_API_KEY) {
+    try {
+      const smtpFrom = env.SMTP_FROM || `CampusX <${env.SMTP_USER}>`;
+      const info = await transporter.sendMail({
+        from: smtpFrom,
+        to: recipient,
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+      });
+      await logEmailAttempt({
+        userId: params.userId,
+        to: recipient,
+        template: params.template,
+        subject: params.subject,
+        status: 'SENT',
+        providerId: info?.messageId || null,
+      });
+      return { sent: true, status: 'SENT' };
+    } catch (err) {
+      const errMsg = (err as Error)?.message || 'SMTP send error';
+      console.warn(`[Email Automation:${params.template}] SMTP Error -> ${recipient}:`, errMsg);
+      await logEmailAttempt({
+        userId: params.userId,
+        to: recipient,
+        template: params.template,
+        subject: params.subject,
+        status: 'FAILED',
+        errorMessage: errMsg,
+      });
+      return { sent: false, status: 'FAILED', error: errMsg };
+    }
   }
 
   try {

@@ -25,6 +25,10 @@ services:
         sync: false
       - key: RESEND_API_KEY
         sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
       - key: EMAIL_FROM
         value: CampusX <noreply@campusx.site>
       - key: APP_URL
