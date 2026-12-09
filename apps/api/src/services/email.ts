@@ -174,7 +174,7 @@ export async function sendAutomatedEmail(params: {
 
     const data = (await resp.json().catch(() => ({}))) as { id?: string; message?: string };
     if (!resp.ok) {
-      const errMsg = data?.message || `HTTP ${resp.status}`;
+      const errMsg = `${data?.message || `HTTP ${resp.status}`} (from: ${env.EMAIL_FROM})`;
       console.warn(`[Email Automation:${params.template}] Failed -> ${recipient}:`, errMsg);
       await logEmailAttempt({
         userId: params.userId,
