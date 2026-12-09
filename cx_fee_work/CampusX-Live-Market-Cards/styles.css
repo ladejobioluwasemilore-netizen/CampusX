@@ -5764,3 +5764,99 @@ body:not(.light) .modal:not(.money-flow-modal) .cx-verify-box.is-error strong {
   flex: 1 1 140px;
 }
 
+/* Balanced Light Mode Emerald/Mint Green Palette (reduces stark white dominance) */
+body.light {
+  background: #d8eee0 !important;
+  --cx-surface: #eaf7ee;
+  --cx-surface-2: #ddf0e3;
+  --cx-border: rgba(15, 118, 72, 0.22);
+  --cx-accent: #108956;
+  --cx-accent-text: #0b6941;
+  --cx-accent-soft: rgba(16, 137, 86, 0.14);
+}
+body.light .app-shell {
+  background: linear-gradient(180deg, #d7ede0 0%, #e4f4ea 100%) !important;
+}
+body.light .sidebar {
+  background: linear-gradient(180deg, #e5f5ea 0%, #d8eee0 100%) !important;
+  border-color: rgba(16, 110, 68, 0.18) !important;
+}
+body.light .topbar {
+  background: rgba(223, 242, 229, 0.9) !important;
+  border-color: rgba(16, 110, 68, 0.18) !important;
+}
+body.light .panel,
+body.light .market-card,
+body.light .terminal-summary-card,
+body.light .terminal-panel,
+body.light .cx-wallet-summary,
+body.light .cx-wallet-monthly,
+body.light .cx-wallet-analytics,
+body.light .cx-wallet-activity,
+body.light .cx-admin-panel,
+body.light .cx-position-card,
+body.light .cx-settings-card {
+  background: linear-gradient(155deg, #f2fbf4 0%, #e4f5e9 100%) !important;
+  border-color: rgba(16, 122, 74, 0.2) !important;
+  box-shadow: 0 10px 26px rgba(13, 84, 52, 0.06);
+}
+body.light .terminal-balance-card,
+body.light .cx-wallet-virtual-card {
+  background: linear-gradient(135deg, #0d4a32 0%, #156e4b 58%, #1d8a5e 100%) !important;
+  color: #f2fbf5 !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+body.light .terminal-balance-card *,
+body.light .cx-wallet-virtual-card * {
+  color: #f2fbf5;
+}
+body.light .slip-panel {
+  background: linear-gradient(180deg, #e8f6ec 0%, #dcf0e3 100%) !important;
+  border-color: rgba(16, 122, 74, 0.22) !important;
+}
+body.light .price-pill,
+body.light .meta-box,
+body.light .cx-wallet-balance-breakdown > div {
+  background: #eef9f1 !important;
+  border-color: rgba(16, 122, 74, 0.18) !important;
+}
+body.light .modal {
+  background: linear-gradient(160deg, #f1faf3 0%, #e4f4e9 100%) !important;
+  border-color: rgba(16, 122, 74, 0.24) !important;
+}
+
+/* Upgraded Stock Chart, Overview, Wallet & Modal Polish */
+.cx-stock-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.market-chart {
+  height: 76px;
+}
+.live-market-chart {
+  min-height: 210px;
+  padding: 8px 4px;
+  border-radius: 14px;
+  background: rgba(16, 185, 129, 0.04);
+  border: 1px solid rgba(46, 196, 138, 0.14);
+}
+.terminal-summary-card,
+.cx-wallet-summary,
+.market-card {
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.terminal-summary-card:hover,
+.cx-wallet-summary:hover,
+.market-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(46, 196, 138, 0.38);
+}
+.cx-wallet-action.primary,
+.money-submit {
+  background: linear-gradient(135deg, #19a370, #0f7a52) !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 24px rgba(19, 138, 92, 0.28);
+}
+

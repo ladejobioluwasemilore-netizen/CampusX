@@ -885,7 +885,7 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       status: string;
     }>(
       `SELECT id, user_id, amount_kobo, fee_kobo, net_kobo, bank_name, account_number, account_name, reference, status
-       FROM public.withdrawals WHERE id = $1 FOR UPDATE`,
+       FROM public.withdrawals WHERE id::text = $1 OR reference = $1 FOR UPDATE`,
       [withdrawalId]
     );
     if (!wRes.rowCount) throw Object.assign(new Error('Withdrawal not found'), { status: 404 });
@@ -896,7 +896,7 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
     const nextStatus = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
     await client.query(
       `UPDATE public.withdrawals SET status = $1, reviewed_by = $2, reviewed_at = now(), rejection_reason = $3, updated_at = now() WHERE id = $4`,
-      [nextStatus, req.user!.id, reason ?? null, withdrawalId]
+      [nextStatus, req.user!.id, reason ?? null, w.id]
     );
     if (decision === 'APPROVE' && Number(w.fee_kobo || 0) > 0) {
       await postCreatorWalletEntry({
@@ -1100,6 +1100,61 @@ adminRouter.patch('/deposits/:id', requireAdmin('MANAGE_FINANCE'), async (req, r
   });
   broadcastGlobalSync('WALLET_UPDATED');
   res.json({ ok: true, deposit: { id: updated.id, reference: updated.reference, status: updated.status } });
+});
+
+adminRouter.delete('/transactions/:kind/:id', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const kind = String(req.params.kind || '').toLowerCase();
+  const key = String(req.params.id || '').trim();
+  if (!key) {
+    res.status(400).json({ error: 'Transaction ID is required' });
+    return;
+  }
+
+  let deletedId: string | null = null;
+  if (kind === 'deposit') {
+    const r = await pool.query<{ id: string }>(
+      `DELETE FROM public.deposits WHERE id::text = $1 OR reference = $1 RETURNING id`,
+      [key]
+    );
+    deletedId = r.rows[0]?.id ?? null;
+  } else if (kind === 'withdrawal') {
+    const r = await pool.query<{ id: string }>(
+      `DELETE FROM public.withdrawals WHERE id::text = $1 OR reference = $1 RETURNING id`,
+      [key]
+    );
+    deletedId = r.rows[0]?.id ?? null;
+  } else if (kind === 'ledger') {
+    const r = await pool.query<{ id: string }>(
+      `DELETE FROM public.wallet_ledger WHERE id::text = $1 OR reference = $1 RETURNING id`,
+      [key]
+    );
+    deletedId = r.rows[0]?.id ?? null;
+  } else if (kind === 'trade') {
+    const r = await pool.query<{ id: string }>(
+      `DELETE FROM public.trades WHERE id::text = $1 RETURNING id`,
+      [key]
+    );
+    deletedId = r.rows[0]?.id ?? null;
+  } else {
+    res.status(400).json({ error: 'Invalid transaction type' });
+    return;
+  }
+
+  if (!deletedId) {
+    res.status(404).json({ error: 'Transaction not found' });
+    return;
+  }
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: `DELETE_${kind.toUpperCase()}_TX`,
+    entityType: kind.toUpperCase(),
+    entityId: deletedId,
+    ip: req.ip,
+  });
+  broadcastGlobalSync('WALLET_UPDATED');
+  res.json({ ok: true, deletedId, kind });
 });
 
 // ----------------------------------------------------------------------------

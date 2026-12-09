@@ -700,6 +700,8 @@
         (data.trades || []).forEach(t => {
           txMerged.push({
             id: 'TRD-' + String(t.id).slice(0, 8).toUpperCase(),
+            rawId: t.id,
+            txKind: 'trade',
             __backendAdmin: true,
             userId: t.user_id,
             userName: t.user_name || t.user_email,
@@ -716,6 +718,7 @@
           txMerged.push({
             id: d.reference || String(d.id).slice(0, 8).toUpperCase(),
             rawId: d.id,
+            txKind: 'deposit',
             reference: d.reference,
             __backendAdmin: true,
             userId: d.user_id,
@@ -738,6 +741,7 @@
           txMerged.push({
             id: w.id,
             rawId: w.id,
+            txKind: 'withdrawal',
             reference: w.reference || ('WD-' + String(w.id).slice(0, 8).toUpperCase()),
             __backendAdmin: true,
             userId: w.user_id,
@@ -761,6 +765,8 @@
           if (l.entry_type === 'TRADE_DEBIT' || l.entry_type === 'TRADE_CREDIT') return;
           txMerged.push({
             id: 'LDG-' + String(l.id).slice(0, 8).toUpperCase(),
+            rawId: l.id,
+            txKind: 'ledger',
             __backendAdmin: true,
             userId: l.user_id,
             userName: l.user_name || l.user_email,
@@ -2512,6 +2518,35 @@
           showMsg(res?.message || (res?.ok ? 'Deposit updated successfully.' : 'Deposit status updated.'));
         }).catch(err => {
           quickDepBtn.disabled = false;
+          showMsg(err.message);
+        });
+      }
+      return;
+    }
+
+    const delTxBtn = e.target.closest('[data-admin-delete-tx]');
+    if (delTxBtn) {
+      const txId = delTxBtn.dataset.adminDeleteTx;
+      const kind = delTxBtn.dataset.txKind || 'ledger';
+      const token = await getToken();
+      if (token && txId) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        delTxBtn.disabled = true;
+        apiCall('/api/admin/transactions/' + encodeURIComponent(kind) + '/' + encodeURIComponent(txId), {
+          method: 'DELETE'
+        }, token).then(() => {
+          if (typeof transactions !== 'undefined') {
+            for (let i = transactions.length - 1; i >= 0; i--) {
+              const t = transactions[i];
+              if (t.id === txId || t.rawId === txId || t.reference === txId) transactions.splice(i, 1);
+            }
+          }
+          if (typeof render === 'function') render();
+          syncAdminActivityFromBackend(token, true);
+          showMsg('Transaction deleted from admin dashboard.');
+        }).catch(err => {
+          delTxBtn.disabled = false;
           showMsg(err.message);
         });
       }
