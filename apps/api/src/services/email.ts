@@ -392,3 +392,36 @@ export async function sendWalletSecurityPinEmail(params: {
     text,
   });
 }
+
+export async function sendSignupCodeEmail(params: {
+  userId?: string | null;
+  to: string;
+  fullName: string;
+  code: string;
+  expiresMinutes?: number;
+}): Promise<void> {
+  const mins = params.expiresMinutes ?? 10;
+  const subject = `${params.code} is your CampusX verification code`;
+  const html = renderEmailShell(
+    'Confirm your CampusX email',
+    'CAMPUSX · EMAIL VERIFICATION CODE',
+    `<p>Hi <strong>${escapeHtml(params.fullName || 'there')}</strong>,</p>
+     <p>Enter the 6-digit verification code below to confirm your CampusX account and continue:</p>
+     <div style="margin:20px 0;padding:18px 20px;border-radius:14px;background:#f4fbf7;border:1.5px solid #bfe4d0;text-align:center;">
+       <div style="font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#13825a;margin-bottom:8px;">VERIFICATION CODE</div>
+       <div style="font-family:'Courier New',monospace;font-size:34px;font-weight:800;letter-spacing:8px;color:#0f2e22;">${escapeHtml(params.code)}</div>
+       <div style="margin-top:8px;font-size:12px;color:#4e6e5f;">Expires in <strong>${mins} minutes</strong></div>
+     </div>
+     <p style="font-size:13px;color:#587064;">If you didn't request this code, you can safely ignore this email.</p>`
+  );
+  const text = `Hi ${params.fullName || 'there'},\n\nYour CampusX verification code is: ${params.code}\n\nThis code expires in ${mins} minutes. Enter it on CampusX to confirm your account and continue.`;
+
+  await sendAutomatedEmail({
+    userId: params.userId,
+    to: params.to,
+    template: 'SIGNUP_CODE',
+    subject,
+    html,
+    text,
+  });
+}

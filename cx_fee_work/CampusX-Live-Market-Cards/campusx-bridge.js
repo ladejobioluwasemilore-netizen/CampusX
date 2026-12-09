@@ -1748,55 +1748,56 @@
         if (data.password !== data.confirmPassword) { showMsg('Your passwords do not match.'); return; }
         if (!data.terms) { showMsg('Please accept the Terms and Privacy Policy to continue.'); return; }
         const username = String(data.username || '').trim().replace(/^@/, '');
-        const email = String(data.email || '').trim();
+        const email = String(data.email || '').trim().toLowerCase();
+        const password = String(data.password || '');
+        const fullName = String(data.name || '').trim();
+        const phone = String(data.phone || '').trim();
+        const department = String(data.department || '').trim();
         const submitBtn = form.querySelector('button[type="submit"]');
         const prevBtnHtml = submitBtn ? submitBtn.innerHTML : '';
-        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Creating account…'; }
-        let res, error;
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Sending code…'; }
+        let regRes;
         try {
-          const out = await sb.auth.signUp({
-            email,
-            password: String(data.password || ''),
-            options: {
-              emailRedirectTo: window.location.origin,
-              data: {
-                full_name: String(data.name || '').trim(),
-                username,
-                phone: String(data.phone || '').trim(),
-                department: String(data.department || '').trim(),
-                campus: 'FUNAAB'
-              }
-            }
+          regRes = await apiCall('/api/auth/register-code', {
+            method: 'POST',
+            body: JSON.stringify({ email, password, fullName, username, phone, department })
           });
-          res = out.data;
-          error = out.error;
-        } finally {
+        } catch (err) {
           if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
-        }
-        if (error) { showMsg(error.message); return; }
-        if (res?.user && Array.isArray(res.user.identities) && res.user.identities.length === 0) {
-          showMsg('An account with this email already exists. Please sign in.');
+          showMsg(err?.message || 'Could not create your account. Please try again.');
           return;
         }
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
         try { localStorage.setItem('cx_pending_new_user_tour', '1'); } catch {}
-        if (res?.session) {
-          welcomeTriggeredForSession = false;
-          await syncSessionToApp(res.session, true);
-        } else if (typeof openEmailConfirmationCard === 'function') {
+        if (typeof openEmailConfirmationCard === 'function') {
           openEmailConfirmationCard({
             email,
             username,
-            onResend: async () => {
-              const { error: resendErr } = await sb.auth.resend({
-                type: 'signup',
-                email,
-                options: { emailRedirectTo: window.location.origin }
+            expiresInSeconds: regRes?.expiresInSeconds || 600,
+            onVerifyCode: async (code) => {
+              await apiCall('/api/auth/verify-signup-code', {
+                method: 'POST',
+                body: JSON.stringify({ email, code })
               });
-              if (resendErr) throw resendErr;
+              const { data: loginData, error: loginErr } = await sb.auth.signInWithPassword({
+                email,
+                password
+              });
+              if (loginErr) throw loginErr;
+              if (loginData?.session) {
+                welcomeTriggeredForSession = false;
+                await syncSessionToApp(loginData.session, true);
+              }
+            },
+            onResend: async () => {
+              await apiCall('/api/auth/resend-signup-code', {
+                method: 'POST',
+                body: JSON.stringify({ email })
+              });
             }
           });
         } else {
-          showMsg('Confirmation link sent! Check your email and click the link to verify your account.');
+          showMsg('A 6-digit verification code was sent to your email.');
         }
         return;
       }
