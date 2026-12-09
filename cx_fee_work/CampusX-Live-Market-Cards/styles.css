@@ -6018,17 +6018,92 @@ body.light .btn:not(.secondary) {
   color: #ffffff !important;
   font-weight: 800;
 }
+/* Ensure hero & balance cards always have a rich dark-emerald background when using white text */
 body.light .dashboard-hero,
+body.light .cx-admin-hero {
+  background: linear-gradient(135deg, #0d4a32 0%, #156e4b 60%, #1b875b 100%) !important;
+  border-color: rgba(16, 122, 74, 0.35) !important;
+  color: #ffffff !important;
+}
+body.light .dashboard-hero h1,
 body.light .dashboard-hero h2,
+body.light .dashboard-hero h3,
 body.light .dashboard-hero p,
-body.light .cx-admin-hero,
+body.light .dashboard-hero span,
+body.light .dashboard-hero small,
+body.light .cx-admin-hero h1,
 body.light .cx-admin-hero h2,
+body.light .cx-admin-hero h2 span,
 body.light .cx-admin-hero p,
 body.light .cx-admin-hero-meta,
+body.light .cx-admin-hero-meta span,
+body.light .cx-admin-live {
+  color: #ffffff !important;
+}
 body.light .terminal-balance-card,
-body.light .terminal-balance-card *,
-body.light .cx-wallet-virtual-card,
-body.light .cx-wallet-virtual-card * {
+body.light .cx-wallet-virtual-card {
+  background: linear-gradient(135deg, #0d4a32 0%, #156e4b 58%, #1d8a5e 100%) !important;
+  color: #ffffff !important;
+}
+body.light .terminal-balance-card h2,
+body.light .terminal-balance-card h3,
+body.light .terminal-balance-card strong,
+body.light .terminal-balance-card small,
+body.light .terminal-balance-card span,
+body.light .terminal-balance-card .eyebrow,
+body.light .cx-wallet-virtual-card strong,
+body.light .cx-wallet-virtual-card small,
+body.light .cx-wallet-virtual-card span,
+body.light .cx-wallet-virtual-card div {
+  color: #ffffff !important;
+}
+/* Keep light/white secondary buttons & inputs readable even inside green cards */
+body.light .btn.secondary,
+body.light .dashboard-hero .btn.secondary,
+body.light .cx-admin-hero .btn.secondary,
+body.light .terminal-balance-card .btn.secondary,
+body.light .cx-wallet-virtual-card .btn.secondary {
+  background: #ffffff !important;
+  color: #0d4a32 !important;
+  border: 1px solid rgba(13, 74, 50, 0.25) !important;
+}
+/* Super Admin Treasury panel adapts cleanly to both dark & light mode */
+.cx-treasury-panel {
+  border-color: rgba(46, 196, 138, 0.36) !important;
+  background: linear-gradient(145deg, rgba(25, 163, 112, 0.12), rgba(12, 33, 23, 0.95)) !important;
+}
+body.light .cx-treasury-panel {
+  border-color: rgba(16, 122, 74, 0.32) !important;
+  background: linear-gradient(155deg, #e7f7ec 0%, #d4eedc 100%) !important;
+}
+body.light .cx-treasury-panel,
+body.light .cx-treasury-panel h2,
+body.light .cx-treasury-panel p,
+body.light .cx-treasury-panel .stat-value,
+body.light .cx-treasury-panel td,
+body.light .cx-treasury-panel th {
+  color: #0f2e1f !important;
+}
+body.light .cx-treasury-panel .eyebrow,
+body.light .cx-treasury-panel .stat-label,
+body.light .cx-treasury-panel .stat-note {
+  color: #145c3c !important;
+}
+/* Ensure active green pills/buttons always have white text */
+.market-pick-btn.active-pick,
+.cx-slip-preset.active,
+.cx-chart-range.active,
+body.light .market-pick-btn.active-pick,
+body.light .cx-slip-preset.active,
+body.light .cx-chart-range.active {
+  background: #138a5c !important;
+  color: #ffffff !important;
+  border-color: #138a5c !important;
+}
+.market-pick-btn.active-pick span,
+.market-pick-btn.active-pick strong,
+body.light .market-pick-btn.active-pick span,
+body.light .market-pick-btn.active-pick strong {
   color: #ffffff !important;
 }
 body:not(.light) .btn:not(.secondary):hover {
