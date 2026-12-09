@@ -1748,20 +1748,31 @@
         if (data.password !== data.confirmPassword) { showMsg('Your passwords do not match.'); return; }
         if (!data.terms) { showMsg('Please accept the Terms and Privacy Policy to continue.'); return; }
         const username = String(data.username || '').trim().replace(/^@/, '');
-        const { data: res, error } = await sb.auth.signUp({
-          email: String(data.email || '').trim(),
-          password: String(data.password || ''),
-          options: {
-            emailRedirectTo: window.location.origin,
-            data: {
-              full_name: String(data.name || '').trim(),
-              username,
-              phone: String(data.phone || '').trim(),
-              department: String(data.department || '').trim(),
-              campus: 'FUNAAB'
+        const email = String(data.email || '').trim();
+        const submitBtn = form.querySelector('button[type="submit"]');
+        const prevBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Creating account…'; }
+        let res, error;
+        try {
+          const out = await sb.auth.signUp({
+            email,
+            password: String(data.password || ''),
+            options: {
+              emailRedirectTo: window.location.origin,
+              data: {
+                full_name: String(data.name || '').trim(),
+                username,
+                phone: String(data.phone || '').trim(),
+                department: String(data.department || '').trim(),
+                campus: 'FUNAAB'
+              }
             }
-          }
-        });
+          });
+          res = out.data;
+          error = out.error;
+        } finally {
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
+        }
         if (error) { showMsg(error.message); return; }
         if (res?.user && Array.isArray(res.user.identities) && res.user.identities.length === 0) {
           showMsg('An account with this email already exists. Please sign in.');
@@ -1770,8 +1781,21 @@
         if (res?.session) {
           welcomeTriggeredForSession = false;
           await syncSessionToApp(res.session, true);
+        } else if (typeof openEmailConfirmationCard === 'function') {
+          openEmailConfirmationCard({
+            email,
+            username,
+            onResend: async () => {
+              const { error: resendErr } = await sb.auth.resend({
+                type: 'signup',
+                email,
+                options: { emailRedirectTo: window.location.origin }
+              });
+              if (resendErr) throw resendErr;
+            }
+          });
         } else {
-          showMsg('Confirmation email sent! Check your Gmail inbox and click the link to verify your account.');
+          showMsg('Confirmation link sent! Check your email and click the link to verify your account.');
         }
         return;
       }
