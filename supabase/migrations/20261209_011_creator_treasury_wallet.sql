@@ -81,11 +81,11 @@ begin
 
   -- Backfill existing settled losing positions
   for r in
-    select s.market_id, s.position_id, s.user_id, mp.total_cost_kobo, s.created_at
+    select s.market_id, s.position_id, s.user_id, mp.total_cost_kobo, s.settled_at
     from public.settlements s
     join public.market_positions mp on mp.id = s.position_id
     where s.settlement_type = 'WIN_PAYOUT' and s.payout_kobo = 0 and mp.total_cost_kobo > 0
-    order by s.created_at asc
+    order by s.settled_at asc
   loop
     if not exists (select 1 from public.creator_wallet_ledger where idempotency_key = 'cw_loss:' || r.market_id::text || ':' || r.position_id::text) then
       v_bal := v_bal + r.total_cost_kobo;
@@ -101,7 +101,7 @@ begin
         r.user_id,
         'cw_loss:' || r.market_id::text || ':' || r.position_id::text,
         jsonb_build_object('backfilled', true, 'positionId', r.position_id),
-        r.created_at
+        r.settled_at
       );
       update public.creator_wallet set available_kobo = v_bal, total_trade_losses_kobo = total_trade_losses_kobo + r.total_cost_kobo, updated_at = now() where id = 'CREATOR_TREASURY';
     end if;
