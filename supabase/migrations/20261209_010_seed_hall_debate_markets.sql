@@ -116,7 +116,7 @@ begin
       'FUNAABSU Literary Week 2026 ("Beyond Borders, Beyond Ballots") — Predict which hostel hall will win the overall Debate Competition crown after the 5 Verbal Clashes, Semi-Finals (top 4 halls by points), and Final.',
       v_cat_id,
       'campus-life',
-      'MULTI',
+      'MULTI_OUTCOME',
       'OPEN',
       200,
       200,
