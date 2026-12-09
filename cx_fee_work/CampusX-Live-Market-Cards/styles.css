@@ -6076,6 +6076,19 @@ body.light .cx-wallet-virtual-card .btn.secondary * {
   color: #0d4a32 !important;
   stroke: currentColor !important;
 }
+.terminal-balance-actions button[data-action="withdraw"],
+.terminal-balance-actions button[data-action="withdraw"] svg,
+body.light .terminal-balance-actions button[data-action="withdraw"],
+body.light .terminal-balance-actions button[data-action="withdraw"] svg {
+  background: #ffffff !important;
+  color: #0d4a32 !important;
+  stroke: #0d4a32 !important;
+}
+.terminal-balance-actions button[data-action="withdraw"] svg {
+  background: transparent !important;
+  display: inline-block !important;
+  vertical-align: middle;
+}
 /* Super Admin Treasury panel adapts cleanly to both dark & light mode */
 .cx-treasury-panel {
   border-color: rgba(46, 196, 138, 0.36) !important;
