@@ -2946,6 +2946,17 @@
     }, 8000);
   }
 
+  window.__cxPullRefreshSync = async function () {
+    const token = await getToken().catch(() => null);
+    await Promise.allSettled([
+      syncMarketsFromBackend(),
+      token ? syncWalletFromBackend(token, true) : Promise.resolve(),
+      token ? syncPortfolioFromBackend(token, true) : Promise.resolve(),
+      token ? syncNotificationsFromBackend(token) : Promise.resolve(),
+      token && typeof currentUser !== 'undefined' && currentUser?.adminAccess ? syncAdminUsersFromBackend(token) : Promise.resolve(),
+    ]);
+  };
+
   window.addEventListener('DOMContentLoaded', async function () {
     initMobileSwipeTabs();
     showHydrationSkeletonIfNeeded();

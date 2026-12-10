@@ -1496,6 +1496,72 @@ render();
   document.addEventListener('mousemove',scrubChart);
   document.addEventListener('touchmove',scrubChart,{passive:true});
   document.addEventListener('touchend',hideChartScrub,{passive:true});
+  (function initPullToRefresh(){
+    let startY=0,pullDy=0,active=false,busy=false;
+    const ensureEl=()=>{
+      let el=document.getElementById('cxPullRefresh');
+      if(!el){
+        el=document.createElement('div');
+        el.id='cxPullRefresh';
+        el.className='cx-pull-refresh';
+        el.innerHTML='<div class="cx-pull-pill"><span class="cx-pull-logo-wrap"><i class="cx-pull-ring"></i><img src="assets/campusx.svg" alt="" class="cx-pull-logo"></span><span class="cx-pull-label">Pull to refresh</span></div>';
+        document.body.appendChild(el);
+      }
+      return el;
+    };
+    document.addEventListener('touchstart',ev=>{
+      if(busy||ev.touches.length!==1)return;
+      if(window.scrollY>2||$('#modalHost .modal-backdrop')||ev.target?.closest?.('[data-chart-values],.cx-tape-track'))return;
+      startY=ev.touches[0].clientY;pullDy=0;active=true;
+    },{passive:true});
+    document.addEventListener('touchmove',ev=>{
+      if(!active||busy||ev.touches.length!==1)return;
+      const raw=ev.touches[0].clientY-startY;
+      if(raw<=8||window.scrollY>2){
+        if(pullDy>0){pullDy=0;const el=document.getElementById('cxPullRefresh');if(el){el.classList.remove('is-visible','is-ready');el.style.setProperty('--pull-y','0px');}}
+        return;
+      }
+      pullDy=Math.min(108,raw*0.48);
+      const el=ensureEl();
+      el.classList.add('is-visible');
+      el.classList.toggle('is-ready',pullDy>=62);
+      el.style.setProperty('--pull-y',`${Math.round(pullDy)}px`);
+      const logo=el.querySelector('.cx-pull-logo');
+      if(logo)logo.style.transform=`rotate(${Math.round(pullDy*2.4)}deg)`;
+      const lbl=el.querySelector('.cx-pull-label');
+      if(lbl)lbl.textContent=pullDy>=62?'Release to refresh':'Pull to refresh';
+    },{passive:true});
+    const endPull=async()=>{
+      if(!active||busy)return;
+      active=false;
+      const el=document.getElementById('cxPullRefresh');
+      if(!el)return;
+      if(pullDy>=62){
+        busy=true;
+        el.classList.add('is-refreshing');
+        el.classList.remove('is-ready');
+        el.style.setProperty('--pull-y','56px');
+        const lbl=el.querySelector('.cx-pull-label');
+        if(lbl)lbl.textContent='Refreshing CampusX…';
+        const minWait=new Promise(r=>setTimeout(r,650));
+        try{
+          if(typeof window.__cxPullRefreshSync==='function'){await Promise.all([window.__cxPullRefreshSync(),minWait]);}
+          else{await minWait;render();}
+          toast('CampusX refreshed.');
+        }finally{
+          el.classList.remove('is-visible','is-refreshing','is-ready');
+          el.style.setProperty('--pull-y','0px');
+          busy=false;pullDy=0;
+        }
+      }else{
+        el.classList.remove('is-visible','is-ready');
+        el.style.setProperty('--pull-y','0px');
+        pullDy=0;
+      }
+    };
+    document.addEventListener('touchend',endPull,{passive:true});
+    document.addEventListener('touchcancel',endPull,{passive:true});
+  })();
   document.addEventListener('keydown',ev=>{
     const tag=document.activeElement?.tagName;
     const typing=tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||document.activeElement?.isContentEditable;
