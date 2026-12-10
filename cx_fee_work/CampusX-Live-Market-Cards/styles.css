@@ -8281,7 +8281,13 @@ body.light .cx-tx-item {
 
 /* Mobile-Only 5-Step Native-App Onboarding */
 .cx-mob-ob {
-  min-height: 100dvh;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 100svh;
+  z-index: 60;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
