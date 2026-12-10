@@ -48,8 +48,9 @@ export async function executeMarketSettlement(params: {
     outcome_id: string;
     shares: string;
     total_cost_kobo: string;
+    referral_funded_kobo: string;
   }>(
-    `SELECT id, user_id, outcome_id, shares, total_cost_kobo
+    `SELECT id, user_id, outcome_id, shares, total_cost_kobo, COALESCE(referral_funded_kobo, 0) AS referral_funded_kobo
      FROM public.market_positions
      WHERE market_id = $1 AND status = 'OPEN' AND shares > 0
      FOR UPDATE`,
@@ -62,13 +63,17 @@ export async function executeMarketSettlement(params: {
   for (const pos of positionsRes.rows) {
     const idempKey = `settle:${marketId}:${pos.id}`;
     let payoutKobo = 0;
+    let referralClawbackKobo = 0;
     let settlementType: 'WIN_PAYOUT' | 'VOID_REFUND' = 'WIN_PAYOUT';
+    const refFundedKobo = Math.max(0, Math.round(Number(pos.referral_funded_kobo || 0)));
 
     if (resolution.resolution_action === 'CANCEL_VOID') {
       payoutKobo = Number(pos.total_cost_kobo);
       settlementType = 'VOID_REFUND';
     } else if (pos.outcome_id === resolution.proposed_outcome_id) {
-      payoutKobo = Math.floor(Number(pos.shares) * settlementValueKobo);
+      const grossWinKobo = Math.floor(Number(pos.shares) * settlementValueKobo);
+      referralClawbackKobo = Math.min(grossWinKobo, refFundedKobo);
+      payoutKobo = Math.max(0, grossWinKobo - referralClawbackKobo);
       settlementType = 'WIN_PAYOUT';
     }
 
@@ -92,10 +97,29 @@ export async function executeMarketSettlement(params: {
         reference: idempKey,
         marketId,
         idempotencyKey: `ledger:${idempKey}`,
-        metadata: { settlementType, positionId: pos.id },
+        metadata: { settlementType, positionId: pos.id, referralClawbackKobo },
       });
+      if (settlementType === 'VOID_REFUND' && refFundedKobo > 0) {
+        await client.query(
+          `UPDATE public.wallets SET referral_points_kobo = COALESCE(referral_points_kobo, 0) + $1 WHERE user_id = $2`,
+          [refFundedKobo, pos.user_id]
+        );
+      }
       totalPayoutKobo += payoutKobo;
-    } else if (resolution.resolution_action === 'RESOLVE' && Number(pos.total_cost_kobo) > 0) {
+    }
+    if (referralClawbackKobo > 0) {
+      await postCreatorWalletEntry({
+        client,
+        sourceType: 'TRADE_LOSS',
+        direction: 'CREDIT',
+        amountKobo: referralClawbackKobo,
+        reference: idempKey,
+        marketId,
+        userId: pos.user_id,
+        idempotencyKey: `cw_ref_clawback:${marketId}:${pos.id}`,
+        metadata: { positionId: pos.id, referralClawback: true },
+      });
+    } else if (payoutKobo === 0 && resolution.resolution_action === 'RESOLVE' && Number(pos.total_cost_kobo) > 0) {
       await postCreatorWalletEntry({
         client,
         sourceType: 'TRADE_LOSS',

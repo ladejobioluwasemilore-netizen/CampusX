@@ -327,14 +327,16 @@
       const w = await apiCall('/api/wallet', { method: 'GET' }, token);
       if (!w?.wallet) return;
       const baseBal = Number(w.wallet.available_kobo || 0) / 100;
+      const refPts = Number(w.wallet.referral_points_kobo || 0) / 100;
       const localBal = Number(wallet[currentUser.id]?.balance);
       const ledgerSig = Array.isArray(w.ledger) ? w.ledger.map(l => `${l.id}:${l.balance_after_kobo}`).join(',') : '';
-      const nextSig = `${currentUser.id}|${w.wallet.available_kobo}|${w.wallet.reserved_kobo}|${w.wallet.test_credit_kobo}|${ledgerSig}`;
+      const nextSig = `${currentUser.id}|${w.wallet.available_kobo}|${w.wallet.reserved_kobo}|${w.wallet.test_credit_kobo}|${w.wallet.referral_points_kobo || 0}|${ledgerSig}`;
       if (!force && nextSig === lastWalletSig && localBal === baseBal) return;
       lastWalletSig = nextSig;
 
       wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
         balance: baseBal,
+        referralPoints: refPts,
         testCreditApplied: true,
         nonWithdrawableTestCredit: 0
       });
@@ -1536,9 +1538,21 @@
     };
     window.__cxFetchReferrals = async function () {
       const token = await getToken();
-      if (!token) return { referrals: [], totalCount: 0, totalRewardKobo: 0 };
+      if (!token) return { referrals: [], totalCount: 0, totalRewardKobo: 0, referralPointsKobo: 0 };
       const res = await apiCall('/api/community/referrals', { method: 'GET' }, token);
       window.__cxReferrals = res;
+      if (typeof wallet !== 'undefined' && typeof currentUser !== 'undefined' && currentUser && res?.referralPointsKobo != null) {
+        wallet[currentUser.id] = Object.assign({}, wallet[currentUser.id] || {}, {
+          referralPoints: Number(res.referralPointsKobo || 0) / 100
+        });
+      }
+      return res;
+    };
+    window.__cxClaimReferral = async function (code) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in first.');
+      const res = await apiCall('/api/community/referrals/claim', { method: 'POST', body: JSON.stringify({ code }) }, token);
+      await window.__cxFetchReferrals();
       return res;
     };
     try {
@@ -1783,6 +1797,8 @@
         const fullName = String(data.name || '').trim();
         const phone = String(data.phone || '').trim();
         const department = String(data.department || '').trim();
+        const refCodeInput = String(data.referralCode || '').trim().replace(/^@/, '');
+        if (refCodeInput) { try { localStorage.setItem('cx_pending_ref', refCodeInput); } catch {} }
         const submitBtn = form.querySelector('button[type="submit"]');
         const prevBtnHtml = submitBtn ? submitBtn.innerHTML : '';
         if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Creating account…'; }

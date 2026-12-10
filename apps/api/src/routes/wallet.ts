@@ -29,13 +29,15 @@ walletRouter.get('/', requireAuth, asyncHandler(async (req, res) => {
   );
   let wRes = await pool.query(
     `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo,
-            COALESCE(test_credit_kobo, 0) AS test_credit_kobo, is_sandbox, updated_at
+            COALESCE(test_credit_kobo, 0) AS test_credit_kobo,
+            COALESCE(referral_points_kobo, 0) AS referral_points_kobo,
+            is_sandbox, updated_at
      FROM public.wallets WHERE user_id = $1`,
     [userId]
   ).catch(() =>
     pool.query(
       `SELECT id, currency, available_kobo, reserved_kobo, pending_kobo,
-              0::bigint AS test_credit_kobo, is_sandbox, updated_at
+              0::bigint AS test_credit_kobo, 0::bigint AS referral_points_kobo, is_sandbox, updated_at
        FROM public.wallets WHERE user_id = $1`,
       [userId]
     )
@@ -429,19 +431,23 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
 
   try {
     const result = await withTransaction(async (client) => {
-      const wRes = await client.query<{ id: string; available_kobo: string; test_credit_kobo?: string }>(
-        `SELECT id, available_kobo, COALESCE(test_credit_kobo, 0) AS test_credit_kobo FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
+      const wRes = await client.query<{ id: string; available_kobo: string; test_credit_kobo?: string; referral_points_kobo?: string }>(
+        `SELECT id, available_kobo, COALESCE(test_credit_kobo, 0) AS test_credit_kobo, COALESCE(referral_points_kobo, 0) AS referral_points_kobo FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
         [req.user!.id]
       );
       if (!wRes.rowCount) throw Object.assign(new Error('Wallet not found'), { status: 404 });
       const w = wRes.rows[0];
-      const withdrawableKobo = Math.max(0, Number(w.available_kobo) - Number(w.test_credit_kobo ?? 0));
+      const testCredit = Number(w.test_credit_kobo ?? 0);
+      const refPoints = Number(w.referral_points_kobo ?? 0);
+      const withdrawableKobo = Math.max(0, Number(w.available_kobo) - testCredit - refPoints);
       if (withdrawableKobo < amountKobo) {
         throw Object.assign(
           new Error(
-            Number(w.test_credit_kobo ?? 0) > 0
-              ? 'The ₦10,000 testing credit is for simulating trades only and cannot be withdrawn.'
-              : 'Insufficient wallet balance'
+            refPoints > 0 && Number(w.available_kobo) - testCredit >= amountKobo
+              ? 'Referral bonus points (₦100) cannot be withdrawn directly — use them to trade first.'
+              : testCredit > 0
+                ? 'Testing credit cannot be withdrawn.'
+                : 'Insufficient wallet balance'
           ),
           { status: 400 }
         );

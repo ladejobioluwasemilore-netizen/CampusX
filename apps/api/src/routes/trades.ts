@@ -167,6 +167,22 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
 
       const tradeRef = `trd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+      let referralUsedKobo = 0;
+      if (side === 'BUY') {
+        const refPtsRes = await client.query<{ referral_points_kobo: string }>(
+          `SELECT COALESCE(referral_points_kobo, 0) AS referral_points_kobo FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
+          [userId]
+        );
+        const availRefPts = Number(refPtsRes.rows[0]?.referral_points_kobo ?? 0);
+        if (availRefPts > 0) {
+          referralUsedKobo = Math.min(availRefPts, quote.netKobo);
+          await client.query(
+            `UPDATE public.wallets SET referral_points_kobo = GREATEST(0, COALESCE(referral_points_kobo, 0) - $1) WHERE user_id = $2`,
+            [referralUsedKobo, userId]
+          );
+        }
+      }
+
       // Execute double-entry wallet ledger movement
       const { balanceAfterKobo } = await postLedgerEntry({
         client,
@@ -231,17 +247,53 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
       const avgEntry = nextShares > 0 ? nextCost / (nextShares * settlementValueKobo) : 0;
 
       await client.query(
-        `INSERT INTO public.market_positions (user_id, market_id, outcome_id, shares, total_cost_kobo, avg_entry_price, status, ticket_group)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO public.market_positions (user_id, market_id, outcome_id, shares, total_cost_kobo, avg_entry_price, status, ticket_group, referral_funded_kobo)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT (user_id, market_id, outcome_id)
          DO UPDATE SET shares = excluded.shares,
                        total_cost_kobo = excluded.total_cost_kobo,
                        avg_entry_price = excluded.avg_entry_price,
                        ticket_group = COALESCE(excluded.ticket_group, public.market_positions.ticket_group),
+                       referral_funded_kobo = COALESCE(public.market_positions.referral_funded_kobo, 0) + excluded.referral_funded_kobo,
                        status = CASE WHEN excluded.shares = 0 THEN 'CLOSED' ELSE 'OPEN' END,
                        updated_at = now()`,
-        [userId, marketId, outcomeId, nextShares, nextCost, avgEntry, nextShares === 0 ? 'CLOSED' : 'OPEN', ticketGroup ?? null]
+        [userId, marketId, outcomeId, nextShares, nextCost, avgEntry, nextShares === 0 ? 'CLOSED' : 'OPEN', ticketGroup ?? null, referralUsedKobo]
       );
+
+      // Award ₦100 (10,000 kobo) non-withdrawable referral points to referrer on user's first BUY trade
+      if (side === 'BUY') {
+        const pendingRef = await client.query<{ id: string; referrer_id: string }>(
+          `SELECT id, referrer_id FROM public.referrals WHERE referred_user_id = $1 AND status = 'PENDING' FOR UPDATE`,
+          [userId]
+        );
+        if (pendingRef.rowCount) {
+          const refRow = pendingRef.rows[0];
+          const rewardKobo = 10000;
+          await client.query(
+            `UPDATE public.referrals SET status = 'REWARDED', reward_kobo = $1, qualified_at = now() WHERE id = $2`,
+            [rewardKobo, refRow.id]
+          );
+          await postLedgerEntry({
+            client,
+            userId: refRow.referrer_id,
+            entryType: 'ADMIN_ADJUSTMENT',
+            direction: 'CREDIT',
+            amountKobo: rewardKobo,
+            reference: `ref:${refRow.id}`,
+            idempotencyKey: `ref_bonus:${refRow.id}`,
+            metadata: { referralBonus: true, referredUserId: userId, tradeId },
+          });
+          await client.query(
+            `UPDATE public.wallets SET referral_points_kobo = COALESCE(referral_points_kobo, 0) + $1 WHERE user_id = $2`,
+            [rewardKobo, refRow.referrer_id]
+          );
+          await client.query(
+            `INSERT INTO public.notifications (user_id, title, message, type)
+             VALUES ($1, 'Referral Bonus Earned: ₦100', 'Your referred friend just placed their first trade! ₦100 trading points have been added to your wallet.', 'SYSTEM')`,
+            [refRow.referrer_id]
+          );
+        }
+      }
 
       // Update outcome quantities, market_prices, and price history
       const updatedPricesPayload: Array<{ outcomeId: string; code: string; price: number; decimalOdds: number }> = [];

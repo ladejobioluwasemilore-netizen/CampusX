@@ -375,41 +375,68 @@ communityRouter.delete('/price-alerts/:id', requireAuth, asyncHandler(async (req
 }));
 
 communityRouter.get('/referrals', requireAuth, asyncHandler(async (req, res) => {
-  const q = await pool.query(
-    `SELECT r.id, r.status, r.reward_kobo, r.created_at, p.full_name, p.username
-     FROM public.referrals r
-     JOIN public.profiles p ON p.id = r.referred_user_id
-     WHERE r.referrer_id = $1
-     ORDER BY r.created_at DESC
-     LIMIT 50`,
-    [req.user!.id]
-  );
+  const [q, wRes, pRes, claimedRes] = await Promise.all([
+    pool.query(
+      `SELECT r.id, r.status, r.reward_kobo, r.created_at, r.qualified_at, p.full_name, p.username
+       FROM public.referrals r
+       JOIN public.profiles p ON p.id = r.referred_user_id
+       WHERE r.referrer_id = $1
+       ORDER BY r.created_at DESC
+       LIMIT 50`,
+      [req.user!.id]
+    ),
+    pool.query<{ referral_points_kobo: string }>(
+      `SELECT COALESCE(referral_points_kobo, 0) AS referral_points_kobo FROM public.wallets WHERE user_id = $1 LIMIT 1`,
+      [req.user!.id]
+    ).catch(() => ({ rows: [] as Array<{ referral_points_kobo: string }> })),
+    pool.query<{ username: string | null }>(
+      `SELECT username FROM public.profiles WHERE id = $1 LIMIT 1`,
+      [req.user!.id]
+    ),
+    pool.query<{ id: string }>(
+      `SELECT id FROM public.referrals WHERE referred_user_id = $1 LIMIT 1`,
+      [req.user!.id]
+    ),
+  ]);
   res.json({
     referrals: q.rows,
     totalCount: q.rowCount || 0,
     totalRewardKobo: q.rows.reduce((s, r) => s + Number(r.reward_kobo || 0), 0),
+    referralPointsKobo: Number(wRes.rows[0]?.referral_points_kobo ?? 0),
+    myUsername: pRes.rows[0]?.username || null,
+    myUserId: req.user!.id,
+    hasClaimedReferral: (claimedRes.rowCount || 0) > 0,
   });
 }));
 
 communityRouter.post('/referrals/claim', requireAuth, asyncHandler(async (req, res) => {
-  const code = String(req.body?.code || '').trim().replace(/^@/, '').toLowerCase();
+  const rawCode = String(req.body?.code || '').trim().replace(/^@/, '');
+  const code = rawCode.toLowerCase();
   if (!code) {
     res.status(400).json({ error: 'Referral code is required' });
     return;
   }
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawCode);
   const refUser = await pool.query<{ id: string }>(
-    `SELECT id FROM public.profiles WHERE lower(username) = $1 AND id <> $2 LIMIT 1`,
-    [code, req.user!.id]
+    isUuid
+      ? `SELECT id FROM public.profiles WHERE (id = $1 OR lower(username) = $2) AND id <> $3 LIMIT 1`
+      : `SELECT id FROM public.profiles WHERE lower(username) = $1 AND id <> $2 LIMIT 1`,
+    isUuid ? [rawCode, code, req.user!.id] : [code, req.user!.id]
   );
   if (!refUser.rowCount) {
-    res.status(404).json({ error: 'Referrer not found' });
+    res.status(404).json({ error: 'Referrer not found for that code or user ID' });
     return;
   }
+  const referrerId = refUser.rows[0].id;
   await pool.query(
     `INSERT INTO public.referrals (referrer_id, referred_user_id, status)
-     VALUES ($1, $2, 'QUALIFIED')
+     VALUES ($1, $2, 'PENDING')
      ON CONFLICT (referred_user_id) DO NOTHING`,
-    [refUser.rows[0].id, req.user!.id]
+    [referrerId, req.user!.id]
   );
-  res.json({ ok: true });
+  await pool.query(
+    `UPDATE public.profiles SET referred_by = COALESCE(referred_by, $1) WHERE id = $2`,
+    [referrerId, req.user!.id]
+  ).catch(() => {});
+  res.json({ ok: true, status: 'PENDING' });
 }));
