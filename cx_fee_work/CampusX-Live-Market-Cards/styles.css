@@ -8783,6 +8783,113 @@ body.light .cx-pwa-banner {
 .cx-mk-node.n5 { bottom: 48px; left: 4px; }
 .cx-mk-node.n6 { top: 50px; left: 4px; }
 
+/* Ultra-Premium Fintech Mobile Sign In & Create Account */
+@media (max-width: 900px) {
+  .auth-reference-layout {
+    display: block !important;
+    min-height: 100dvh;
+    background: #f3f8f5 !important;
+  }
+  body:not(.light) .auth-reference-layout {
+    background: #181d25 !important;
+  }
+  .auth-reference-layout .auth-visual {
+    display: none !important;
+  }
+  .auth-reference-layout .auth-form-side {
+    min-height: 100dvh;
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+    background: transparent !important;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .auth-reference-layout .auth-box {
+    width: 100%;
+    max-width: 440px;
+    border-radius: 26px !important;
+    padding: 22px 18px !important;
+    border: 1px solid #dcebe2 !important;
+    background: #ffffff !important;
+    box-shadow: 0 18px 42px rgba(15, 59, 46, 0.08) !important;
+  }
+  body:not(.light) .auth-reference-layout .auth-box {
+    background: linear-gradient(165deg, #202733 0%, #1a202a 100%) !important;
+    border-color: rgba(255, 255, 255, 0.09) !important;
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.34) !important;
+    color: #e6ecf3 !important;
+  }
+  .auth-reference-layout .auth-mobile-brand {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .auth-reference-layout .auth-mode-switch {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 14px;
+    background: #edf5f0;
+    margin: 10px 0 16px;
+  }
+  body:not(.light) .auth-reference-layout .auth-mode-switch {
+    background: rgba(15, 20, 28, 0.6);
+  }
+  .auth-reference-layout .auth-mode-switch button {
+    border-radius: 11px !important;
+    min-height: 40px;
+    font: 800 12.5px Manrope, sans-serif !important;
+  }
+  .auth-reference-layout .auth-mode-switch button.active {
+    background: #136f5c !important;
+    color: #ffffff !important;
+    box-shadow: 0 6px 14px rgba(19, 111, 92, 0.24);
+  }
+  .auth-reference-layout .auth-box h2 {
+    font: 800 22px/1.2 Manrope, sans-serif !important;
+    margin: 0 0 4px !important;
+  }
+  .auth-reference-layout .auth-box > p {
+    font-size: 13px !important;
+    margin: 0 0 16px !important;
+    opacity: 0.76;
+  }
+  .auth-reference-layout .auth-input-wrap {
+    border-radius: 14px !important;
+    min-height: 50px !important;
+  }
+  .auth-reference-layout .auth-input-wrap input {
+    min-height: 48px !important;
+    font-size: 14px !important;
+  }
+  body:not(.light) .auth-reference-layout .auth-input-wrap {
+    background: #131820 !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #f1f5f9 !important;
+  }
+  body:not(.light) .auth-reference-layout .auth-input-wrap input {
+    color: #ffffff !important;
+  }
+  body:not(.light) .auth-reference-layout .field label {
+    color: #cbd5e1 !important;
+  }
+  .auth-reference-layout .auth-submit {
+    min-height: 50px !important;
+    border-radius: 14px !important;
+    font: 800 14px Manrope, sans-serif !important;
+    background: linear-gradient(135deg, #10b981, #136f5c) !important;
+    box-shadow: 0 12px 24px rgba(16, 185, 129, 0.24) !important;
+  }
+  .auth-reference-layout .auth-google {
+    min-height: 48px !important;
+    border-radius: 14px !important;
+    font: 700 13px Manrope, sans-serif !important;
+  }
+}
+
+
 
 
 
