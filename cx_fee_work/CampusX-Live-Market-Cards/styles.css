@@ -7396,3 +7396,70 @@ body:not(.light) .cx-wl-sheet {
   .cx-wl-quick-ic { width: 46px; height: 46px; border-radius: 14px; }
 }
 
+/* Vela Plum/Magenta Theme for Wallet Dark Mode */
+body:not(.light) .cx-wl-hero {
+  background:
+    radial-gradient(circle at 78% 22%, rgba(192, 132, 252, 0.28) 0%, rgba(147, 51, 234, 0.14) 36%, transparent 64%),
+    linear-gradient(165deg, #12081c 0%, #221035 56%, #0f0718 100%);
+  border-color: rgba(192, 132, 252, 0.24);
+  box-shadow: 0 22px 52px rgba(10, 4, 18, 0.55);
+}
+body:not(.light) .cx-wl-pts-pill {
+  background: rgba(139, 92, 246, 0.34);
+  border-color: rgba(167, 139, 250, 0.45);
+  color: #ede9fe !important;
+}
+body:not(.light) .cx-wl-bal-label {
+  color: #cbbad9;
+}
+body:not(.light) .cx-wl-quick small {
+  color: #e9d8fd !important;
+}
+body:not(.light) .cx-wl-quick-ic.is-emerald {
+  background: linear-gradient(145deg, #8b5cf6, #6d28d9);
+}
+body:not(.light) .cx-wl-quick-ic.is-teal {
+  background: linear-gradient(145deg, #f59e0b, #b45309);
+}
+body:not(.light) .cx-wl-quick-ic.is-indigo {
+  background: linear-gradient(145deg, #332942, #1c1626);
+  border: 1px solid rgba(236, 72, 153, 0.45);
+}
+body:not(.light) .cx-wl-quick-ic.is-amber {
+  background: linear-gradient(145deg, #f43f8e, #c026d3);
+}
+body:not(.light) .cx-wl-sheet {
+  background: #16131f;
+  color: #f5f3ff;
+  border-color: rgba(192, 132, 252, 0.16);
+}
+body:not(.light) .cx-wl-card-primary {
+  background: linear-gradient(135deg, #f472b6 0%, #db2777 50%, #7e22ce 100%);
+  box-shadow: 0 14px 28px rgba(219, 39, 119, 0.32);
+}
+body:not(.light) .cx-wl-card-mint {
+  background: #e4f8c6;
+  border-color: #c9eba0;
+  color: #163014 !important;
+}
+body:not(.light) .cx-wl-card-mint .cx-wl-mint-ic {
+  background: #2f5e24;
+  color: #e4f8c6;
+}
+body:not(.light) .cx-wl-card-mint small,
+body:not(.light) .cx-wl-card-mint em {
+  color: #3a5f28 !important;
+}
+body:not(.light) .cx-wl-card-mint strong {
+  color: #132a10 !important;
+}
+body:not(.light) .cx-wl-banner {
+  background: #23212c;
+  border-color: rgba(236, 72, 153, 0.25);
+}
+body:not(.light) .cx-wl-banner-ic {
+  background: linear-gradient(135deg, #f43f8e, #c026d3);
+  color: #ffffff;
+}
+
+
