@@ -7188,7 +7188,7 @@ body.light .cx-pull-pill {
 }
 @keyframes cxPullSpin { to { transform: rotate(360deg); } }
 @keyframes cxPullBob { 50% { transform: scale(0.9); } }
-html, body { overscroll-behavior-y: contain; }
+html, body { overscroll-behavior-y: none !important; }
 
 /* Simple Fintech Splash Screen */
 .welcome-screen.cx-simple-splash {
