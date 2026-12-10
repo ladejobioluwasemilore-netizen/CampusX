@@ -313,6 +313,7 @@
       if (state.page === 'admin' && !allowOnAdmin) return;
       const scrollY = window.scrollY;
       render();
+      if (state.page === 'admin') injectWithdrawalSettingsCard();
       window.scrollTo(0, scrollY);
     }
   }
@@ -989,8 +990,12 @@
           if (i >= 0) transactions[i] = Object.assign({}, transactions[i], entry);
           else transactions.unshift(entry);
         });
-        if (typeof persist === 'function') persist();
-        safeRenderIfIdle(true);
+        const nextWdSig = JSON.stringify(wdRes.withdrawals.map(w => [w.id, w.status, w.updated_at || w.created_at]));
+        if (nextWdSig !== window.__lastAdminWdSig) {
+          window.__lastAdminWdSig = nextWdSig;
+          if (typeof persist === 'function') persist();
+          safeRenderIfIdle(true);
+        }
       }
       if (wdSet) {
         window.__cxWithdrawalSettings = wdSet;
@@ -1003,7 +1008,11 @@
     if (typeof state === 'undefined' || state.page !== 'admin') return;
     const host = document.querySelector('.cx-admin-hero') || document.querySelector('.page-heading');
     if (!host) return;
+    const cfg = window.__cxWithdrawalSettings || { mode: 'MANUAL', autoUntil: null };
+    const isAuto = cfg.mode === 'AUTO' && (!cfg.autoUntil || new Date(cfg.autoUntil) > new Date());
+    const nextBoxSig = `${isAuto}:${cfg.autoUntil || ''}`;
     let box = document.getElementById('cxWithdrawalModeCard');
+    if (box && box.dataset.sig === nextBoxSig) return;
     if (!box) {
       box = document.createElement('section');
       box.id = 'cxWithdrawalModeCard';
@@ -1011,8 +1020,7 @@
       box.style.marginBottom = '16px';
       host.insertAdjacentElement('afterend', box);
     }
-    const cfg = window.__cxWithdrawalSettings || { mode: 'MANUAL', autoUntil: null };
-    const isAuto = cfg.mode === 'AUTO' && (!cfg.autoUntil || new Date(cfg.autoUntil) > new Date());
+    box.dataset.sig = nextBoxSig;
     box.innerHTML = `
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
         <div>

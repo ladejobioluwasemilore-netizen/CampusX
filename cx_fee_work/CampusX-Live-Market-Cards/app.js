@@ -106,7 +106,8 @@ const PAYMENT_CONFIG_KEY='cx_payment_config_v1';
 let paymentConfig=read(PAYMENT_CONFIG_KEY,{bankName:'',accountName:'',accountNumber:'',accountType:'Business'});
 const BENEFICIARIES_KEY='cx_saved_beneficiaries_v1';
 let savedBeneficiaries=read(BENEFICIARIES_KEY,{});
-let state = {page:'landing',filter:'All',search:'',selectedMarket:null,slip:[],slipOpen:false,mobileNav:false,theme:resolveTheme(read(THEME_PREFERENCE_KEY,defaultThemePreference())),themePreference:read(THEME_PREFERENCE_KEY,defaultThemePreference()),welcomeTimer:null,walletHidden:false,walletIdHidden:true,txFilter:'All',txSearch:'',marketSort:'trending',marketChartRange:'ALL',overviewMarketId:read(OVERVIEW_MARKET_KEY,''),overviewTab:'summary',walletTab:'balance'};
+const SLIP_STORAGE_KEY='cx_active_slip_v1';
+let state = {page:'landing',filter:'All',search:'',selectedMarket:null,slip:read(SLIP_STORAGE_KEY,[]),slipOpen:false,mobileNav:false,theme:resolveTheme(read(THEME_PREFERENCE_KEY,defaultThemePreference())),themePreference:read(THEME_PREFERENCE_KEY,defaultThemePreference()),welcomeTimer:null,walletHidden:false,walletIdHidden:true,txFilter:'All',txSearch:'',marketSort:'trending',marketChartRange:'ALL',overviewMarketId:read(OVERVIEW_MARKET_KEY,''),overviewTab:'summary',walletTab:'balance'};
 function applyTheme(){
  state.theme=resolveTheme(state.themePreference||'system');
  document.documentElement.classList.add('cx-theme-switching');
@@ -132,7 +133,7 @@ if(systemThemeQuery){
 applyTheme();
 if(currentUser && !users.some(u=>u.id===currentUser.id)) currentUser=null;
 if(currentUser && !wallet[currentUser.id]) wallet[currentUser.id]={balance:0};
-function persist(){write(STORE.markets,markets);write(STORE.users,users);write(STORE.session,currentUser);write(STORE.positions,positions);write(STORE.wallet,wallet);write(STORE.transactions,transactions);write(STORE.suggestions,suggestions);write(STORE.activity,activityLog);}
+function persist(){write(STORE.markets,markets);write(STORE.users,users);write(STORE.session,currentUser);write(STORE.positions,positions);write(STORE.wallet,wallet);write(STORE.transactions,transactions);write(STORE.suggestions,suggestions);write(STORE.activity,activityLog);write(SLIP_STORAGE_KEY,state.slip||[]);}
 function logActivity(type,detail){activityLog.unshift({id:Date.now()+Math.random(),userId:currentUser?.id||'system',name:currentUser?.name||'System',type,detail,date:today()});activityLog=activityLog.slice(0,300);write(STORE.activity,activityLog);}
 function toast(message){const host=$('#toastHost');if(!host)return;const el=document.createElement('div');el.className='toast';el.textContent=message;host.append(el);setTimeout(()=>el.remove(),3300);}
 function modal(content,className=''){ $('#modalHost').innerHTML=`<div class="modal-backdrop" data-close-modal><section class="modal ${className}" role="dialog" aria-modal="true"><button class="modal-close" data-action="close-modal" aria-label="Close">×</button>${content}</section></div>`;}
@@ -150,28 +151,42 @@ const ICONS={
 function icon(name,size=18){return `<svg class="cx-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]||ICONS.circle}</svg>`;}
 function navButton(page,iconName,label){return `<button class="nav-btn ${state.page===page?'active':''}" data-page="${page}"><span class="nav-icon">${icon(iconName,17)}</span>${label}</button>`;}
 function brand(){return `<a href="#home" class="brand" data-page="landing" aria-label="CampusX home"><img class="brand-symbol" src="assets/campusx.svg" alt=""><span>Campus<span class="brand-x">X</span></span></a>`;}
-function landing(){const liveTop=(typeof markets!=='undefined'&&Array.isArray(markets)?markets.filter(m=>m.status==='Open'):[]).slice(0,3);const previewCards=liveTop.length?liveTop.map((m,idx)=>{const o1=m.outcomes?.[0]||{name:'YES',price:50};const o2=m.outcomes?.[1]||{name:'NO',price:50};return `<article class="preview-market-card ${idx===1?'featured-preview':''}" data-page="register" style="cursor:pointer"><div class="preview-card-top"><span class="preview-category">${esc((m.category||'CAMPUS').toUpperCase())} · ${esc((m.college||'CAMPUS-WIDE').toUpperCase())}</span><span class="preview-status"><i></i> LIVE</span></div><h3>${esc(m.title)}</h3><p>${esc((m.description||'').slice(0,110))}${(m.description||'').length>110?'…':''}</p><div class="preview-choice-row"><div><small>${esc(o1.name)}</small><strong>${Number(o1.price)}%</strong><em>${money(o1.price)} / share</em></div><div><small>${esc(o2.name)}</small><strong>${Number(o2.price)}%</strong><em>${money(o2.price)} / share</em></div></div><div class="preview-price-bar"><span style="width:${Math.max(5,Math.min(95,Number(o1.price)||50))}%"></span></div></article>`;}).join(''):`<article class="preview-market-card"><div class="preview-card-top"><span class="preview-category">FUNAAB · STUDENT LIFE</span><span class="preview-status"><i></i> ELECTIONS</span></div><h3>Student elections</h3><p>Follow SUG races, college elections, and live candidate probabilities.</p></article><article class="preview-market-card featured-preview"><div class="preview-card-top"><span class="preview-category">COLLEGES · COMPETITIONS</span><span class="preview-status"><i></i> SPORTS</span></div><h3>College sports</h3><p>Back inter-college rivalries, football finals, and campus tournaments.</p></article><article class="preview-market-card"><div class="preview-card-top"><span class="preview-category">CAMPUS · CULTURE</span><span class="preview-status"><i></i> CULTURE</span></div><h3>Entertainment &amp; fashion</h3><p>Trade outcomes on campus awards, pageants, and cultural showcases.</p></article>`;return `
+function landing(){const liveTop=(typeof markets!=='undefined'&&Array.isArray(markets)?markets.filter(m=>m.status==='Open'):[]).slice(0,3);const heroLead=liveTop[0]||{title:'Who will win the SUG Presidential Election?',category:'Elections',college:'FUNAAB',outcomes:[{name:'YES',price:64},{name:'NO',price:36}],history:[48,51,55,54,59,62,64]};const heroO1=heroLead.outcomes?.[0]||{name:'YES',price:64};const heroO2=heroLead.outcomes?.[1]||{name:'NO',price:36};const heroMiniRows=liveTop.slice(1,3).map(m=>{const o1=m.outcomes?.[0]||{name:'YES',price:50};return `<button type="button" class="cx-lp-mini-row" data-page="register"><span><b>${esc(m.title)}</b><small>${esc(m.category||'Campus')} · ${esc(m.college||'Campus-wide')}</small></span><strong>₦${Number(o1.price)}</strong></button>`;}).join('');const previewCards=liveTop.length?liveTop.map((m,idx)=>{const o1=m.outcomes?.[0]||{name:'YES',price:50};const o2=m.outcomes?.[1]||{name:'NO',price:50};return `<article class="preview-market-card ${idx===1?'featured-preview':''}" data-page="register" style="cursor:pointer"><div class="preview-card-top"><span class="preview-category">${esc((m.category||'CAMPUS').toUpperCase())} · ${esc((m.college||'CAMPUS-WIDE').toUpperCase())}</span><span class="preview-status"><i></i> LIVE</span></div><h3>${esc(m.title)}</h3><p>${esc((m.description||'').slice(0,110))}${(m.description||'').length>110?'…':''}</p><div class="preview-choice-row"><div><small>${esc(o1.name)}</small><strong>${Number(o1.price)}%</strong><em>${money(o1.price)} / share</em></div><div><small>${esc(o2.name)}</small><strong>${Number(o2.price)}%</strong><em>${money(o2.price)} / share</em></div></div><div class="preview-price-bar"><span style="width:${Math.max(5,Math.min(95,Number(o1.price)||50))}%"></span></div></article>`;}).join(''):`<article class="preview-market-card"><div class="preview-card-top"><span class="preview-category">FUNAAB · STUDENT LIFE</span><span class="preview-status"><i></i> ELECTIONS</span></div><h3>Student elections</h3><p>Follow SUG races, college elections, and live candidate probabilities.</p></article><article class="preview-market-card featured-preview"><div class="preview-card-top"><span class="preview-category">COLLEGES · COMPETITIONS</span><span class="preview-status"><i></i> SPORTS</span></div><h3>College sports</h3><p>Back inter-college rivalries, football finals, and campus tournaments.</p></article><article class="preview-market-card"><div class="preview-card-top"><span class="preview-category">CAMPUS · CULTURE</span><span class="preview-status"><i></i> CULTURE</span></div><h3>Entertainment &amp; fashion</h3><p>Trade outcomes on campus awards, pageants, and cultural showcases.</p></article>`;return `
 <div class="landing-shell" id="home">
  <div class="landing-frame">
   <header class="landing-nav">${brand()}
    <div class="landing-actions"><button class="tour-nav-link" data-action="tour">${icon('sparkles',15)} Take a tour</button><a class="login-link" href="#login" data-page="login">Log in</a><button class="btn" data-page="register">Get started ${icon('arrow',15)}</button></div><button class="landing-menu" data-action="landing-menu" aria-label="Open menu">${icon('menu',20)}</button><nav class="landing-mobile-links" id="landingMobile"><button data-action="tour">${icon('sparkles',16)} Take a tour</button><a href="#about" data-scroll="about">How it works</a><a href="#market-preview" data-scroll="market-preview">Markets</a><a href="#transparency" data-scroll="transparency">Trust &amp; rules</a><a href="#faq" data-scroll="faq">FAQs</a><button data-page="login">Log in</button><button data-page="register">Get started ${icon('arrow',15)}</button></nav>
   </header>
-  <section class="landing-hero reference-hero">
-   <div class="landing-copy reference-copy">
-    <div class="landing-badge"><span class="dot"></span> CAMPUS PREDICTION MARKET</div>
-    <h1>CampusX —<br><span>Trade your predictions.</span></h1>
-    <p>Back YES or NO outcomes on student elections, college sports, and campus culture. Watch live probabilities move in real time and settle against official results.</p>
-    <div class="hero-market-points"><span><b>01</b> Pick a market</span><span><b>02</b> Trade YES or NO</span><span><b>03</b> Settle on results</span></div>
-    <div class="landing-cta"><button class="btn" data-page="register">Get started ${icon('arrow',15)}</button><button class="btn ghost" data-action="tour">Take a tour ${icon('sparkles',14)}</button><a class="btn text-link" href="#about" data-scroll="about">Learn more ${icon('arrowDown',16)}</a></div>
+  <section class="landing-hero cx-lp-hero">
+   <div class="landing-copy cx-lp-copy">
+    <div class="landing-badge"><span class="dot"></span> LIVE CAMPUS EXCHANGE · NGN</div>
+    <h1>Trade what happens<br>on campus <span>next.</span></h1>
+    <p>Buy YES or NO shares on student elections, college sports, and campus events. Watch live probabilities move with demand and settle winning shares at ₦100.</p>
+    <div class="landing-cta"><button class="btn" data-page="register">Create free account ${icon('arrow',15)}</button><button class="btn ghost" data-action="tour">Take a tour ${icon('sparkles',14)}</button></div>
+    <div class="cx-lp-metrics">
+      <div><strong>₦100</strong><small>Winning share payout</small></div>
+      <div><strong>₦1 – ₦99</strong><small>Live market pricing</small></div>
+      <div><strong>4-Digit PIN</strong><small>Protected wallet</small></div>
+    </div>
    </div>
-   <div class="landing-visual reference-visual">
-    <div class="visual-orbit"></div><div class="visual-orbit orbit-b"></div>
-    <div class="float-note note-left"><span class="float-icon">${icon('shield',17)}</span><span><strong>PIN-protected</strong><small>4-digit Wallet PIN security</small></span></div>
-    <div class="phone-shell"><div class="phone-inner"><div class="phone-notch"></div><div class="phone-brand"><img class="brand-symbol" src="assets/campusx.svg" alt=""> CampusX</div><div class="phone-greeting"><small>LIVE CAMPUS MARKETS</small><h3>Your campus, priced live.</h3><p>Track probabilities and trade outcomes in ₦ Naira.</p></div><div class="phone-event"><small>ELECTIONS · FUNAAB</small><h4>Who will lead SUG?</h4><p>Compare candidate probabilities and follow live market movement.</p><div class="phone-event-odds"><span>YES 64%</span><span>NO 36%</span></div><div class="phone-event-bar"><i></i></div><div class="phone-event-foot"><span>Explore market</span><span>${icon('arrow',13)}</span></div></div><div class="phone-subtitle">Categories <span>VIEW ALL ${icon('arrow',11)}</span></div><div class="phone-category"><div class="phone-cat"><i>${icon('football',17)}</i><b>Sports</b></div><div class="phone-cat"><i>${icon('crown',17)}</i><b>Fashion</b></div><div class="phone-cat"><i>${icon('music',17)}</i><b>Culture</b></div><div class="phone-cat"><i>${icon('sparkles',17)}</i><b>Campus</b></div></div><div class="phone-bottom"><span class="active">${icon('home',16)}<small>Home</small></span><span>${icon('chart',16)}<small>Markets</small></span><span>${icon('wallet',16)}<small>Wallet</small></span></div></div></div>
-    <div class="float-note note-right"><span class="float-icon">${icon('chart',17)}</span><span><strong>Live pricing</strong><small>₦100 payout per winning share</small></span></div>
+   <div class="cx-lp-panel-wrap">
+    <div class="cx-lp-terminal-card">
+      <div class="cx-lp-term-head">
+        <span class="cx-lp-term-pill"><i class="terminal-live-dot"></i> LIVE MARKET</span>
+        <span class="cx-lp-term-cat">${esc((heroLead.category||'CAMPUS').toUpperCase())}</span>
+      </div>
+      <h3>${esc(heroLead.title)}</h3>
+      <div class="cx-lp-term-spark">${chartSvg(heroLead.history||[48,52,55,58,64],'#2ec48a',true)}</div>
+      <div class="cx-lp-term-odds">
+        <div class="cx-lp-odd yes"><span>${esc(heroO1.name)}</span><strong>${Number(heroO1.price)}%</strong><small>₦${Number(heroO1.price)} / share</small></div>
+        <div class="cx-lp-odd no"><span>${esc(heroO2.name)}</span><strong>${Number(heroO2.price)}%</strong><small>₦${Number(heroO2.price)} / share</small></div>
+      </div>
+      ${heroMiniRows?`<div class="cx-lp-mini-list">${heroMiniRows}</div>`:''}
+      <button type="button" class="btn cx-lp-term-cta" data-page="register">Start trading in Naira ${icon('arrow',15)}</button>
+    </div>
    </div>
   </section>
-  <div class="hero-ticker" aria-label="CampusX market categories"><span class="ticker-label">LIVE CATEGORIES <i></i></span><span>Student Elections</span><span>College Sports</span><span>Campus Culture</span><span>Entertainment &amp; Fashion</span></div>
+  <div class="hero-ticker" aria-label="CampusX market categories"><span class="ticker-label">MARKETS <i></i></span><span>Student Elections</span><span>College Sports</span><span>Campus Culture</span><span>Entertainment &amp; Fashion</span></div>
  </div>
 </div>
 <div class="landing-below">
@@ -206,12 +221,23 @@ function computeClientMomentum(prices){
  const sp=ef-es;
  return {regime:sp>0.5?'Bullish':sp<-0.5?'Bearish':'Neutral',vol:Number(vol.toFixed(2))};
 }
-function chartSvg(values,color){
+function chartSvg(values,color,compact=false){
  const raw=(Array.isArray(values)&&values.length?values:[50]).map(v=>Number(v)||50);
  const series=raw.length===1?[raw[0],raw[0]]:raw;
- const w=640,h=200,lPad=10,rPad=56,tPad=22,bPad=16;
- const plotW=w-lPad-rPad,plotH=h-tPad-bPad;
  const lo=Math.max(0,Math.min(...series)-4),hi=Math.min(100,Math.max(...series)+4),span=Math.max(1,hi-lo);
+ if(compact){
+  const w=240,h=68,lPad=4,rPad=8,tPad=8,bPad=8,plotW=w-lPad-rPad,plotH=h-tPad-bPad;
+  const toX=i=>lPad+i*plotW/Math.max(1,series.length-1);
+  const toY=v=>tPad+plotH-((v-lo)/span)*plotH;
+  const coords=series.map((v,i)=>[toX(i),toY(v)]);
+  let d=`M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+  for(let i=0;i<coords.length-1;i++){const [x0,y0]=coords[i],[x1,y1]=coords[i+1],mx=((x0+x1)/2).toFixed(1);d+=` C ${mx} ${y0.toFixed(1)}, ${mx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;}
+  const lx=coords[coords.length-1][0],ly=coords[coords.length-1][1],gid='cxSp'+Math.random().toString(36).slice(2,8);
+  const area=`${d} L ${lx.toFixed(1)} ${(tPad+plotH).toFixed(1)} L ${lPad} ${(tPad+plotH).toFixed(1)} Z`;
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="cx-stock-svg"><defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#${gid})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="5" fill="${color}" fill-opacity=".22"/><circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.6" fill="${color}"/></svg>`;
+ }
+ const w=640,h=206,lPad=10,rPad=56,tPad=26,bPad=16;
+ const plotW=w-lPad-rPad,plotH=h-tPad-bPad;
  const toX=i=>lPad+i*plotW/Math.max(1,series.length-1);
  const toY=v=>tPad+plotH-((v-lo)/span)*plotH;
  const coords=series.map((v,i)=>[toX(i),toY(v)]);
@@ -221,15 +247,19 @@ function chartSvg(values,color){
   const mx=((x0+x1)/2).toFixed(1);
   smoothD+=` C ${mx} ${y0.toFixed(1)}, ${mx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
  }
- const lastVal=series[series.length-1],firstVal=series[0];
+ const ema=[];let e=series[0];const k=2/5;
+ series.forEach((v,i)=>{e=i===0?v:v*k+e*(1-k);ema.push([toX(i),toY(e)]);});
+ let emaD=`M ${ema[0][0].toFixed(1)} ${ema[0][1].toFixed(1)}`;
+ for(let i=0;i<ema.length-1;i++){const [x0,y0]=ema[i],[x1,y1]=ema[i+1],mx=((x0+x1)/2).toFixed(1);emaD+=` C ${mx} ${y0.toFixed(1)}, ${mx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;}
+ const lastVal=series[series.length-1],firstVal=series[0],hiVal=Math.max(...series),loVal=Math.min(...series);
  const deltaPct=firstVal>0?((lastVal-firstVal)/firstVal)*100:0;
  const deltaStr=`${deltaPct>=0?'+':''}${deltaPct.toFixed(1)}%`;
  const lastX=coords[coords.length-1][0],lastY=coords[coords.length-1][1],baseY=toY(firstVal);
  const areaD=`${smoothD} L ${lastX.toFixed(1)} ${(tPad+plotH).toFixed(1)} L ${lPad} ${(tPad+plotH).toFixed(1)} Z`;
  const gid='cxCg'+Math.random().toString(36).slice(2,8);
  const ticks=[hi,lo+span*0.66,lo+span*0.33,lo];
- const grid=ticks.map(t=>{const y=toY(t).toFixed(1);return `<line x1="${lPad}" y1="${y}" x2="${w-rPad}" y2="${y}" stroke="currentColor" stroke-opacity=".09" stroke-dasharray="3 5"/><text x="${w-rPad+6}" y="${Number(y)+3.5}" fill="currentColor" fill-opacity=".55" font-size="10" font-weight="700" font-family="Manrope,sans-serif">₦${Math.round(t)}</text>`;}).join('');
- return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="cx-stock-svg"><defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".32"/><stop offset=".8" stop-color="${color}" stop-opacity=".04"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${grid}<line x1="${lPad}" y1="${baseY.toFixed(1)}" x2="${w-rPad}" y2="${baseY.toFixed(1)}" stroke="${color}" stroke-opacity=".35" stroke-dasharray="4 4"/><path d="${areaD}" fill="url(#${gid})"/><path d="${smoothD}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="${lPad}" y="2" width="58" height="17" rx="6" fill="${color}" fill-opacity=".16"/><text x="${lPad+29}" y="13.5" text-anchor="middle" fill="${color}" font-size="10" font-weight="800" font-family="Manrope,sans-serif">${deltaStr}</text><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="7" fill="${color}" fill-opacity=".22"/><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3.5" fill="${color}"/><rect x="${w-rPad+3}" y="${Math.max(2,Math.min(h-18,lastY-9)).toFixed(1)}" width="50" height="18" rx="6" fill="${color}"/><text x="${w-rPad+28}" y="${(Math.max(2,Math.min(h-18,lastY-9))+12.5).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="800" font-family="Manrope,sans-serif">₦${Math.round(lastVal)}</text></svg>`;
+ const grid=ticks.map(t=>{const y=toY(t).toFixed(1);return `<line x1="${lPad}" y1="${y}" x2="${w-rPad}" y2="${y}" stroke="currentColor" stroke-opacity=".08" stroke-dasharray="3 5"/><text x="${w-rPad+6}" y="${Number(y)+3.5}" fill="currentColor" fill-opacity=".58" font-size="10" font-weight="700" font-family="Manrope,sans-serif">₦${Math.round(t)}</text>`;}).join('');
+ return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="cx-stock-svg"><defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".32"/><stop offset=".82" stop-color="${color}" stop-opacity=".04"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>${grid}<line x1="${lPad}" y1="${baseY.toFixed(1)}" x2="${w-rPad}" y2="${baseY.toFixed(1)}" stroke="${color}" stroke-opacity=".28" stroke-dasharray="4 4"/><path d="${areaD}" fill="url(#${gid})"/><path d="${emaD}" fill="none" stroke="${color}" stroke-opacity=".42" stroke-width="1.5" stroke-dasharray="4 4"/><path d="${smoothD}" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="${lPad}" y="2" width="58" height="18" rx="6" fill="${color}" fill-opacity=".16"/><text x="${lPad+29}" y="14" text-anchor="middle" fill="${color}" font-size="10" font-weight="800" font-family="Manrope,sans-serif">${deltaStr}</text><text x="${lPad+68}" y="14" fill="currentColor" fill-opacity=".58" font-size="10" font-weight="700" font-family="Manrope,sans-serif">H ₦${Math.round(hiVal)} · L ₦${Math.round(loVal)}</text><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="9" fill="${color}" fill-opacity=".2" class="cx-chart-live-ring"/><circle cx="${lastX.toFixed(1)}" cy="${lastY.toFixed(1)}" r="3.8" fill="${color}"/><rect x="${w-rPad+3}" y="${Math.max(2,Math.min(h-18,lastY-9)).toFixed(1)}" width="50" height="18" rx="6" fill="${color}"/><text x="${w-rPad+28}" y="${(Math.max(2,Math.min(h-18,lastY-9))+12.5).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="800" font-family="Manrope,sans-serif">₦${Math.round(lastVal)}</text></svg>`;
 }
 function marketTrend(m){if(m.lastMove==='up'||m.lastMove==='down')return m.lastMove;const h=m.history||[m.outcomes[0].price];return h[h.length-1]>=h[Math.max(0,h.length-2)]?'up':'down';}
 function marketOrderFlow(m){
@@ -325,7 +355,7 @@ function updateMarketDemandPrice(m,step=.22){
  return next.some((v,i)=>v!==before[i]);
 }
 
-function miniChart(m){const values=m.history||[m.outcomes[0].price];return `<div class="market-chart" data-market-mini-chart="${esc(m.id)}">${chartSvg(values,marketTrend(m)==='up'?'#20b486':'#e05252')}</div>`;}
+function miniChart(m){const values=m.history||[m.outcomes[0].price];return `<div class="market-chart" data-market-mini-chart="${esc(m.id)}">${chartSvg(values,marketTrend(m)==='up'?'#20b486':'#e05252',true)}</div>`;}
 function closingBadge(closeDate){if(!closeDate)return '';const ms=new Date(closeDate+'T23:59:59Z').getTime()-Date.now();if(ms<=0||ms>172800000)return '';const hrs=Math.max(1,Math.floor(ms/3600000));return `<span class="cx-closing-badge ${hrs<=6?'urgent':''}">⏱ ${hrs}h left</span>`;}
 function collegeMonogram(college){const c=String(college||'').trim();if(!c||/all colleges|campus-wide|inter-college/i.test(c))return '';return `<span class="cx-college-badge">${esc(c.slice(0,8).toUpperCase())}</span>`;}
 function categoryIconName(cat){const c=String(cat||'').toLowerCase();if(c.includes('sport'))return 'trophy';if(c.includes('elect'))return 'shield';if(c.includes('academ')||c.includes('debate'))return 'sparkles';if(c.includes('fashion')||c.includes('entertain'))return 'star';return 'flame';}
@@ -425,7 +455,7 @@ function overviewPage(){
   `:overviewTabs}
   ${oTab==='markets'?`
   <section class="terminal-main-grid">
-   <article class="terminal-panel terminal-chart-panel"><div class="terminal-panel-head"><div><div class="terminal-overline">MARKET PERFORMANCE</div><h2>Market price movement</h2><p>Live price history · ${esc(leadOutcome?.name||'Selected outcome')}</p></div><div class="terminal-chart-tools">${isAdmin()?`<label class="terminal-market-admin-select"><span>CHART MARKET</span><select data-overview-market-select aria-label="Choose market for overview chart">${markets.map(m=>`<option value="${esc(m.id)}" ${m.id===lead?.id?'selected':''}>${esc(m.title)}</option>`).join('')}</select></label>`:''}<button class="terminal-select" data-page="markets">All markets ${icon('arrow',13)}</button></div></div><div class="terminal-chart-legend"><span><i></i> ${esc(leadOutcome?.name||'Share')} share price</span><strong data-overview-chart-price>₦${leadOutcome?.price??0}<small> / share</small></strong></div><div class="terminal-chart" data-overview-chart>${chartSvg(chartValues,chartColor)}</div><div class="terminal-chart-axis"><span>Price history</span><span>Latest price</span></div><div class="terminal-chart-foot"><span>Selected market: <b data-overview-chart-title>${esc(lead?.title||'No markets available')}</b></span><span class="terminal-chart-change ${chartTrend}" data-overview-chart-trend>${chartTrend==='up'?icon('trendingUp',14)+' Trending higher':chartTrend==='down'?icon('trendingDown',14)+' Trending lower':icon('arrowRight',14)+' Price unchanged'}</span></div></article>
+   <article class="terminal-panel terminal-chart-panel"><div class="terminal-panel-head"><div><div class="terminal-overline">MARKET PERFORMANCE</div><h2>Market price movement</h2><p>Live price history · ${esc(leadOutcome?.name||'Selected outcome')}</p></div><div class="terminal-chart-tools">${isAdmin()?`<label class="terminal-market-admin-select"><span>CHART MARKET</span><select data-overview-market-select aria-label="Choose market for overview chart">${markets.map(m=>`<option value="${esc(m.id)}" ${m.id===lead?.id?'selected':''}>${esc(m.title)}</option>`).join('')}</select></label>`:''}<button class="terminal-select" data-page="markets">All markets ${icon('arrow',13)}</button></div></div><div class="terminal-chart-legend"><span><i></i> ${esc(leadOutcome?.name||'Share')} share price</span><strong data-overview-chart-price>₦${leadOutcome?.price??0}<small> / share</small></strong></div><div class="terminal-chart live-market-chart" data-overview-chart data-chart-values="${esc(JSON.stringify(chartValues))}">${chartSvg(chartValues,chartColor)}</div><div class="terminal-chart-axis"><span>Price history</span><span>Latest price</span></div><div class="terminal-chart-foot"><span>Selected market: <b data-overview-chart-title>${esc(lead?.title||'No markets available')}</b></span><span class="terminal-chart-change ${chartTrend}" data-overview-chart-trend>${chartTrend==='up'?icon('trendingUp',14)+' Trending higher':chartTrend==='down'?icon('trendingDown',14)+' Trending lower':icon('arrowRight',14)+' Price unchanged'}</span></div></article>
    <article class="terminal-panel terminal-quick-panel"><div class="terminal-panel-head"><div><div class="terminal-overline">QUICK ACCESS</div><h2>Manage your account</h2></div></div><button class="terminal-quick-action" data-page="markets"><span class="quick-action-icon">${icon('chart',18)}</span><span><b>Explore markets</b><small>Discover new campus outcomes</small></span>${icon('arrow',15)}</button><button class="terminal-quick-action" data-page="positions"><span class="quick-action-icon">${icon('briefcase',18)}</span><span><b>View positions</b><small>Track your active selections</small></span>${icon('arrow',15)}</button><button class="terminal-quick-action" data-page="wallet"><span class="quick-action-icon">${icon('wallet',18)}</span><span><b>Wallet & activity</b><small>Review balance and transactions</small></span>${icon('arrow',15)}</button><button class="terminal-quick-action" data-page="suggestion"><span class="quick-action-icon">${icon('sparkles',18)}</span><span><b>Suggest a market</b><small>Bring a campus event to CampusX</small></span>${icon('arrow',15)}</button></article>
   </section>
   <section class="terminal-panel terminal-markets-panel"><div class="terminal-panel-head"><div><div class="terminal-overline">MARKET WATCH</div><h2>Markets to keep an eye on</h2><p>Latest listed prices across the FUNAAB community</p></div><button class="terminal-select" data-page="markets">Explore all ${icon('arrow',13)}</button></div><div class="terminal-market-table"><div class="terminal-market-header"><span>MARKET</span><span>YES PRICE</span><span>MOVE</span></div>${marketRows||'<div class="terminal-empty">No open markets are available right now.</div>'}</div></section>
@@ -817,7 +847,7 @@ function positionBottomNavGlass(animate=true){
  state.prevBottomPage=state.page;
 }
 window.addEventListener('resize',()=>positionBottomNavGlass(false));
-function render(){applyTheme();const app=$('#app');if(state.page==='landing'){app.innerHTML=landing();startHeroRotation();initScrollReveals();return;}if(state.page==='login'||state.page==='register'){app.innerHTML=authPage(state.page);bindPageEvents();return;}if(state.page==='welcome'){app.innerHTML=welcomePage();bindPageEvents();startWelcomeLoader();return;}if(!currentUser){state.page='login';app.innerHTML=authPage('login');return;}ensureTestingTradeCredit(currentUser.id);startMarketSimulation();if(state.page==='admin'&&!isAdmin())state.page='overview';const pages={overview:overviewPage,markets:marketsPage,watchlist:watchlistPage,calendar:calendarPage,leaderboard:leaderboardPage,community:communityPage,alerts:alertsPage,support:supportPage,positions:positionsPage,wallet:walletPage,transactions:transactionsPage,suggestion:suggestionPage,profile:profilePage,settings:settingsPage,activity:activityPage,notifications:notificationCentrePage,security:securityPage,privacy:privacyPage,help:helpPage,resolutions:resolutionPage,policies:policiesPage,admin:adminPage};app.innerHTML=`<div class="app-shell">${sidebar()}<main class="main-area">${topbar()}<div class="content">${(pages[state.page]||overviewPage)()}</div></main>${bottomNav()}<div class="mobile-overlay ${state.mobileNav?'show':''}" data-action="close-menu"></div>${state.slip.length?slipFab():''}${state.slip.length?slipPanel():''}</div>`;bindPageEvents();requestAnimationFrame(()=>{positionBottomNavGlass(state.prevBottomPage!==state.page);document.body.classList.add('cx-rendered');maybeStartNewUserDashboardTour();maybeShowSettledResultCards();});}
+function render(){applyTheme();if(currentUser)write(SLIP_STORAGE_KEY,state.slip||[]);const app=$('#app');if(state.page==='landing'){app.innerHTML=landing();startHeroRotation();initScrollReveals();return;}if(state.page==='login'||state.page==='register'){app.innerHTML=authPage(state.page);bindPageEvents();return;}if(state.page==='welcome'){app.innerHTML=welcomePage();bindPageEvents();startWelcomeLoader();return;}if(!currentUser){state.page='login';app.innerHTML=authPage('login');return;}ensureTestingTradeCredit(currentUser.id);startMarketSimulation();if(state.page==='admin'&&!isAdmin())state.page='overview';const pages={overview:overviewPage,markets:marketsPage,watchlist:watchlistPage,calendar:calendarPage,leaderboard:leaderboardPage,community:communityPage,alerts:alertsPage,support:supportPage,positions:positionsPage,wallet:walletPage,transactions:transactionsPage,suggestion:suggestionPage,profile:profilePage,settings:settingsPage,activity:activityPage,notifications:notificationCentrePage,security:securityPage,privacy:privacyPage,help:helpPage,resolutions:resolutionPage,policies:policiesPage,admin:adminPage};app.innerHTML=`<div class="app-shell">${sidebar()}<main class="main-area">${topbar()}<div class="content">${(pages[state.page]||overviewPage)()}</div></main>${bottomNav()}<div class="mobile-overlay ${state.mobileNav?'show':''}" data-action="close-menu"></div>${state.slip.length?slipFab():''}${state.slip.length?slipPanel():''}</div>`;bindPageEvents();requestAnimationFrame(()=>{positionBottomNavGlass(state.prevBottomPage!==state.page);document.body.classList.add('cx-rendered');maybeStartNewUserDashboardTour();maybeShowSettledResultCards();});}
 let revealObserver=null;
 function initScrollReveals(){
  const app=$('#app');if(!app)return;
@@ -896,6 +926,7 @@ function refreshOverviewMarketChart(){
  const values=(m.outcomeHistory?.[outcome.name]||m.history||[outcome.price]).slice(-48);
  const previous=values.length>1?values[values.length-2]:values[0];
  const trend=outcome.price>previous?'up':outcome.price<previous?'down':'flat';
+ root.dataset.chartValues=JSON.stringify(values);
  root.innerHTML=chartSvg(values,trend==='down'?'#ef8b83':'#43d6a2');
  const price=$('[data-overview-chart-price]');if(price)price.innerHTML=`₦${Number(outcome.price).toFixed(0)}<small> / share</small>`;
  const title=$('[data-overview-chart-title]');if(title)title.textContent=m.title;
@@ -1426,26 +1457,43 @@ users.forEach(u=>{if(normalizeEmail(u.email)==='adekunlemichael2008@gmail.com'){
 render();
 (function(){
   const scrubChart=(ev)=>{
-    const box=ev.target?.closest?.('#marketDetailChart[data-chart-values]');
+    const box=ev.target?.closest?.('[data-chart-values]');
     if(!box)return;
     let vals=[];try{vals=JSON.parse(box.dataset.chartValues||'[]');}catch{}
     if(!vals.length)return;
+    const series=vals.length===1?[vals[0],vals[0]]:vals.map(v=>Number(v)||50);
     const rect=box.getBoundingClientRect();
     const clientX=ev.touches?.[0]?.clientX??ev.clientX;
     if(!Number.isFinite(clientX)||!rect.width)return;
-    const ratio=Math.max(0,Math.min(1,(clientX-rect.left)/rect.width));
-    const idx=Math.min(vals.length-1,Math.round(ratio*(vals.length-1)));
+    const w=640,h=206,lPad=10,rPad=56,tPad=26,bPad=16,plotW=w-lPad-rPad,plotH=h-tPad-bPad;
+    const xSvg=Math.max(lPad,Math.min(w-rPad,((clientX-rect.left)/rect.width)*w));
+    const plotRatio=(xSvg-lPad)/plotW;
+    const idx=Math.max(0,Math.min(series.length-1,Math.round(plotRatio*(series.length-1))));
+    const lo=Math.max(0,Math.min(...series)-4),hi=Math.min(100,Math.max(...series)+4),span=Math.max(1,hi-lo);
+    const ptX=lPad+idx*plotW/Math.max(1,series.length-1);
+    const ptY=tPad+plotH-((series[idx]-lo)/span)*plotH;
+    const leftPct=(ptX/w)*100,topPct=(ptY/h)*100;
     let tip=box.querySelector('.cx-chart-tip');
     if(!tip){tip=document.createElement('div');tip.className='cx-chart-tip';box.appendChild(tip);}
     let hair=box.querySelector('.cx-chart-crosshair');
     if(!hair){hair=document.createElement('div');hair.className='cx-chart-crosshair';box.appendChild(hair);}
-    const pct=Math.max(4,Math.min(92,ratio*100));
-    tip.style.left=`${Math.max(12,Math.min(88,pct))}%`;
-    hair.style.left=`${pct}%`;
-    tip.textContent=`₦${vals[idx]} / share`;
+    let dot=box.querySelector('.cx-chart-snap-dot');
+    if(!dot){dot=document.createElement('div');dot.className='cx-chart-snap-dot';box.appendChild(dot);}
+    hair.style.left=`${leftPct}%`;
+    dot.style.left=`${leftPct}%`;
+    dot.style.top=`${topPct}%`;
+    tip.style.left=`${Math.max(16,Math.min(82,leftPct))}%`;
+    const delta=Math.round(series[idx]-series[0]);
+    tip.innerHTML=`<b>₦${Math.round(series[idx])}</b> · ${Math.round(series[idx])}% <span class="${delta>=0?'up':'down'}">${delta>=0?'+':''}${delta} pts</span>`;
+  };
+  const hideChartScrub=(ev)=>{
+    const box=ev.target?.closest?.('[data-chart-values]');
+    if(!box)return;
+    box.querySelectorAll('.cx-chart-tip,.cx-chart-crosshair,.cx-chart-snap-dot').forEach(el=>{el.style.opacity='';});
   };
   document.addEventListener('mousemove',scrubChart);
   document.addEventListener('touchmove',scrubChart,{passive:true});
+  document.addEventListener('touchend',hideChartScrub,{passive:true});
   document.addEventListener('keydown',ev=>{
     const tag=document.activeElement?.tagName;
     const typing=tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||document.activeElement?.isContentEditable;
