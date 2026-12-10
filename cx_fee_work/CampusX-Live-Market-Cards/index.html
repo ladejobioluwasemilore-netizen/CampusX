@@ -26,24 +26,7 @@
   <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{});});}</script>
 </head>
 <body>
-  <div id="app">
-    <style>
-      .cx-boot{min-height:100svh;display:grid;place-items:center;background:#0f1419;color:#f1f5f9;font-family:'Manrope','DM Sans',system-ui,sans-serif;padding:24px}
-      .cx-boot-inner{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
-      .cx-boot-logo{position:relative;width:64px;height:64px;display:grid;place-items:center}
-      .cx-boot-logo img{width:56px;height:56px;border-radius:16px;display:block;animation:cxLogoFloat 1.6s ease-in-out infinite}
-      .cx-boot-logo::after{content:"";position:absolute;inset:-6px;border-radius:22px;border:2px solid rgba(52,211,153,.38);animation:cxBootRing 1.6s ease-out infinite}
-      .cx-boot-name{font-size:18px;font-weight:800;letter-spacing:-.3px}.cx-boot-name span{color:#34d399}
-      @keyframes cxBootRing{0%{transform:scale(.92);opacity:.85}100%{transform:scale(1.26);opacity:0}}
-      @keyframes cxLogoFloat{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
-    </style>
-    <div class="cx-boot" aria-label="Loading CampusX">
-      <div class="cx-boot-inner">
-        <div class="cx-boot-logo"><img src="assets/campusx.svg" alt="CampusX"></div>
-        <div class="cx-boot-name">Campus<span>X</span></div>
-      </div>
-    </div>
-  </div>
+  <div id="app"></div>
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
   <div id="modalHost"></div>
 </body>

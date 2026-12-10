@@ -157,33 +157,13 @@ function landing(){const liveTop=(typeof markets!=='undefined'&&Array.isArray(ma
   <header class="landing-nav">${brand()}
    <div class="landing-actions"><button class="tour-nav-link" data-action="tour">${icon('sparkles',15)} Take a tour</button><a class="login-link" href="#login" data-page="login">Log in</a><button class="btn" data-page="register">Get started ${icon('arrow',15)}</button></div><button class="landing-menu" data-action="landing-menu" aria-label="Open menu">${icon('menu',20)}</button><nav class="landing-mobile-links" id="landingMobile"><button data-action="tour">${icon('sparkles',16)} Take a tour</button><a href="#about" data-scroll="about">How it works</a><a href="#market-preview" data-scroll="market-preview">Markets</a><a href="#transparency" data-scroll="transparency">Trust &amp; rules</a><a href="#faq" data-scroll="faq">FAQs</a><button data-page="login">Log in</button><button data-page="register">Get started ${icon('arrow',15)}</button></nav>
   </header>
-  <section class="landing-hero cx-lp-hero">
-   <div class="landing-copy cx-lp-copy">
-    <div class="landing-badge"><span class="dot"></span> LIVE CAMPUS EXCHANGE · NGN</div>
-    <h1>Trade what happens<br>on campus <span>next.</span></h1>
-    <p>Buy YES or NO shares on student elections, college sports, and campus events. Watch live probabilities move with demand and settle winning shares at ₦100.</p>
-    <div class="landing-cta"><button class="btn" data-page="register">Create free account ${icon('arrow',15)}</button><button class="btn ghost" data-action="tour">Take a tour ${icon('sparkles',14)}</button></div>
-    <div class="cx-lp-metrics">
-      <div><strong>₦100</strong><small>Winning share payout</small></div>
-      <div><strong>₦1 – ₦99</strong><small>Live market pricing</small></div>
-      <div><strong>4-Digit PIN</strong><small>Protected wallet</small></div>
-    </div>
-   </div>
-   <div class="cx-lp-panel-wrap">
-    <div class="cx-lp-terminal-card">
-      <div class="cx-lp-term-head">
-        <span class="cx-lp-term-pill"><i class="terminal-live-dot"></i> LIVE MARKET</span>
-        <span class="cx-lp-term-cat">${esc((heroLead.category||'CAMPUS').toUpperCase())}</span>
-      </div>
-      <h3>${esc(heroLead.title)}</h3>
-      <div class="cx-lp-term-spark">${chartSvg(heroLead.history||[48,52,55,58,64],'#2ec48a',true)}</div>
-      <div class="cx-lp-term-odds">
-        <div class="cx-lp-odd yes"><span>${esc(heroO1.name)}</span><strong>${Number(heroO1.price)}%</strong><small>₦${Number(heroO1.price)} / share</small></div>
-        <div class="cx-lp-odd no"><span>${esc(heroO2.name)}</span><strong>${Number(heroO2.price)}%</strong><small>₦${Number(heroO2.price)} / share</small></div>
-      </div>
-      ${heroMiniRows?`<div class="cx-lp-mini-list">${heroMiniRows}</div>`:''}
-      <button type="button" class="btn cx-lp-term-cta" data-page="register">Start trading in Naira ${icon('arrow',15)}</button>
-    </div>
+  <section class="landing-hero reference-hero is-no-phone">
+   <div class="landing-copy reference-copy">
+    <div class="landing-badge"><span class="dot"></span> CAMPUS PREDICTION MARKET</div>
+    <h1>CampusX —<br><span>Trade your predictions.</span></h1>
+    <p>Back YES or NO outcomes on student elections, college sports, and campus culture. Watch live probabilities move in real time and settle against official results.</p>
+    <div class="hero-market-points"><span><b>01</b> Pick a market</span><span><b>02</b> Trade YES or NO</span><span><b>03</b> Settle on results</span></div>
+    <div class="landing-cta"><button class="btn" data-page="register">Get started ${icon('arrow',15)}</button><button class="btn ghost" data-action="tour">Take a tour ${icon('sparkles',14)}</button><a class="btn text-link" href="#about" data-scroll="about">Learn more ${icon('arrowDown',16)}</a></div>
    </div>
   </section>
   <div class="hero-ticker" aria-label="CampusX market categories"><span class="ticker-label">MARKETS <i></i></span><span>Student Elections</span><span>College Sports</span><span>Campus Culture</span><span>Entertainment &amp; Fashion</span></div>
@@ -650,7 +630,24 @@ function walletPage(){
  `:''}`;
 }
 function transactionRow(t){const feeLine=t.fee?` · Fee ${money(t.fee)}`:'';const netLine=t.netAmount!=null?` · Net ${money(t.netAmount)}`:t.totalDebit?` · Total debit ${money(t.totalDebit)}`:'';const stamp=new Date(t.createdAt||t.date||Date.now()).toLocaleString('en-NG');return `<div class="position-card"><div class="position-main"><strong>${esc(t.type)} · ${money(t.amount)}</strong><small>${esc(t.id)} · ${stamp} · ${esc(t.reference||'Request')}${feeLine}${netLine}</small></div><div class="position-side"><strong class="${t.status==='Approved'||t.status==='Completed'?'positive':t.status==='Rejected'?'negative':''}">${esc(t.status)}</strong><small>${esc(t.method||'CampusX wallet')}</small></div></div>`;}
-function transactionsPage(){const own=transactions.filter(t=>t.userId===currentUser.id);const filtered=own.filter(t=>(state.txFilter==='All'||t.type===state.txFilter)&&(`${t.type} ${t.reference||''} ${t.method||''} ${t.status}`).toLowerCase().includes(state.txSearch.toLowerCase()));return `${pageHead('ACCOUNT HISTORY','Your <span>transactions.</span>','Search, filter and review every wallet movement.',`<button class="btn secondary" data-action="export-transactions">${icon('download',14)} Export CSV</button>`)}<div class="panel cx-transactions-panel"><div class="cx-transactions-tools"><input id="txSearch" type="search" placeholder="Search transactions…" value="${esc(state.txSearch)}"><select id="txFilter"><option ${state.txFilter==='All'?'selected':''}>All</option>${['Deposit','Withdrawal','Market share purchase','Market payout'].map(x=>`<option ${state.txFilter===x?'selected':''}>${x}</option>`).join('')}</select></div>${filtered.length?filtered.map(t=>`${transactionRow(t)}<div class="cx-tx-row-actions"><button class="table-action" data-receipt="${esc(t.id)}">View receipt</button></div>`).join(''):`<div class="empty-state"><div class="empty-icon">↔</div><h3>${own.length?'No matching transactions':'No transactions recorded'}</h3><p>${own.length?'Try another search or filter.':'When you submit a wallet request, its status will be shown here.'}</p></div>`}</div>`;}
+function transactionsPage(){
+ const own=transactions.filter(t=>t.userId===currentUser.id);
+ const filtered=own.filter(t=>(state.txFilter==='All'||t.type===state.txFilter)&&(`${t.type} ${t.reference||''} ${t.method||''} ${t.status}`).toLowerCase().includes(state.txSearch.toLowerCase()));
+ const totalIn=own.filter(t=>(t.type==='Deposit'||t.type==='Market payout'||t.type==='Referral bonus')&&['Approved','Completed'].includes(t.status)).reduce((s,t)=>s+Number(t.netAmount??t.amount??0),0);
+ const totalOut=own.filter(t=>t.type==='Withdrawal'||/Market share purchase/i.test(t.type)).reduce((s,t)=>s+Number(t.totalDebit??t.amount??0),0);
+ const pendingCount=own.filter(t=>/Pending/i.test(t.status||'')).length;
+ const txCard=t=>{
+  const isIn=t.type==='Deposit'||t.type==='Market payout'||t.type==='Referral bonus';
+  const isPayout=t.type==='Market payout'||t.type==='Referral bonus';
+  const ic=t.type==='Deposit'?'arrowDown':t.type==='Withdrawal'?'trendingUp':isPayout?'sparkles':'chart';
+  const tone=t.type==='Deposit'?'is-in':t.type==='Withdrawal'?'is-out':isPayout?'is-win':'is-trade';
+  const stCls=/Approved|Completed/i.test(t.status)?'ok':/Rejected|Failed/i.test(t.status)?'bad':'wait';
+  const stamp=new Date(t.createdAt||t.date||Date.now()).toLocaleString('en-NG',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  const feeNote=t.fee?` · Fee ${money(t.fee)}`:'';
+  return `<article class="cx-tx-item"><div class="cx-tx-ic ${tone}">${icon(ic,16)}</div><div class="cx-tx-main"><strong>${esc(t.type)}</strong><small>${esc(t.method||'CampusX wallet')} · ${stamp}${feeNote}</small></div><div class="cx-tx-right"><strong class="cx-tx-amt ${isIn?'positive':''}">${isIn?'+':'-'}${money(t.netAmount??t.amount)}</strong><div class="cx-tx-meta"><span class="cx-tx-pill ${stCls}">${esc(t.status)}</span><button type="button" class="cx-tx-receipt" data-receipt="${esc(t.id)}">Receipt</button></div></div></article>`;
+ };
+ return `${pageHead('ACCOUNT HISTORY','Your <span>transactions.</span>','Search, filter and review every wallet movement.',`<button class="btn secondary" data-action="export-transactions">${icon('download',14)} Export CSV</button>`)}<section class="cx-tx-summary"><div class="cx-tx-kpi"><small>TOTAL INFLOW</small><strong class="positive">${money(totalIn)}</strong></div><div class="cx-tx-kpi"><small>TOTAL OUTFLOW</small><strong>${money(totalOut)}</strong></div><div class="cx-tx-kpi"><small>RECORDS / PENDING</small><strong>${own.length} · ${pendingCount} pending</strong></div></section><div class="panel cx-transactions-panel cx-tx-panel"><div class="cx-transactions-tools"><input id="txSearch" type="search" placeholder="Search transactions, references, status…" value="${esc(state.txSearch)}"><select id="txFilter"><option ${state.txFilter==='All'?'selected':''}>All</option>${['Deposit','Withdrawal','Market share purchase','Market payout'].map(x=>`<option ${state.txFilter===x?'selected':''}>${x}</option>`).join('')}</select></div>${filtered.length?`<div class="cx-tx-list">${filtered.map(txCard).join('')}</div>`:`<div class="empty-state"><div class="empty-icon">↔</div><h3>${own.length?'No matching transactions':'No transactions recorded'}</h3><p>${own.length?'Try another search or filter.':'When you submit a wallet request, its status will be shown here.'}</p></div>`}</div>`;
+}
 function suggestionPage(){return `${pageHead('COMMUNITY IDEAS','Suggest a <span>market.</span>','Share a measurable campus event that could become a market.') }<form class="panel form-grid" id="suggestForm"><div class="field"><label>Market title</label><input name="title" required placeholder="e.g. Which college will win…"></div><div class="field"><label>Category</label><select name="category"><option>Campus</option><option>Elections</option><option>Sports</option><option>Entertainment</option><option>Fashion</option></select></div><div class="field"><label>College / group</label><select name="college"><option>Campus-wide</option><option>SUG</option>${COLLEGES.map(c=>`<option>${c}</option>`).join('')}<option>Inter-college</option></select></div><div class="field"><label>Department (optional)</label><input name="department" placeholder="Department name"></div><div class="field full"><label>How should the outcome be resolved?</label><textarea name="rules" required placeholder="Describe the event, the possible outcomes and the official source that can verify the result."></textarea></div><div class="field full"><label>Official source / event link</label><input name="source" placeholder="Official notice, organiser page or result source"></div><div class="field full"><label>Contact email</label><input name="email" type="email" value="${esc(currentUser.email||'')}" required></div><div class="field full"><button class="btn" type="submit">Submit market suggestion ${icon('arrow',14)}</button></div></form>`;}
 function profilePage(){return `${pageHead('ACCOUNT CENTRE','Your <span>profile.</span>','Your CampusX identity, campus details and account controls.')}
 <section class="cx-profile-hero"><div class="cx-profile-avatar">${esc(initials(currentUser.name))}<span class="cx-profile-online"></span></div><div class="cx-profile-identity"><span class="cx-profile-kicker">CAMPUSX MEMBER</span><h2>${esc(currentUser.name)}</h2><p>@${esc(currentUser.username)} · ${esc(currentUser.email||'Email not added')}</p>${isAdmin()?`<span class="cx-profile-role">${icon('shield-check',13)} ${esc(currentUser.adminRole||'Creator')}</span>`:'<span class="cx-profile-member">Verified account profile</span>'}</div><button class="btn secondary cx-profile-settings-btn" data-page="settings">${icon('settings',15)} Settings</button></section>
