@@ -7588,5 +7588,180 @@ body:not(.light) .modal.money-flow-modal .money-flow-icon.withdraw {
   color: #f9a8d4 !important;
 }
 
+/* Fintech Market Card Upgrade & Tabbed Market Detail Modal */
+.cx-fintech-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px !important;
+  padding: 17px !important;
+  transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+body:not(.light) .cx-fintech-card {
+  background:
+    radial-gradient(circle at 92% 8%, rgba(52, 211, 153, 0.11) 0%, transparent 48%),
+    linear-gradient(165deg, #131c24 0%, #0e151c 100%) !important;
+  border: 1px solid rgba(148, 163, 184, 0.16) !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24);
+}
+body:not(.light) .cx-fintech-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(52, 211, 153, 0.38) !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.34);
+}
+body.light .cx-fintech-card {
+  background:
+    radial-gradient(circle at 92% 8%, rgba(16, 185, 129, 0.08) 0%, transparent 48%),
+    linear-gradient(165deg, #ffffff 0%, #f6fbf8 100%) !important;
+  border: 1px solid #d9eae0 !important;
+  box-shadow: 0 10px 26px rgba(15, 45, 30, 0.06);
+}
+body.light .cx-fintech-card:hover {
+  transform: translateY(-2px);
+  border-color: #6ee7b7 !important;
+  box-shadow: 0 16px 34px rgba(16, 185, 129, 0.12);
+}
+.cx-fc-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #10b981, #06b6d4);
+}
+.cx-fintech-card[data-cat*="sport"] .cx-fc-accent {
+  background: linear-gradient(90deg, #f59e0b, #f97316);
+}
+.cx-fintech-card[data-cat*="entertain"] .cx-fc-accent,
+.cx-fintech-card[data-cat*="fashion"] .cx-fc-accent {
+  background: linear-gradient(90deg, #ec4899, #8b5cf6);
+}
+.cx-fintech-card[data-cat*="academ"] .cx-fc-accent,
+.cx-fintech-card[data-cat*="elect"] .cx-fc-accent {
+  background: linear-gradient(90deg, #6366f1, #38bdf8);
+}
+.cx-fc-spacer {
+  flex: 1;
+}
+.cx-fintech-card .cx-card-title {
+  margin: 10px 0 6px;
+  font: 800 15px/1.32 Manrope, sans-serif;
+  letter-spacing: -0.2px;
+}
+.cx-fintech-card .cx-card-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.78;
+}
+.cx-fc-more {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6ee7b7;
+  text-align: center;
+  padding-top: 2px;
+}
+body.light .cx-fc-more {
+  color: #059669;
+}
+.cx-fintech-card .price-pill.yes {
+  border-color: rgba(16, 185, 129, 0.28) !important;
+  background: rgba(16, 185, 129, 0.1) !important;
+}
+.cx-fintech-card .price-pill.no {
+  border-color: rgba(244, 63, 94, 0.28) !important;
+  background: rgba(244, 63, 94, 0.1) !important;
+}
+.cx-fintech-card .market-pick-btn {
+  border-radius: 12px !important;
+  font-weight: 800;
+}
+.cx-fintech-card .market-pick-btn:not(.no) {
+  background: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
+  color: #6ee7b7 !important;
+}
+.cx-fintech-card .market-pick-btn.no {
+  background: rgba(244, 63, 94, 0.14) !important;
+  border-color: rgba(244, 63, 94, 0.35) !important;
+  color: #fda4af !important;
+}
+body.light .cx-fintech-card .market-pick-btn:not(.no) {
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #047857 !important;
+}
+body.light .cx-fintech-card .market-pick-btn.no {
+  background: #fff1f2 !important;
+  border-color: #fecdd3 !important;
+  color: #be123c !important;
+}
+.cx-fintech-card .market-pick-btn.active-pick {
+  box-shadow: 0 0 0 2px #10b981;
+}
+
+/* Compact Tabbed Market Detail Modal */
+.cx-md-title {
+  margin: 8px 0 6px !important;
+  font: 800 clamp(18px, 3vw, 22px)/1.25 Manrope, sans-serif !important;
+}
+.cx-md-desc {
+  margin: 0 0 12px !important;
+  font-size: 13.5px !important;
+  line-height: 1.55 !important;
+}
+.cx-md-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.cx-md-chips span {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(148, 163, 184, 0.08);
+}
+.cx-md-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(148, 163, 184, 0.1);
+  margin-bottom: 12px;
+}
+.cx-md-tab {
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font: 700 12px Manrope, sans-serif;
+  color: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+.cx-md-tab.active {
+  opacity: 1;
+  background: #10b981;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+}
+.cx-md-chart {
+  height: 125px !important;
+  min-height: 125px !important;
+}
+.cx-md-sim {
+  margin-top: 12px !important;
+  padding: 12px !important;
+}
+
+
 
 
