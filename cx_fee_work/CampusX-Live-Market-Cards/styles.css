@@ -9300,25 +9300,37 @@ body.light .cx-splash-kicker { color: #136f5c; }
 .cx-auth-in {
   display: flex !important;
   align-items: center !important;
-  gap: 10px !important;
-  padding: 0 12px !important;
+  gap: 11px !important;
+  padding: 0 14px !important;
   border-radius: 14px !important;
-  min-height: 48px !important;
-  border: 1.5px solid rgba(148, 163, 184, 0.25) !important;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  min-height: 52px !important;
+  background: #f8fafc !important;
+  border: 1.5px solid #e2e8f0 !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+body:not(.light) .cx-auth-in {
+  background: #141922 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
 }
 .cx-auth-in:focus-within {
   border-color: #10b981 !important;
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15) !important;
+  background: #ffffff !important;
+  box-shadow: 0 0 0 3.5px rgba(16, 185, 129, 0.14) !important;
+}
+body:not(.light) .cx-auth-in:focus-within {
+  background: #181f2b !important;
 }
 .cx-auth-ico {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  width: 20px;
+  height: 20px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  background: rgba(16, 185, 129, 0.12);
+  background: transparent;
+  color: #64748b;
+  transition: color 0.16s ease;
+}
+.cx-auth-in:focus-within .cx-auth-ico {
   color: #10b981;
 }
 .cx-auth-in input {
