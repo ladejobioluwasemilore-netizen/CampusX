@@ -156,50 +156,44 @@ function mobileOnboardingPage(){
   const step=Math.max(0,Math.min(4,Number(state.mobileOnboardStep||0)));
   const slides=[
     {
-      kicker:'STEP 1 OF 5 · WELCOME',
-      title:'Predict what happens on campus next.',
-      copy:'CampusX turns student elections, inter-college sports, and campus culture into live prediction markets in Naira.',
-      visual:`<div class="cx-ob-card cx-ob-v1"><div class="cx-ob-emblem"><img src="assets/campusx.svg" alt="CampusX"></div><div class="cx-ob-pills"><span>${icon('shield',13)} Elections</span><span>${icon('trophy',13)} Sports</span><span>${icon('star',13)} Culture</span><span>${icon('sparkles',13)} Academics</span></div><div class="cx-ob-stat"><b>₦1 – ₦99</b><small>Live share pricing</small></div></div>`
+      title:'Real-Time Market<br>Updates',
+      copy:'Follow student elections, college sports, and campus events with live probabilities and instant Naira pricing.',
+      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic">${icon('sparkles',18)}</div><div class="cx-mk-gauge"><svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" stroke-dashoffset="28"/></svg><b>75%</b><small>YES · Live</small></div><div class="cx-mk-center-card"><img src="assets/campusx.svg" alt="CampusX"><strong>CampusX</strong><span>Live Exchange</span></div><div class="cx-mk-bottom-pill"><span>SUG Presidential</span><b>₦75 / share</b></div></div>`
     },
     {
-      kicker:'STEP 2 OF 5 · HOW IT WORKS',
-      title:'Pick YES or NO. Win ₦100 per share.',
-      copy:'Buy YES if you think an event will happen, or NO if it won’t. Every winning share settles at ₦100.',
-      visual:`<div class="cx-ob-card cx-ob-v2"><div class="cx-ob-q">Will COLPHYS win the Inter-College Final?</div><div class="cx-ob-odds"><div class="yes"><span>YES</span><strong>₦64</strong><small>64% chance</small></div><div class="no"><span>NO</span><strong>₦36</strong><small>36% chance</small></div></div><div class="cx-ob-bar"><span style="width:64%"></span></div><div class="cx-ob-payout">10 winning shares = <b>₦1,000 payout</b></div></div>`
+      title:'Trade Across<br>Every College',
+      copy:'Compete with students across COLPHYS, COLNAS, COLENG, and campus halls on the moments everyone is talking about.',
+      visual:`<div class="cx-mk-art is-net"><div class="cx-mk-net-lines" aria-hidden="true"></div><div class="cx-mk-net-center"><img src="assets/campusx.svg" alt="CampusX"></div><span class="cx-mk-node n1">COLPHYS</span><span class="cx-mk-node n2">COLNAS</span><span class="cx-mk-node n3">COLENG</span><span class="cx-mk-node n4">SUG</span><span class="cx-mk-node n5">HALLS</span><span class="cx-mk-node n6">YOU</span></div>`
     },
     {
-      kicker:'STEP 3 OF 5 · LIVE MARKETS',
-      title:'Watch live odds move in real time.',
-      copy:'Prices shift with campus demand. Track interactive charts and sell your shares anytime before a market closes.',
-      visual:`<div class="cx-ob-card cx-ob-v3"><div class="cx-ob-chart-head"><span>LIVE TREND</span><strong class="positive">▲ +24%</strong></div><div class="cx-ob-chart">${chartSvg([40,44,43,49,53,51,58,64],'#10b981',true)}</div><div class="cx-ob-chart-foot"><span>Entry ₦40</span><span>Current ₦64</span></div></div>`
+      title:'Streamline Your<br>Predictions',
+      copy:'Watch live charts move with demand, pick YES or NO in one tap, and cash out or hold until settlement.',
+      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic is-left">${icon('trendingUp',18)}</div><div class="cx-mk-mini-phone"><div class="cx-mk-mp-top"><span>LIVE CHART</span><b class="positive">+18%</b></div><div class="cx-mk-mp-chart">${chartSvg([42,46,45,51,55,58,64],'#136f5c',true)}</div><div class="cx-mk-mp-btns"><span class="y">YES ₦64</span><span class="n">NO ₦36</span></div></div><div class="cx-mk-bottom-pill"><span>10 winning shares</span><b>Pays ₦1,000</b></div></div>`
     },
     {
-      kicker:'STEP 4 OF 5 · WALLET & SECURITY',
-      title:'Fast Naira wallet, PIN protected.',
-      copy:'Fund instantly via Paystack, verify your bank account in seconds, and protect every action with your 4-digit Wallet PIN.',
-      visual:`<div class="cx-ob-card cx-ob-v4"><div class="cx-ob-wallet-chip"><span>CAMPUSX WALLET</span><b>4-DIGIT PIN</b></div><div class="cx-ob-wallet-bal">₦24,500.00</div><div class="cx-ob-wallet-tags"><span>${icon('check',12)} Paystack Top-up</span><span>${icon('shield',12)} Bank Verified</span></div></div>`
+      title:'Secure Naira<br>Wallet &amp; PIN',
+      copy:'Top up effortlessly with Paystack, verify your Nigerian bank account in seconds, and lock every action with your 4-digit PIN.',
+      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic">${icon('shield',18)}</div><div class="cx-mk-center-card is-wide"><small>AVAILABLE BALANCE</small><strong>₦24,500.00</strong><span>4-Digit Wallet PIN Active</span></div><div class="cx-mk-bottom-pill"><span>Paystack Verified</span><b>Instant Payouts</b></div></div>`
     },
     {
-      kicker:'STEP 5 OF 5 · FAIR SETTLEMENT',
-      title:'Clear rules. Instant settlement.',
-      copy:'Every market lists its official result source upfront. Winning payouts hit your wallet immediately; voided markets refund 100%.',
-      visual:`<div class="cx-ob-card cx-ob-v5"><div class="cx-ob-settle-row ok"><span>${icon('check',14)}</span><div><b>Official Result Confirmed</b><small>Winning shares credited at ₦100</small></div></div><div class="cx-ob-settle-row refund"><span>${icon('shield',14)}</span><div><b>Voided Market Protection</b><small>100% of purchase cost returned</small></div></div></div>`
+      title:'Fair Rules.<br>Instant Settlement.',
+      copy:'Every market shows its official result source upfront. Winning shares settle at ₦100 and voided markets refund 100%.',
+      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic is-left">${icon('check',18)}</div><div class="cx-mk-center-card is-wide"><small>OFFICIAL RESULT</small><strong>₦100 / share</strong><span>Credited directly to wallet</span></div><div class="cx-mk-bottom-pill"><span>Void Protection</span><b>100% Refunded</b></div></div>`
     }
   ];
   const s=slides[step];
-  return `<section class="cx-mob-ob" id="cxMobOnboard" data-step="${step}">
+  return `<section class="cx-mob-ob cx-mk-ob" id="cxMobOnboard" data-step="${step}">
     <header class="cx-mob-ob-top">${brand()}${step<4?`<button type="button" class="cx-mob-ob-skip" data-mob-ob-skip>Skip</button>`:`<button type="button" class="cx-mob-ob-skip" data-mob-ob-done="login">Sign in</button>`}</header>
     <div class="cx-mob-ob-stage">
       <div class="cx-mob-ob-visual">${s.visual}</div>
       <div class="cx-mob-ob-copy">
-        <span class="cx-mob-ob-kicker">${s.kicker}</span>
         <h1>${s.title}</h1>
         <p>${s.copy}</p>
       </div>
     </div>
     <footer class="cx-mob-ob-foot">
       <div class="cx-mob-ob-dots">${slides.map((_,i)=>`<button type="button" class="cx-mob-ob-dot ${i===step?'active':''}" data-mob-ob-dot="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
-      ${step<4?`<div class="cx-mob-ob-actions">${step>0?`<button type="button" class="btn secondary" data-mob-ob-prev>Back</button>`:'<span></span>'}<button type="button" class="btn cx-mob-ob-next" data-mob-ob-next>Next ${icon('arrow',15)}</button></div>`:`<div class="cx-mob-ob-final"><button type="button" class="btn cx-mob-ob-next" data-mob-ob-done="register">Create account ${icon('arrow',15)}</button><button type="button" class="btn secondary" data-mob-ob-done="login">I already have an account · Sign in</button></div>`}
+      ${step<4?`<div class="cx-mob-ob-actions is-single">${step>0?`<button type="button" class="cx-mk-back" data-mob-ob-prev aria-label="Back">←</button>`:''}<button type="button" class="btn cx-mob-ob-next cx-mk-btn" data-mob-ob-next>Next ${icon('arrow',15)}</button></div>`:`<div class="cx-mob-ob-final"><button type="button" class="btn cx-mob-ob-next cx-mk-btn" data-mob-ob-done="register">Create account ${icon('arrow',15)}</button><button type="button" class="cx-mk-signin-link" data-mob-ob-done="login">Already have an account? <b>Sign in</b></button></div>`}
     </footer>
   </section>`;
 }
@@ -1111,7 +1105,39 @@ function bindMobileOnboardEvents(){
   }
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();window.__cxInstallPrompt=e;});
-function bindPageEvents(){const app=$('#app');$$('[data-pwa-dismiss]',app).forEach(el=>el.addEventListener('click',()=>{try{localStorage.setItem('cx_pwa_dismissed_v1','1');}catch{}$('#cxPwaBanner')?.remove();}));$$('[data-pwa-install]',app).forEach(el=>el.addEventListener('click',async()=>{if(window.__cxInstallPrompt){window.__cxInstallPrompt.prompt();try{await window.__cxInstallPrompt.userChoice;}catch{}window.__cxInstallPrompt=null;$('#cxPwaBanner')?.remove();}else{modal(`<div class="eyebrow">INSTALL CAMPUSX</div><h2>Add to Home Screen</h2><p>On iPhone Safari, tap the <strong>Share</strong> icon at the bottom and select <strong>Add to Home Screen</strong>. On Android Chrome, tap <strong>⋮ Menu → Install app</strong>.</p><button class="btn" data-action="close-modal">Got it</button>`);}}));$$('[data-share-win-card]',app).forEach(el=>el.addEventListener('click',()=>{const p=positions.find(x=>x.id===el.dataset.shareWinCard);if(p)downloadWinCardPng(p);}));$$('[data-slip-ngn]',app).forEach(el=>el.addEventListener('click',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.marketId);if(!p)return;const price=Math.max(1,currentPickPrice(p));p.shares=Math.max(1,Math.floor(Number(el.dataset.slipNgn)/price));render();}));$$('[data-sell-position]',app).forEach(el=>el.addEventListener('click',()=>sellPositionModal(el.dataset.sellPosition,el.dataset.marketId,el.dataset.outcome,el.dataset.maxShares,el.dataset.outcomeId)));$$('[data-delete-position]',app).forEach(el=>el.addEventListener('click',()=>{positions=positions.filter(x=>x.id!==el.dataset.deletePosition);persist();render();toast('Settled position removed.');}));$$('[data-theme-choice]',app).forEach(el=>el.addEventListener('click',()=>setThemePreference(el.dataset.themeChoice))); $$('[data-page]',app).forEach(el=>el.addEventListener('click',e=>{e.preventDefault();go(el.dataset.page);}));$$('.terminal-summary-card.is-clickable',app).forEach(el=>el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go(el.dataset.page);}}));$$('[data-filter]',app).forEach(el=>el.addEventListener('click',()=>{state.filter=el.dataset.filter;render();}));$$('[data-filter-category]',app).forEach(el=>el.addEventListener('click',()=>{state.filter=el.dataset.filterCategory;state.page='markets';state.mobileNav=false;render();}));$$('[data-college]',app).forEach(el=>el.addEventListener('click',()=>{state.search=el.dataset.college;state.page='markets';render();}));$$('[data-market]',app).forEach(el=>el.addEventListener('click',e=>{if(e.target.closest('[data-watch-toggle]'))return;marketDetailModal(el.dataset.market);}));$$('[data-action]',app).forEach(el=>el.addEventListener('click',e=>{if(el.dataset.action==='deposit'||el.dataset.action==='withdraw')e.stopPropagation();handleAction(el.dataset.action);}));$$('[data-manage-market]',app).forEach(el=>el.addEventListener('click',()=>manageMarket(el.dataset.manageMarket)));$$('[data-toggle-user]',app).forEach(el=>el.addEventListener('click',()=>toggleUser(el.dataset.toggleUser)));$$('[data-view-user]',app).forEach(el=>el.addEventListener('click',()=>openAdminUser(el.dataset.viewUser)));$$('[data-user-status]',app).forEach(el=>el.addEventListener('click',()=>setUserStatus(el.dataset.userId,el.dataset.userStatus)));$$('[data-admin-role]',app).forEach(el=>el.addEventListener('click',()=>toggleAdminRole(el.dataset.adminRole)));$$('[data-approve-deposit]',app).forEach(el=>el.addEventListener('click',()=>reviewDeposit(el.dataset.approveDeposit)));$$('[data-review-withdrawal]',app).forEach(el=>el.addEventListener('click',()=>reviewWithdrawal(el.dataset.reviewWithdrawal)));$$('[data-remove-pick]',app).forEach(el=>el.addEventListener('click',()=>{state.slip=state.slip.filter(p=>p.marketId!==el.dataset.removePick);render();}));$$('[data-slip-preset]',app).forEach(el=>el.addEventListener('click',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.slipPreset);if(p){p.shares=Math.max(1,Number(el.dataset.shares)||1);render();}}));$$('[data-slip-max]',app).forEach(el=>el.addEventListener('click',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.slipMax);if(p){const price=Math.max(1,currentPickPrice(p)),bal=Number(wallet[currentUser?.id]?.balance||0);p.shares=Math.max(1,Math.floor(bal/price));render();}}));$$('[data-slip-step]',app).forEach(el=>el.addEventListener('click',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.marketId);if(p){p.shares=Math.max(1,(Number(p.shares)||1)+Number(el.dataset.slipStep));render();}}));$$('[data-slip-shares]',app).forEach(el=>{el.addEventListener('input',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.slipShares);if(p&&el.value!==''){p.shares=Math.max(1,Math.floor(Number(el.value)||1));refreshSlipLive();}});el.addEventListener('change',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.slipShares);if(p){p.shares=Math.max(1,Math.floor(Number(el.value)||1));render();}});});$('#adminMarketSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();$$('#adminMarketRows tr').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));});$('#adminUserSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();$$('.cx-admin-users tbody tr').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));});
+function bindSlipDragDismiss(){
+  const slip=$('#slipPanel');
+  if(!slip||slip.dataset.dragBound)return;
+  slip.dataset.dragBound='1';
+  let startY=0,dy=0,dragging=false;
+  const canDrag=target=>Boolean(target.closest('.cx-slip-handle,.slip-head'))||slip.scrollTop<=0;
+  slip.addEventListener('touchstart',e=>{
+    if(!state.slipOpen||!canDrag(e.target))return;
+    startY=e.touches?.[0]?.clientY||0;dy=0;dragging=true;
+    slip.style.transition='none';
+  },{passive:true});
+  slip.addEventListener('touchmove',e=>{
+    if(!dragging)return;
+    const curY=e.touches?.[0]?.clientY||0;
+    dy=curY-startY;
+    if(dy>0){slip.style.transform=`translateY(${dy}px)`;}
+  },{passive:true});
+  const endDrag=()=>{
+    if(!dragging)return;
+    dragging=false;
+    slip.style.transition='transform 0.22s cubic-bezier(.22,.9,.32,1)';
+    if(dy>85){
+      slip.style.transform='translateY(110%)';
+      setTimeout(()=>{state.slipOpen=false;render();},200);
+    }else{
+      slip.style.transform='';
+    }
+    dy=0;
+  };
+  slip.addEventListener('touchend',endDrag,{passive:true});
+  slip.addEventListener('touchcancel',endDrag,{passive:true});
+}
+function bindPageEvents(){bindSlipDragDismiss();const app=$('#app');$$('[data-pwa-dismiss]',app).forEach(el=>el.addEventListener('click',()=>{try{localStorage.setItem('cx_pwa_dismissed_v1','1');}catch{}$('#cxPwaBanner')?.remove();}));$$('[data-pwa-install]',app).forEach(el=>el.addEventListener('click',async()=>{if(window.__cxInstallPrompt){window.__cxInstallPrompt.prompt();try{await window.__cxInstallPrompt.userChoice;}catch{}window.__cxInstallPrompt=null;$('#cxPwaBanner')?.remove();}else{modal(`<div class="eyebrow">INSTALL CAMPUSX</div><h2>Add to Home Screen</h2><p>On iPhone Safari, tap the <strong>Share</strong> icon at the bottom and select <strong>Add to Home Screen</strong>. On Android Chrome, tap <strong>⋮ Menu → Install app</strong>.</p><button class="btn" data-action="close-modal">Got it</button>`);}}));$$('[data-share-win-card]',app).forEach(el=>el.addEventListener('click',()=>{const p=positions.find(x=>x.id===el.dataset.shareWinCard);if(p)downloadWinCardPng(p);}));$$('[data-slip-ngn]',app).forEach(el=>el.addEventListener('click',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.marketId);if(!p)return;const price=Math.max(1,currentPickPrice(p));p.shares=Math.max(1,Math.floor(Number(el.dataset.slipNgn)/price));render();}));$$('[data-sell-position]',app).forEach(el=>el.addEventListener('click',()=>sellPositionModal(el.dataset.sellPosition,el.dataset.marketId,el.dataset.outcome,el.dataset.maxShares,el.dataset.outcomeId)));$$('[data-delete-position]',app).forEach(el=>el.addEventListener('click',()=>{positions=positions.filter(x=>x.id!==el.dataset.deletePosition);persist();render();toast('Settled position removed.');}));$$('[data-theme-choice]',app).forEach(el=>el.addEventListener('click',()=>setThemePreference(el.dataset.themeChoice))); $$('[data-page]',app).forEach(el=>el.addEventListener('click',e=>{e.preventDefault();go(el.dataset.page);}));$$('.terminal-summary-card.is-clickable',app).forEach(el=>el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go(el.dataset.page);}}));$$('[data-filter]',app).forEach(el=>el.addEventListener('click',()=>{state.filter=el.dataset.filter;render();}));$$('[data-filter-category]',app).forEach(el=>el.addEventListener('click',()=>{state.filter=el.dataset.filterCategory;state.page='markets';state.mobileNav=false;render();}));$$('[data-college]',app).forEach(el=>el.addEventListener('click',()=>{state.search=el.dataset.college;state.page='markets';render();}));$$('[data-market]',app).forEach(el=>el.addEventListener('click',e=>{if(e.target.closest('[data-watch-toggle]'))return;marketDetailModal(el.dataset.market);}));$$('[data-action]',app).forEach(el=>el.addEventListener('click',e=>{if(el.dataset.action==='deposit'||el.dataset.action==='withdraw')e.stopPropagation();handleAction(el.dataset.action);}));$$('[data-manage-market]',app).forEach(el=>el.addEventListener('click',()=>manageMarket(el.dataset.manageMarket)));$$('[data-toggle-user]',app).forEach(el=>el.addEventListener('click',()=>toggleUser(el.dataset.toggleUser)));$$('[data-view-user]',app).forEach(el=>el.addEventListener('click',()=>openAdminUser(el.dataset.viewUser)));$$('[data-user-status]',app).forEach(el=>el.addEventListener('click',()=>setUserStatus(el.dataset.userId,el.dataset.userStatus)));$$('[data-admin-role]',app).forEach(el=>el.addEventListener('click',()=>toggleAdminRole(el.dataset.adminRole)));$$('[data-approve-deposit]',app).forEach(el=>el.addEventListener('click',()=>reviewDeposit(el.dataset.approveDeposit)));$$('[data-review-withdrawal]',app).forEach(el=>el.addEventListener('click',()=>reviewWithdrawal(el.dataset.reviewWithdrawal)));$$('[data-remove-pick]',app).forEach(el=>el.addEventListener('click',()=>{state.slip=state.slip.filter(p=>p.marketId!==el.dataset.removePick);render();}));$$('[data-slip-preset]',app).forEach(el=>el.addEventListener('click',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.slipPreset);if(p){p.shares=Math.max(1,Number(el.dataset.shares)||1);render();}}));$$('[data-slip-max]',app).forEach(el=>el.addEventListener('click',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.slipMax);if(p){const price=Math.max(1,currentPickPrice(p)),bal=Number(wallet[currentUser?.id]?.balance||0);p.shares=Math.max(1,Math.floor(bal/price));render();}}));$$('[data-slip-step]',app).forEach(el=>el.addEventListener('click',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.marketId);if(p){p.shares=Math.max(1,(Number(p.shares)||1)+Number(el.dataset.slipStep));render();}}));$$('[data-slip-shares]',app).forEach(el=>{el.addEventListener('input',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.slipShares);if(p&&el.value!==''){p.shares=Math.max(1,Math.floor(Number(el.value)||1));refreshSlipLive();}});el.addEventListener('change',()=>{const p=state.slip.find(x=>x.marketId===el.dataset.slipShares);if(p){p.shares=Math.max(1,Math.floor(Number(el.value)||1));render();}});});$('#adminMarketSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();$$('#adminMarketRows tr').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));});$('#adminUserSearch')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();$$('.cx-admin-users tbody tr').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));});
 const wireAdminFilter=(searchSel,dateSel,listSel)=>{const apply=()=>{const q=String($(searchSel)?.value||'').trim().toLowerCase();const d=String($(dateSel)?.value||'').trim();$$(`${listSel} [data-admin-filter-item]`).forEach(el=>{const okQ=!q||(el.dataset.search||'').includes(q);const okD=!d||(el.dataset.date||'')===d;el.hidden=!(okQ&&okD);});};$(searchSel)?.addEventListener('input',apply);$(dateSel)?.addEventListener('change',apply);};
 wireAdminFilter('#adminPendingDepSearch','#adminPendingDepDate','#adminPendingDepList');
 wireAdminFilter('#adminPendingWdSearch','#adminPendingWdDate','#adminPendingWdList');
