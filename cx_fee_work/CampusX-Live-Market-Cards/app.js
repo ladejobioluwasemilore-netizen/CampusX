@@ -114,7 +114,7 @@ function applyTheme(){
  document.documentElement.classList.toggle('light',state.theme==='light');
  document.body.classList.toggle('light',state.theme==='light');
  const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.setAttribute('content',state.theme==='dark'?'#07150f':'#d8eee0');
+ if(meta)meta.setAttribute('content',state.theme==='dark'?'#181d25':'#f3f7f3');
  requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove('cx-theme-switching')));
 }
 function setThemePreference(preference){
@@ -167,7 +167,7 @@ function mobileOnboardingPage(){
       tone:'is-teal',
       title:'Compete across<br>every college.',
       copy:'Back your college, climb the CampusX leaderboard, and prove you know campus best.',
-      visual:`<div class="cx-ob2-showcase"><div class="cx-ob2-card cx-ob2-board"><div class="cx-ob2-bhead"><span>COLLEGE STANDINGS</span><b>LIVE</b></div><div class="cx-ob2-brow top"><span>#1</span><strong>COLPHYS</strong><b>78% win</b></div><div class="cx-ob2-brow"><span>#2</span><strong>COLNAS</strong><b>71% win</b></div><div class="cx-ob2-brow"><span>#3</span><strong>COLENG</strong><b>66% win</b></div></div><div class="cx-ob2-float-bot"><span>${icon('users',14)}</span><b>1,200+ active campus traders</b></div></div>`
+      visual:`<div class="cx-ob2-showcase"><div class="cx-ob2-card cx-ob2-board"><div class="cx-ob2-bhead"><span>COLLEGE STANDINGS</span><b>LIVE</b></div><div class="cx-ob2-brow top"><span>#1</span><strong>COLPHYS</strong><b>78% win</b></div><div class="cx-ob2-brow"><span>#2</span><strong>COLERM</strong><b>71% win</b></div><div class="cx-ob2-brow"><span>#3</span><strong>COLENG</strong><b>66% win</b></div></div><div class="cx-ob2-float-bot"><span>${icon('users',14)}</span><b>1,200+ active campus traders</b></div></div>`
     },
     {
       badge:'03 / 05 · REAL-TIME CHARTS',

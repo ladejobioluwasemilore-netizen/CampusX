@@ -9447,6 +9447,46 @@ body.light .cx-splash-kicker { color: #136f5c; }
   }
 }
 
+/* Full-Screen Edge-to-Edge Viewport & Safe-Area Topbar Fill */
+html, body {
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+}
+#app, .app-shell, .main-area {
+  width: 100%;
+  min-height: 100dvh;
+}
+.main-area {
+  display: flex;
+  flex-direction: column;
+}
+.content {
+  flex: 1;
+  width: 100%;
+  max-width: 100% !important;
+  box-sizing: border-box;
+}
+.topbar {
+  width: 100%;
+  box-sizing: border-box;
+  height: auto !important;
+  min-height: calc(58px + env(safe-area-inset-top, 0px)) !important;
+  padding-top: calc(8px + env(safe-area-inset-top, 0px)) !important;
+  padding-bottom: 8px !important;
+}
+@media (max-width: 800px) {
+  .content {
+    padding: 14px 12px calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .topbar {
+    padding-left: calc(12px + env(safe-area-inset-left, 0px)) !important;
+    padding-right: calc(12px + env(safe-area-inset-right, 0px)) !important;
+  }
+}
+
+
 
 
 
