@@ -387,12 +387,12 @@ function overviewPage(){
  const savedCount=userWatchlist().length;
  const oTab = state.overviewTab || 'summary';
  const obSteps=[
-   {done:Boolean(currentUser?.name&&currentUser?.college),label:'Complete profile & college',page:'profile'},
-   {done:Boolean(wallet[currentUser?.id]?.pinHash),label:'Set 4-digit Wallet PIN',action:'pin'},
-   {done:userPositions.length>0||state.slip.length>0,label:'Explore & pick your first market',page:'markets'}
+   {key:'profile',done:Boolean(currentUser?.name&&currentUser?.college),label:'Complete profile & college'},
+   {key:'pin',done:Boolean(wallet[currentUser?.id]?.pinHash),label:'Set 4-digit Wallet PIN'},
+   {key:'pick',done:userPositions.length>0||state.slip.length>0,label:'Explore & pick your first market'}
  ];
  const obDone=obSteps.filter(s=>s.done).length;
- const onboardingCard=(!state.hideOnboarding&&obDone<3)?`<section class="panel cx-onboarding-card"><div class="cx-onboarding-head"><div><div class="eyebrow">GETTING STARTED · ${obDone}/3 COMPLETE</div><h3>Set up your CampusX account</h3></div><button type="button" class="cx-slip-clear" data-dismiss-onboarding>Dismiss</button></div><div class="cx-onboarding-steps">${obSteps.map((s,idx)=>`<button type="button" class="cx-ob-step ${s.done?'is-done':''}" ${s.page?`data-page="${s.page}"`:`data-action="${s.action}"`}><span class="cx-ob-num">${s.done?'✓':idx+1}</span><span>${esc(s.label)}</span></button>`).join('')}</div></section>`:'';
+ const onboardingCard=(!state.hideOnboarding&&obDone<3)?`<section class="panel cx-onboarding-card"><div class="cx-onboarding-head"><div><div class="eyebrow">GETTING STARTED · ${obDone}/3 COMPLETE</div><h3>Set up your CampusX account</h3></div><button type="button" class="cx-slip-clear" data-dismiss-onboarding>Dismiss</button></div><div class="cx-onboarding-steps">${obSteps.map((s,idx)=>`<button type="button" class="cx-ob-step ${s.done?'is-done':''}" data-ob-step="${s.key}"><span class="cx-ob-num">${s.done?'✓':idx+1}</span><span>${esc(s.label)}</span></button>`).join('')}</div></section>`:'';
  const catIcon=cat=>({Sports:'football',Fashion:'crown',Entertainment:'music',Elections:'users',Academic:'layers'})[cat]||'sparkles';
  const balDisplay=state.walletHidden?'₦••••••':money(bal);
  const balParts=balDisplay.match(/^(₦[\d,]+|₦•+)(\.\d+)?$/);
@@ -585,15 +585,55 @@ function walletPage(){
  return `${pageHead('CAMPUSX FINANCIAL','Your <span>wallet.</span>','A premium view of your money, market commitments and account activity.')}
  ${walletTabs}
  ${wTab==='balance'?`
- <section class="cx-wallet-hero cx-wallet-hero-premium">
-  <div class="cx-wallet-hero-top"><div><span class="cx-wallet-kicker">${icon('shield',13)} CAMPUSX WALLET</span><span class="cx-wallet-status"><i></i> Account active</span></div><button class="cx-wallet-eye" data-action="toggle-wallet-balance" aria-label="${state.walletHidden?'Show':'Hide'} balance">${icon('eye',17)} ${state.walletHidden?'Show balance':'Hide balance'}</button></div>
-  <div class="cx-wallet-label">AVAILABLE TO USE</div><div class="cx-wallet-balance">${shown}</div>
-  <div class="cx-wallet-balance-meta">Spendable funds in your CampusX wallet</div>
-  <div class="cx-wallet-hero-bottom"><div><small>WALLET HOLDER</small><strong>${esc(currentUser.name)}</strong></div><div class="cx-wallet-id-block"><small>WALLET ID</small><strong>${state.walletIdHidden?'••••••••••':walletId}</strong><button type="button" class="cx-wallet-id-toggle" data-action="toggle-wallet-id" aria-label="${state.walletIdHidden?'Show':'Hide'} wallet ID" title="${state.walletIdHidden?'Show':'Hide'} wallet ID">${icon(state.walletIdHidden?'eye':'eye-off',15)}</button></div></div><div class="cx-wallet-watermark">₦</div>
+ <section class="cx-wl-hero">
+   <div class="cx-wl-top">
+     <div class="cx-wl-brand"><img src="assets/campusx.svg" alt="CampusX"><strong>CampusX Wallet</strong></div>
+     <div class="cx-wl-top-right">
+       <button type="button" class="cx-wl-pts-pill" data-action="refer-earn">${icon('sparkles',13)} ${money(Number(wallet[currentUser.id]?.referralPoints||0))} pts</button>
+       <button type="button" class="cx-ov-circle-btn" data-action="notifications" aria-label="Notifications">${icon('bell',16)}</button>
+     </div>
+   </div>
+   <div class="cx-wl-bal-label">Available balance</div>
+   <div class="cx-wl-bal-row">
+     <div class="cx-wl-bal-num cx-num">${shown}</div>
+     <button type="button" class="cx-ov-eye" data-action="toggle-wallet-balance" aria-label="${state.walletHidden?'Show':'Hide'} balance">${icon('eye',17)}</button>
+   </div>
+   <div class="cx-wl-quick-grid">
+     <button type="button" class="cx-wl-quick" data-action="deposit"><span class="cx-wl-quick-ic is-emerald">${icon('plus',19)}</span><small>Add money</small></button>
+     <button type="button" class="cx-wl-quick" data-action="withdraw"><span class="cx-wl-quick-ic is-teal">${icon('arrowUpRight',19)}</span><small>Withdraw</small></button>
+     <button type="button" class="cx-wl-quick" data-action="wallet-pin"><span class="cx-wl-quick-ic is-indigo">${icon('shield',19)}</span><small>Wallet PIN</small></button>
+     <button type="button" class="cx-wl-quick" data-action="refer-earn"><span class="cx-wl-quick-ic is-amber">${icon('sparkles',19)}</span><small>Rewards</small></button>
+   </div>
  </section>
- <div class="cx-wallet-actions"><button class="cx-wallet-action primary" data-action="deposit"><span>${icon('arrow',19)}</span><b>Add money</b><small>Fund your wallet</small></button><button class="cx-wallet-action" data-action="withdraw"><span>${icon('arrow',19)}</span><b>Withdraw</b><small>Send funds to bank</small></button><button class="cx-wallet-action" data-page="transactions"><span>${icon('receipt',19)}</span><b>Activity</b><small>View transactions</small></button></div>
- <div class="cx-wallet-balance-breakdown"><div><small>TOTAL WALLET VALUE</small><strong>${state.walletHidden?'••••••':money(bal+committed)}</strong><span>Available + committed funds</span></div><div><small>COMMITTED TO OPEN MARKETS</small><strong>${state.walletHidden?'••••••':money(committed)}</strong><span>${ownPositions.filter(p=>p.status==='Open').length} open position${ownPositions.filter(p=>p.status==='Open').length===1?'':'s'}</span></div><div><small>AVAILABLE BALANCE</small><strong>${state.walletHidden?'••••••':money(bal)}</strong><span>Ready for a new transaction</span></div></div>
- <div class="cx-wallet-summary-grid"><article class="cx-wallet-summary"><span class="cx-wallet-summary-icon in">${icon('arrowDown',16)}</span><small>TOTAL DEPOSITED</small><strong>${state.walletHidden?'••••••':money(approvedIn)}</strong><em>Approved net credits</em></article><article class="cx-wallet-summary"><span class="cx-wallet-summary-icon out">${icon('arrowUpRight',16)}</span><small>TOTAL WITHDRAWN</small><strong>${state.walletHidden?'••••••':money(approvedOut)}</strong><em>Approved payouts</em></article><article class="cx-wallet-summary"><span class="cx-wallet-summary-icon pending">◷</span><small>PENDING REQUESTS</small><strong>${pending.length}</strong><em>Awaiting review</em></article></div>
+ <section class="cx-wl-sheet">
+   <div class="cx-ov-list-head">
+     <h3>Cards &amp; accounts</h3>
+     <button type="button" class="cx-ov-add-link" data-action="payment-settings">Manage ›</button>
+   </div>
+   <div class="cx-wl-cards-row">
+     <div class="cx-wl-card-primary">
+       <div class="cx-wl-card-top"><span>CampusX</span><span>NAIRA WALLET</span></div>
+       <div class="cx-wl-card-mid"><strong>${state.walletIdHidden?'•••• '+walletId.slice(-4):walletId}</strong><button type="button" class="cx-wl-id-eye" data-action="toggle-wallet-id" aria-label="Toggle wallet ID">${icon('eye',14)}</button></div>
+       <div class="cx-wl-card-bot"><small>${esc(currentUser.name.toUpperCase())}</small><img src="assets/campusx.svg" alt=""></div>
+     </div>
+     <button type="button" class="cx-wl-card-mint" data-action="refer-earn">
+       <span class="cx-wl-mint-ic">${icon('sparkles',16)}</span>
+       <small>Trading Points</small>
+       <strong class="cx-num">${state.walletHidden?'••••':money(Number(wallet[currentUser.id]?.referralPoints||0))}</strong>
+       <em>Withdrawable: ${state.walletHidden?'••••':money(Math.max(0,bal-Number(wallet[currentUser.id]?.referralPoints||0)))}</em>
+     </button>
+   </div>
+   <button type="button" class="cx-wl-banner" data-action="refer-earn">
+     <span class="cx-wl-banner-ic">${icon('sparkles',17)}</span>
+     <span class="cx-wl-banner-copy"><b>Earn ₦100 points per friend</b><small>Share your code &amp; trade when they place their 1st trade</small></span>
+     <span>${icon('arrowRight',15)}</span>
+   </button>
+   <div class="cx-ov-list-head">
+     <h3>Recent activity</h3>
+     <button type="button" class="cx-ov-add-link" data-page="transactions">View all</button>
+   </div>
+   <div class="cx-ov-list">${ownTx.length?ownTx.slice(0,5).map(t=>`<button type="button" class="cx-ov-list-row" data-receipt="${esc(t.id)}"><span class="cx-ov-row-icon">${t.type==='Deposit'?icon('arrowDown',16):t.type==='Withdrawal'?icon('arrowUpRight',16):icon('layers',16)}</span><span class="cx-ov-row-copy"><strong>${esc(t.type)}</strong><small>${formatDate((t.date||today()).slice(0,10))} · ${esc(t.status)}</small></span><span class="cx-ov-row-val"><strong>${t.type==='Deposit'?'+':'−'}${state.walletHidden?'••••':money(t.amount)}</strong><small>${esc(t.method||'Wallet')}</small></span></button>`).join(''):'<div class="cx-wallet-empty" style="padding:18px 0"><strong>No activity yet</strong><p>Your deposits, withdrawals and trades appear here.</p></div>'}</div>
+ </section>
  `:''}
  ${wTab==='analytics'?`
  <div class="cx-wallet-feature-grid">
@@ -1023,7 +1063,7 @@ function handleAction(action){if(handleTourAction(action))return;if(action==='re
 function authSubmit(e){e.preventDefault();const form=e.currentTarget;if(!form.reportValidity())return;const data=Object.fromEntries(new FormData(form));const mode=form.dataset.mode;if(mode==='register'&&data.password!==data.confirmPassword){toast('Your passwords do not match.');form.querySelector('[name=confirmPassword]')?.focus();return;}if(mode==='register'&&(!data.terms)){toast('Please accept the Terms and Privacy Policy to continue.');return;}const passHash=hashPassword(data.password);if(mode==='register'){const username=data.username.trim().replace(/^@/,'');if(users.some(u=>u.username.toLowerCase()===username.toLowerCase()||(data.email&&u.email.toLowerCase()===data.email.toLowerCase()))){toast('That username or email is already registered.');return;}const adminRole=adminRoleFor(data.email);const user={id:'u-'+Date.now(),name:data.name.trim(),username,email:(data.email||'').trim(),phone:(data.phone||'').trim(),department:(data.department||'').trim(),passHash,adminRole,creatorAccess:!!adminRole,adminAccess:!!adminRole,active:true,createdAt:today()};users.push(user);currentUser={...user};delete currentUser.passHash;wallet[user.id]={balance:0};write(STORE.wallet,wallet);logActivity('Account created',`${user.username} created a CampusX account.`);}else{const identity=(data.identity||'').trim().toLowerCase();const user=users.find(u=>u.username.toLowerCase()===identity||(u.email||'').toLowerCase()===identity);if(!user||user.passHash!==passHash){toast('The login details are not recognised.');return;}if(user.accountStatus==='permanently_disabled'){toast('This account has been permanently disabled. Contact CampusX support.');return;}if(user.accountStatus==='suspended'){toast('This account is suspended. Contact CampusX support.');return;}if(user.active===false||user.accountStatus==='deactivated'){toast('This account is deactivated. Contact CampusX support.');return;}user.creatorAccess=normalizeEmail(user.email)===CREATOR_EMAIL;user.adminAccess=user.creatorAccess||user.adminAccess===true||user.adminRole==='Admin';user.adminRole=user.creatorAccess?'Super Admin':(user.adminAccess?'Admin':'');user.lastLoginAt=new Date().toISOString();currentUser={...user};delete currentUser.passHash;logActivity('Signed in',`${user.username} signed in.`);}write(STORE.session,currentUser);persist();state.page='welcome';render();clearTimeout(state.welcomeTimer);state.welcomeTimer=setTimeout(continueFromWelcome,2700);}
 function continueFromWelcome(){clearTimeout(state.welcomeTimer);state.welcomeTimer=null;if(state.welcomeAnimRaf){cancelAnimationFrame(state.welcomeAnimRaf);state.welcomeAnimRaf=null;}const screen=$('.welcome-screen');if(screen&&!screen.classList.contains('is-leaving')){screen.classList.add('is-leaving');setTimeout(()=>{state.page='overview';render();window.scrollTo(0,0);},180);return;}state.page='overview';render();window.scrollTo(0,0);}
 function startWelcomeLoader(){if(state.welcomeAnimRaf){cancelAnimationFrame(state.welcomeAnimRaf);state.welcomeAnimRaf=null;}const pctEl=$('#welcomePct'),statusEl=$('#welcomeStatusText'),steps=[...document.querySelectorAll('.welcome-step')];if(!pctEl)return;const duration=2400,start=performance.now();const labels=['Verifying session security…','Syncing live campus markets…','Preparing wallet & portfolio…','Workspace ready'];const step=(now)=>{if(state.page!=='welcome'){state.welcomeAnimRaf=null;return;}const t=Math.min(1,(now-start)/duration);const eased=1-Math.pow(1-t,3);const pct=Math.min(100,Math.round(eased*100));pctEl.textContent=`${pct}%`;if(statusEl){statusEl.textContent=pct<35?labels[0]:pct<72?labels[1]:pct<98?labels[2]:labels[3];}steps.forEach((el,idx)=>{const threshold=idx===0?18:idx===1?56:92;el.classList.toggle('is-done',pct>=threshold);el.classList.toggle('is-active',pct<threshold&&pct>=(idx===0?0:idx===1?18:56));});if(t<1){state.welcomeAnimRaf=requestAnimationFrame(step);}else{state.welcomeAnimRaf=null;}};state.welcomeAnimRaf=requestAnimationFrame(step);}
-function welcomePage(){const handle=esc(currentUser?.username||'campusx');const firstName=esc((currentUser?.name||'').trim().split(/\s+/)[0]||'');return `<main class="welcome-screen"><div class="welcome-grid-glow"></div><div class="welcome-glow welcome-glow-a"></div><div class="welcome-glow welcome-glow-b"></div><div class="welcome-content"><div class="welcome-brand">${brand()}</div><div class="welcome-status"><span class="welcome-status-dot"></span> SIGNING YOU IN</div><div class="welcome-emblem-wrap"><div class="welcome-orbit"></div><div class="welcome-emblem"><span>${icon('check',30)}</span><i class="welcome-emblem-ring"></i></div></div><div class="welcome-kicker">ACCOUNT READY</div><h1>Welcome back${firstName?`, ${firstName}`:''}<br><span>@${handle}</span></h1><p>Loading your Naira wallet, live campus markets, and positions.</p><div class="welcome-loading-card"><div class="welcome-loading-row"><span id="welcomeStatusText">Verifying session…</span><b id="welcomePct">0%</b></div><div class="welcome-progress"><i></i></div><div class="welcome-load-steps"><span class="welcome-step is-active"><i>✓</i> Session</span><span class="welcome-step"><i>✓</i> Markets</span><span class="welcome-step"><i>✓</i> Wallet</span></div></div><button class="btn welcome-continue" data-action="continue-welcome">Enter CampusX ${icon('arrow',16)}</button></div><div class="welcome-footer"><span>© ${new Date().getFullYear()} CAMPUSX</span><span>CAMPUS PREDICTION MARKETS</span></div></main>`;}
+function welcomePage(){const firstName=esc((currentUser?.name||currentUser?.username||'').trim().split(/\s+/)[0]||'');return `<main class="welcome-screen cx-simple-splash"><div class="cx-splash-box"><div class="cx-splash-logo"><i class="cx-splash-ring"></i><img src="assets/campusx.svg" alt="CampusX"></div><h1>Welcome${firstName?`, ${firstName}`:''}</h1><p id="welcomeStatusText">Preparing your workspace…</p><button class="btn cx-splash-btn" data-action="continue-welcome">Continue ${icon('arrow',15)}</button></div></main>`;}
 function hashPassword(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);}
 function profileSubmit(e){e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));const user=users.find(u=>u.id===currentUser.id);if(!user)return;user.name=d.name.trim();user.phone=(d.phone||'').trim();user.college=(d.college||'').trim();user.department=(d.department||'').trim();currentUser={...user};delete currentUser.passHash;write(STORE.session,currentUser);persist();logActivity('Profile updated','Updated personal and campus profile details.');render();toast('Profile updated.');}
 function changePasswordSubmit(e){e.preventDefault();const d=Object.fromEntries(new FormData(e.currentTarget));const user=users.find(u=>u.id===currentUser.id);if(!user)return;if(user.passHash!==hashPassword(d.currentPassword)){toast('Your current password is incorrect.');return;}if(d.newPassword.length<8){toast('Use at least 8 characters for your new password.');return;}if(d.newPassword!==d.confirmPassword){toast('The new passwords do not match.');return;}if(d.newPassword===d.currentPassword){toast('Choose a password different from your current one.');return;}user.passHash=hashPassword(d.newPassword);persist();logActivity('Sign-in password changed','Account password updated from profile settings.');e.currentTarget.reset();toast('Password updated successfully.');}
@@ -1107,6 +1147,124 @@ function maybeShowSettledResultCards(){
  openMarketResultPopupCard(pending[0],pending.length-1);
 }
 window.maybeShowSettledResultCards=maybeShowSettledResultCards;
+function openOnboardingStepModal(stepKey){
+ if(!currentUser)return;
+ if(stepKey==='profile'){
+  modal(`<div class="eyebrow">ACCOUNT SETUP · STEP 1 OF 3</div><h2>Complete profile &amp; college</h2><p>Fill in your campus details so your CampusX account is ready.</p><form id="obProfileForm" class="form-grid"><div class="field full"><label>Full name</label><input name="name" required maxlength="80" autocomplete="name" value="${esc(currentUser.name||'')}" placeholder="Your full name"></div><div class="field"><label>Phone number</label><input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" value="${esc(currentUser.phone||'')}" placeholder="e.g. 08012345678"></div><div class="field"><label>College</label><select name="college" required><option value="">Select college</option>${COLLEGES.map(c=>`<option value="${c}" ${currentUser.college===c?'selected':''}>${c}</option>`).join('')}</select></div><div class="field full"><label>Department</label><input name="department" maxlength="80" value="${esc(currentUser.department||'')}" placeholder="e.g. Computer Science"></div><div class="form-actions"><button type="button" class="btn secondary" data-action="close-modal">Cancel</button><button type="submit" class="btn cx-ob-save-btn" id="obProfileSaveBtn">Save details</button></div></form>`,'money-flow-modal');
+  $('#obProfileForm').onsubmit=async e=>{
+   e.preventDefault();
+   const form=e.currentTarget;
+   if(!form.reportValidity())return;
+   const d=Object.fromEntries(new FormData(form));
+   const btn=$('#obProfileSaveBtn');
+   if(btn){btn.disabled=true;btn.classList.add('is-saving');btn.textContent='Saving…';}
+   try{
+    if(typeof window.__cxSaveProfile==='function'){
+     await window.__cxSaveProfile({name:d.name,phone:d.phone,college:d.college,department:d.department});
+    }
+    const u=users.find(x=>x.id===currentUser.id);
+    if(u){u.name=String(d.name).trim();u.phone=String(d.phone||'').trim();u.college=String(d.college).trim();u.department=String(d.department||'').trim();}
+    currentUser.name=String(d.name).trim();
+    currentUser.phone=String(d.phone||'').trim();
+    currentUser.college=String(d.college).trim();
+    currentUser.department=String(d.department||'').trim();
+    persist();
+    logActivity('Profile updated','Completed CampusX profile and college setup.');
+    if(btn){btn.classList.remove('is-saving');btn.classList.add('is-saved');btn.textContent='Saved ✓';}
+    render();
+    toast('Profile details saved.');
+    setTimeout(()=>closeModal(),650);
+   }catch(err){
+    if(btn){btn.disabled=false;btn.classList.remove('is-saving');btn.textContent='Save details';}
+    toast(err?.message||'Could not save profile details.');
+   }
+  };
+  return;
+ }
+ if(stepKey==='pin'){
+  const has=!!wallet[currentUser.id]?.pinHash;
+  modal(`<div class="eyebrow">ACCOUNT SETUP · STEP 2 OF 3</div><h2>${has?'Update':'Set'} 4-digit Wallet PIN</h2><p>Your 4-digit PIN secures every trade, deposit, and withdrawal.</p><form id="obPinForm" class="form-grid">${has?`<div class="field full"><label>Current 4-digit PIN</label><input name="currentPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" maxlength="4" minlength="4" required placeholder="••••"></div>`:''}<div class="field"><label>${has?'New':'Create'} 4-digit PIN</label><input name="newPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" maxlength="4" minlength="4" required placeholder="••••"></div><div class="field"><label>Confirm 4-digit PIN</label><input name="confirmPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" maxlength="4" minlength="4" required placeholder="••••"></div><div class="form-actions"><button type="button" class="btn secondary" data-action="close-modal">Cancel</button><button type="submit" class="btn cx-ob-save-btn" id="obPinSaveBtn">${has?'Update PIN':'Save PIN'}</button></div></form>`,'money-flow-modal');
+  $('#obPinForm').onsubmit=async e=>{
+   e.preventDefault();
+   const form=e.currentTarget;
+   if(!form.reportValidity())return;
+   const d=Object.fromEntries(new FormData(form));
+   const next=String(d.newPin||'').trim(),conf=String(d.confirmPin||'').trim(),cur=String(d.currentPin||'').trim();
+   if(!/^\d{4}$/.test(next)){toast('Use exactly four digits.');return;}
+   if(next!==conf){toast('PIN entries do not match.');return;}
+   if(has&&cur===next){toast('New wallet PIN cannot be the same as your old PIN.');return;}
+   const btn=$('#obPinSaveBtn');
+   if(btn){btn.disabled=true;btn.classList.add('is-saving');btn.textContent='Saving…';}
+   try{
+    const w=wallet[currentUser.id]||(wallet[currentUser.id]={balance:0});
+    if(typeof window.__cxSaveWalletPin==='function'){
+     await window.__cxSaveWalletPin({currentPin:has?cur:undefined,newPin:next});
+     w.pinHash='server-hashed';
+    }else{
+     if(has&&!verifyLocalWalletPin(currentUser.id,cur))throw new Error('Current PIN is incorrect.');
+     w.pinHash=hashWalletPin(currentUser.id,next);
+    }
+    persist();
+    logActivity('Wallet PIN updated','Wallet PIN configured from account setup.');
+    if(btn){btn.classList.remove('is-saving');btn.classList.add('is-saved');btn.textContent='Saved ✓';}
+    render();
+    toast('Wallet PIN saved.');
+    setTimeout(()=>closeModal(),650);
+   }catch(err){
+    if(btn){btn.disabled=false;btn.classList.remove('is-saving');btn.textContent=has?'Update PIN':'Save PIN';}
+    toast(err?.message||'Could not save Wallet PIN.');
+   }
+  };
+  return;
+ }
+ if(stepKey==='pick'){
+  const openList=markets.filter(m=>m.status==='Open').slice(0,4);
+  if(!openList.length){go('markets');return;}
+  let selMarketId=openList[0].id;
+  let selOutcome=openList[0].outcomes?.[0]?.name||'YES';
+  modal(`<div class="eyebrow">ACCOUNT SETUP · STEP 3 OF 3</div><h2>Pick your first market</h2><p>Select a live campus market and outcome to save your first pick.</p><div class="cx-ob-pick-list" id="obPickMarkets">${openList.map((m,i)=>{const o1=m.outcomes?.[0]||{name:'YES',price:50};return `<button type="button" class="cx-ob-pick-item ${i===0?'active':''}" data-ob-mkt="${esc(m.id)}"><strong>${esc(m.title)}</strong><small>${esc(m.category)} · ${esc(o1.name)} ₦${Number(o1.price)}</small></button>`;}).join('')}</div><div class="cx-ob-pick-outcomes" id="obPickOutcomes"></div><div class="field" style="margin-top:10px"><label>Shares to save</label><input type="number" id="obPickShares" min="1" max="500" step="1" value="5"></div><div class="cx-ob-pick-summary" id="obPickSummary"></div><div class="form-actions"><button type="button" class="btn secondary" data-action="close-modal" data-page="markets">Browse all</button><button type="button" class="btn cx-ob-save-btn" id="obPickSaveBtn">Save pick</button></div>`,'money-flow-modal');
+  const drawPick=()=>{
+   const m=markets.find(x=>x.id===selMarketId)||openList[0];
+   const outs=m.outcomes||[];
+   if(!outs.some(o=>o.name===selOutcome))selOutcome=outs[0]?.name||'YES';
+   const outObj=outs.find(o=>o.name===selOutcome)||outs[0]||{name:'YES',price:50};
+   const sh=Math.max(1,Math.floor(Number($('#obPickShares')?.value)||5));
+   const cost=sh*Number(outObj.price||50);
+   const payout=sh*100;
+   const outWrap=$('#obPickOutcomes');
+   if(outWrap){
+    outWrap.innerHTML=outs.map(o=>`<button type="button" class="cx-ob-out-btn ${o.name===selOutcome?'active':''}" data-ob-out="${esc(o.name)}"><span>${esc(o.name)}</span><strong>₦${Number(o.price)}</strong></button>`).join('');
+    outWrap.querySelectorAll('[data-ob-out]').forEach(b=>b.addEventListener('click',()=>{selOutcome=b.dataset.obOut;drawPick();}));
+   }
+   const sumWrap=$('#obPickSummary');
+   if(sumWrap)sumWrap.innerHTML=`<span>Est. cost: <strong>${money(cost)}</strong></span><span>Potential payout: <strong class="positive">${money(payout)}</strong></span>`;
+  };
+  $$('#obPickMarkets [data-ob-mkt]').forEach(b=>b.addEventListener('click',()=>{
+   selMarketId=b.dataset.obMkt;
+   $$('#obPickMarkets [data-ob-mkt]').forEach(x=>x.classList.toggle('active',x===b));
+   drawPick();
+  }));
+  $('#obPickShares')?.addEventListener('input',drawPick);
+  drawPick();
+  $('#obPickSaveBtn')?.addEventListener('click',()=>{
+   const m=markets.find(x=>x.id===selMarketId);
+   const outObj=m?.outcomes?.find(o=>o.name===selOutcome);
+   const sh=Math.max(1,Math.floor(Number($('#obPickShares')?.value)||5));
+   if(!m||!outObj)return;
+   const btn=$('#obPickSaveBtn');
+   if(btn){btn.disabled=true;btn.classList.add('is-saving');btn.textContent='Saving…';}
+   const existing=state.slip.find(p=>p.marketId===m.id&&p.outcome===outObj.name);
+   if(existing){existing.shares=sh;existing.price=outObj.price;}
+   else{state.slip.push({marketId:m.id,title:m.title,outcome:outObj.name,price:outObj.price,shares:sh});}
+   write(SLIP_KEY,state.slip);
+   logActivity('First market pick saved',`${m.title} · ${outObj.name} (${sh} shares)`);
+   if(btn){btn.classList.remove('is-saving');btn.classList.add('is-saved');btn.textContent='Saved ✓';}
+   render();
+   toast('First market pick saved to your slip.');
+   setTimeout(()=>closeModal(),650);
+  });
+ }
+}
 const openTransactionStatusCard=openMoneySuccessCard;
 function hashWalletPin(userId,pin){return hashPassword(`${userId}:cx_pin_v2:${pin}`);}
 function verifyLocalWalletPin(userId,pin){const h=wallet[userId]?.pinHash;if(!h||h==='server-hashed')return false;return h===hashWalletPin(userId,pin)||h===hashPassword(pin);}
@@ -1426,6 +1584,7 @@ document.addEventListener('click',e=>{
  const bracketMatch=e.target.closest('[data-bracket-match]');if(bracketMatch){const q=bracketMatch.dataset.bracketMatch.toLowerCase();const found=markets.find(m=>m.title.toLowerCase().includes(q));if(found){closeModal();marketDetailModal(found.id);}else{closeModal();state.search=q;go('markets');}return;}
  const cmdGo=e.target.closest('[data-cmd-go]');if(cmdGo){closeModal();const v=cmdGo.dataset.cmdGo;if(v.startsWith('market:')){marketDetailModal(v.slice(7));}else if(v==='action:theme'){handleAction('theme');}else if(v==='action:deposit'){handleAction('deposit');}else if(v==='action:bracket'){openDebateBracketModal();}else{go(v);}return;}
  const dismissOb=e.target.closest('[data-dismiss-onboarding]');if(dismissOb){state.hideOnboarding=true;render();return;}
+ const obStepBtn=e.target.closest('[data-ob-step]');if(obStepBtn){openOnboardingStepModal(obStepBtn.dataset.obStep);return;}
  const oTabBtn=e.target.closest('[data-overview-tab]');if(oTabBtn){state.overviewTab=oTabBtn.dataset.overviewTab;render();return;}
  const wTabBtn=e.target.closest('[data-wallet-tab]');if(wTabBtn){state.walletTab=wTabBtn.dataset.walletTab;render();return;}
  const userStatus=e.target.closest('[data-user-status]');if(userStatus){setUserStatus(userStatus.dataset.userId,userStatus.dataset.userStatus);return;}const setAlert=e.target.closest('[data-set-alert]');if(setAlert){setPriceAlertModal(setAlert.dataset.setAlert);return;}const reportMarket=e.target.closest('[data-report-market]');if(reportMarket){reportMarketModal(reportMarket.dataset.reportMarket);return;}
@@ -1571,12 +1730,17 @@ render();
         el.classList.remove('is-ready');
         el.style.setProperty('--pull-y','56px');
         const lbl=el.querySelector('.cx-pull-label');
-        if(lbl)lbl.textContent='Refreshing CampusX…';
-        const minWait=new Promise(r=>setTimeout(r,650));
+        if(lbl)lbl.textContent='Refreshing…';
+        const minWait=new Promise(r=>setTimeout(r,320));
+        const maxWait=new Promise(r=>setTimeout(r,750));
         try{
-          if(typeof window.__cxPullRefreshSync==='function'){await Promise.all([window.__cxPullRefreshSync(),minWait]);}
-          else{await minWait;render();}
-          toast('CampusX refreshed.');
+          if(typeof window.__cxPullRefreshSync==='function'){
+            await Promise.all([Promise.race([window.__cxPullRefreshSync(),maxWait]),minWait]);
+          }else{
+            await minWait;
+            render();
+          }
+          toast('Updated');
         }finally{
           el.classList.remove('is-visible','is-refreshing','is-ready');
           el.style.setProperty('--pull-y','0px');

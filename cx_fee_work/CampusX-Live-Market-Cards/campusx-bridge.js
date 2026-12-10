@@ -1491,6 +1491,27 @@
         throw pinErr;
       }
     };
+    window.__cxSaveProfile = async function ({ name, phone, college, department }) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again to save your profile.');
+      return await apiCall('/api/auth/profile', {
+        method: 'PUT',
+        body: JSON.stringify({
+          fullName: name ? String(name).trim() : undefined,
+          phone: phone ? String(phone).trim() : null,
+          campus: college ? String(college).trim() : undefined,
+          department: department ? String(department).trim() : null
+        })
+      }, token);
+    };
+    window.__cxSaveWalletPin = async function ({ currentPin, newPin }) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again to save your PIN.');
+      return await apiCall('/api/wallet/pin', {
+        method: 'POST',
+        body: JSON.stringify({ currentPin: currentPin || undefined, newPin })
+      }, token);
+    };
     window.__cxQuoteMarket = async function ({ marketId, outcomeId, side, shares }) {
       if (!UUID_RE.test(marketId || '') || !UUID_RE.test(outcomeId || '')) return null;
       const res = await apiCall('/api/markets/' + encodeURIComponent(marketId) + '/quote', {

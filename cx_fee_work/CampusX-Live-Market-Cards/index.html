@@ -28,21 +28,19 @@
 <body>
   <div id="app">
     <style>
-      .cx-boot{min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#15342b 0%,#11161b 56%,#0b0f13 100%);color:#eef3f6;font-family:'Manrope','DM Sans',system-ui,sans-serif;padding:24px}
-      .cx-boot-inner{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
-      .cx-boot-mark{position:relative;width:68px;height:68px;border-radius:20px;background:linear-gradient(145deg,#2ec48a,#13825a);display:grid;place-items:center;color:#08221a;font-weight:800;font-size:30px;box-shadow:0 18px 46px rgba(46,196,138,.28),inset 0 1px rgba(255,255,255,.35)}
-      .cx-boot-mark::after{content:"";position:absolute;inset:-8px;border-radius:26px;border:1.5px solid rgba(86,226,173,.32);animation:cxBootRing 1.8s ease-out infinite}
-      .cx-boot-name{font-size:20px;font-weight:800;letter-spacing:-.4px}.cx-boot-name span{color:#56e2ad}
-      .cx-boot-bar{width:140px;height:3px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
-      .cx-boot-bar i{display:block;width:45%;height:100%;border-radius:99px;background:linear-gradient(90deg,#2ec48a,#8ff3ca);animation:cxBootSlide 1.1s ease-in-out infinite}
-      @keyframes cxBootRing{0%{transform:scale(.92);opacity:.85}100%{transform:scale(1.24);opacity:0}}
-      @keyframes cxBootSlide{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+      .cx-boot{min-height:100svh;display:grid;place-items:center;background:#0f1419;color:#f1f5f9;font-family:'Manrope','DM Sans',system-ui,sans-serif;padding:24px}
+      .cx-boot-inner{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+      .cx-boot-logo{position:relative;width:64px;height:64px;display:grid;place-items:center}
+      .cx-boot-logo img{width:56px;height:56px;border-radius:16px;display:block;animation:cxLogoFloat 1.6s ease-in-out infinite}
+      .cx-boot-logo::after{content:"";position:absolute;inset:-6px;border-radius:22px;border:2px solid rgba(52,211,153,.38);animation:cxBootRing 1.6s ease-out infinite}
+      .cx-boot-name{font-size:18px;font-weight:800;letter-spacing:-.3px}.cx-boot-name span{color:#34d399}
+      @keyframes cxBootRing{0%{transform:scale(.92);opacity:.85}100%{transform:scale(1.26);opacity:0}}
+      @keyframes cxLogoFloat{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
     </style>
     <div class="cx-boot" aria-label="Loading CampusX">
       <div class="cx-boot-inner">
-        <div class="cx-boot-mark">X</div>
+        <div class="cx-boot-logo"><img src="assets/campusx.svg" alt="CampusX"></div>
         <div class="cx-boot-name">Campus<span>X</span></div>
-        <div class="cx-boot-bar"><i></i></div>
       </div>
     </div>
   </div>
