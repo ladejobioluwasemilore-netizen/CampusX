@@ -3055,6 +3055,27 @@
     }
 
     let { data } = await sb.auth.getSession();
+    const CX_SESSION_EPOCH = '2026-12-10-onboarding-reset-1';
+    try {
+      if (localStorage.getItem('cx_session_epoch_v1') !== CX_SESSION_EPOCH) {
+        localStorage.setItem('cx_session_epoch_v1', CX_SESSION_EPOCH);
+        const sessEmail = String(data?.session?.user?.email || (typeof currentUser !== 'undefined' && currentUser?.email) || '').trim().toLowerCase();
+        if (sessEmail !== 'progjossytech@gmail.com') {
+          if (data?.session) {
+            await sb.auth.signOut().catch(() => {});
+            data = { session: null };
+          }
+          if (typeof write === 'function' && typeof STORE !== 'undefined') write(STORE.session, null);
+          if (typeof currentUser !== 'undefined') currentUser = null;
+          try {
+            localStorage.removeItem('cx_active_slip_v1');
+            localStorage.removeItem('cx_mobile_onboarded_v1');
+            sessionStorage.removeItem('cx_mobile_onboarded_v1');
+          } catch {}
+          if (typeof state !== 'undefined') state.page = 'landing';
+        }
+      }
+    } catch {}
     const pkceCode = urlParams.get('code');
     if (!data?.session && pkceCode) {
       const { data: exData, error: exErr } = await sb.auth.exchangeCodeForSession(pkceCode);

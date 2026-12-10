@@ -101,6 +101,7 @@ function ensureTestingTradeCredit(userId){
  }
 }
 users.forEach(u=>ensureTestingTradeCredit(u.id));
+if(localStorage.getItem('cx_session_epoch_v1')!=='2026-12-10-onboarding-reset-1'&&normalizeEmail(currentUser?.email)!=='progjossytech@gmail.com'){currentUser=null;write(STORE.session,null);try{sessionStorage.removeItem('cx_mobile_onboarded_v1');localStorage.removeItem('cx_mobile_onboarded_v1');}catch{}}
 if(currentUser?.id)ensureTestingTradeCredit(currentUser.id);
 const PAYMENT_CONFIG_KEY='cx_payment_config_v1';
 let paymentConfig=read(PAYMENT_CONFIG_KEY,{bankName:'',accountName:'',accountNumber:'',accountType:'Business'});
