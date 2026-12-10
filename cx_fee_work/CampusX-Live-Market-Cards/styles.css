@@ -7462,4 +7462,131 @@ body:not(.light) .cx-wl-banner-ic {
   color: #ffffff;
 }
 
+/* Dark-mode contrast fix for Deposit & Withdrawal (.money-flow-modal) cards */
+body:not(.light) .modal.money-flow-modal {
+  background: linear-gradient(160deg, #1b222c 0%, #131820 100%) !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+body:not(.light) .modal.money-flow-modal h2,
+body:not(.light) .modal.money-flow-modal h3,
+body:not(.light) .modal.money-flow-modal strong,
+body:not(.light) .modal.money-flow-modal b {
+  color: #f8fafc !important;
+}
+body:not(.light) .modal.money-flow-modal p,
+body:not(.light) .modal.money-flow-modal small,
+body:not(.light) .modal.money-flow-modal .money-security-note {
+  color: #9fb3c8 !important;
+}
+body:not(.light) .modal.money-flow-modal .eyebrow {
+  color: #6ee7b7 !important;
+}
+body:not(.light) .modal.money-flow-modal .field label {
+  color: #dbe7f3 !important;
+}
+body:not(.light) .modal.money-flow-modal .field input,
+body:not(.light) .modal.money-flow-modal .field select {
+  background: #0f151c !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+}
+body:not(.light) .modal.money-flow-modal .field input::placeholder {
+  color: #64748b !important;
+}
+body:not(.light) .modal.money-flow-modal .money-input-wrap {
+  background: #0f151c !important;
+  border-color: rgba(110, 231, 183, 0.3) !important;
+}
+body:not(.light) .modal.money-flow-modal .money-input-wrap > span {
+  color: #6ee7b7 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-input-wrap input {
+  background: transparent !important;
+  border: 0 !important;
+  color: #ffffff !important;
+}
+body:not(.light) .modal.money-flow-modal .money-quick-amounts button,
+body:not(.light) .modal.money-flow-modal .cx-slip-preset {
+  background: #1f2937 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #e2e8f0 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-quick-amounts button:hover,
+body:not(.light) .modal.money-flow-modal .cx-slip-preset:hover {
+  border-color: #34d399 !important;
+  background: rgba(52, 211, 153, 0.16) !important;
+  color: #6ee7b7 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-fee-breakdown {
+  background: #10171f !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+body:not(.light) .modal.money-flow-modal .money-fee-breakdown > div {
+  color: #9fb3c8 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-fee-breakdown .money-fee-total {
+  border-top-color: rgba(255, 255, 255, 0.1) !important;
+  color: #e2e8f0 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-fee-breakdown .money-fee-total strong {
+  color: #6ee7b7 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-available-strip {
+  background: rgba(16, 185, 129, 0.12) !important;
+  border: 1px solid rgba(52, 211, 153, 0.25) !important;
+}
+body:not(.light) .modal.money-flow-modal .money-available-strip span {
+  color: #a7f3d0 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-available-strip strong {
+  color: #6ee7b7 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-config-warning {
+  background: rgba(245, 158, 11, 0.12) !important;
+  border-color: rgba(251, 191, 36, 0.35) !important;
+}
+body:not(.light) .modal.money-flow-modal .money-config-warning strong {
+  color: #fcd34d !important;
+}
+body:not(.light) .modal.money-flow-modal .money-config-warning p {
+  color: #fde68a !important;
+}
+body:not(.light) .modal.money-flow-modal .cx-verify-box {
+  background: #10171f !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+body:not(.light) .modal.money-flow-modal .cx-verify-box small {
+  color: #94a3b8 !important;
+}
+body:not(.light) .modal.money-flow-modal .cx-verify-box span,
+body:not(.light) .modal.money-flow-modal .cx-verify-box strong {
+  color: #e2e8f0 !important;
+}
+body:not(.light) .modal.money-flow-modal .cx-verify-box.is-verified {
+  background: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+}
+body:not(.light) .modal.money-flow-modal .cx-verify-box.is-verified small,
+body:not(.light) .modal.money-flow-modal .cx-verify-box.is-verified strong {
+  color: #6ee7b7 !important;
+}
+body:not(.light) .modal.money-flow-modal .cx-verify-box.is-error {
+  background: rgba(239, 68, 68, 0.14) !important;
+  border-color: rgba(248, 113, 113, 0.35) !important;
+}
+body:not(.light) .modal.money-flow-modal .cx-verify-box.is-error small,
+body:not(.light) .modal.money-flow-modal .cx-verify-box.is-error strong {
+  color: #fca5a5 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-flow-icon.deposit {
+  background: rgba(16, 185, 129, 0.18) !important;
+  color: #6ee7b7 !important;
+}
+body:not(.light) .modal.money-flow-modal .money-flow-icon.withdraw {
+  background: rgba(244, 63, 142, 0.18) !important;
+  color: #f9a8d4 !important;
+}
+
+
 
