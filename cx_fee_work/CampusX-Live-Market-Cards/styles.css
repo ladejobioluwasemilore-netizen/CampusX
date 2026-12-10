@@ -7764,6 +7764,163 @@ body.light .cx-fintech-card .market-pick-btn.no {
   padding: 12px !important;
 }
 
+/* Ultra-Premium My Positions (Light & Dark Modes) */
+.cx-pos-hero {
+  border-radius: 22px;
+  padding: 22px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  position: relative;
+  overflow: hidden;
+}
+body:not(.light) .cx-pos-hero {
+  background:
+    radial-gradient(circle at 86% 18%, rgba(16, 185, 129, 0.2) 0%, transparent 46%),
+    radial-gradient(circle at 12% 90%, rgba(99, 102, 241, 0.18) 0%, transparent 48%),
+    linear-gradient(155deg, #1a2130 0%, #151b26 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.25);
+  color: #f1f5f9;
+}
+body.light .cx-pos-hero {
+  background:
+    radial-gradient(circle at 86% 18%, rgba(16, 185, 129, 0.14) 0%, transparent 48%),
+    radial-gradient(circle at 12% 90%, rgba(56, 189, 248, 0.12) 0%, transparent 48%),
+    linear-gradient(155deg, #0f3b2e 0%, #164e3d 55%, #0c2f25 100%);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+  box-shadow: 0 18px 38px rgba(15, 59, 46, 0.16);
+  color: #ffffff;
+}
+.cx-pos-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cx-pos-hero-kicker {
+  display: block;
+  font: 800 10px Manrope, sans-serif;
+  letter-spacing: 0.1em;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+body.light .cx-pos-hero-kicker {
+  color: #a7f3d0;
+}
+.cx-pos-hero-val {
+  font: 800 clamp(28px, 5vw, 38px)/1.06 Manrope, sans-serif;
+  color: #ffffff;
+}
+.cx-pos-pnl-badge {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font: 800 12px Manrope, sans-serif;
+  border: 1px solid transparent;
+}
+.cx-pos-pnl-badge.up {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #6ee7b7;
+}
+.cx-pos-pnl-badge.down {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(251, 113, 133, 0.35);
+  color: #fda4af;
+}
+.cx-pos-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.cx-pos-hero-grid > div {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.cx-pos-hero-grid small {
+  display: block;
+  font: 800 9px Manrope, sans-serif;
+  letter-spacing: 0.06em;
+  color: #a8b8c9;
+  margin-bottom: 4px;
+}
+body.light .cx-pos-hero-grid small {
+  color: #bbf7d0;
+}
+.cx-pos-hero-grid b {
+  font: 800 14px Manrope, sans-serif;
+  color: #ffffff;
+}
+.cx-pos-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  flex-wrap: wrap;
+}
+.cx-pos-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cx-pos-filter-btn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  font: 700 12px Manrope, sans-serif;
+  cursor: pointer;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: transparent;
+  color: inherit;
+  transition: all 0.15s ease;
+}
+.cx-pos-filter-btn.active {
+  background: #10b981;
+  border-color: #10b981;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.26);
+}
+.cx-pos-ultra {
+  border-radius: 20px !important;
+  position: relative;
+  border-top: 3px solid #10b981 !important;
+}
+.cx-pos-ultra.is-won { border-top-color: #22c55e !important; }
+.cx-pos-ultra.is-lost { border-top-color: #f43f5e !important; }
+.cx-pos-ultra.is-voided { border-top-color: #94a3b8 !important; }
+.cx-pos-ultra.is-paused { border-top-color: #f59e0b !important; }
+body:not(.light) .cx-pos-ultra,
+body:not(.light) .cx-pos-panel {
+  background: linear-gradient(165deg, #202733 0%, #1b212b 100%) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.light .cx-pos-ultra,
+body.light .cx-pos-panel {
+  background: #ffffff !important;
+  border-color: #dcebe2 !important;
+  box-shadow: 0 10px 28px rgba(15, 59, 46, 0.05) !important;
+}
+body:not(.light) .cx-pos-ultra .cx-position-summary,
+body:not(.light) .cx-pos-ultra .cx-position-metrics,
+body:not(.light) .cx-pos-ultra .cx-position-chart {
+  background: rgba(15, 20, 28, 0.45) !important;
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+body.light .cx-pos-ultra .cx-position-summary,
+body.light .cx-pos-ultra .cx-position-metrics,
+body.light .cx-pos-ultra .cx-position-chart {
+  background: #f5faf7 !important;
+  border-color: #e0efe6 !important;
+}
+@media (max-width: 640px) {
+  .cx-pos-hero-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+
 
 
 
