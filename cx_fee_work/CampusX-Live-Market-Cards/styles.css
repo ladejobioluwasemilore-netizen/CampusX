@@ -7398,46 +7398,46 @@ body:not(.light) .cx-wl-sheet {
   .cx-wl-quick-ic { width: 46px; height: 46px; border-radius: 14px; }
 }
 
-/* Vela Plum/Magenta Theme for Wallet Dark Mode */
+/* Midnight Indigo & Cyan Fintech Theme for Wallet Dark Mode */
 body:not(.light) .cx-wl-hero {
   background:
-    radial-gradient(circle at 78% 22%, rgba(192, 132, 252, 0.28) 0%, rgba(147, 51, 234, 0.14) 36%, transparent 64%),
-    linear-gradient(165deg, #12081c 0%, #221035 56%, #0f0718 100%);
-  border-color: rgba(192, 132, 252, 0.24);
-  box-shadow: 0 22px 52px rgba(10, 4, 18, 0.55);
+    radial-gradient(circle at 78% 22%, rgba(99, 102, 241, 0.28) 0%, rgba(6, 182, 212, 0.14) 38%, transparent 66%),
+    linear-gradient(165deg, #0f1221 0%, #191f38 56%, #0d101c 100%);
+  border-color: rgba(129, 140, 248, 0.24);
+  box-shadow: 0 22px 52px rgba(8, 10, 20, 0.55);
 }
 body:not(.light) .cx-wl-pts-pill {
-  background: rgba(139, 92, 246, 0.34);
-  border-color: rgba(167, 139, 250, 0.45);
-  color: #ede9fe !important;
+  background: rgba(99, 102, 241, 0.28);
+  border-color: rgba(129, 140, 248, 0.45);
+  color: #e0e7ff !important;
 }
 body:not(.light) .cx-wl-bal-label {
-  color: #cbbad9;
+  color: #b4c0d9;
 }
 body:not(.light) .cx-wl-quick small {
-  color: #e9d8fd !important;
+  color: #dbe4f3 !important;
 }
 body:not(.light) .cx-wl-quick-ic.is-emerald {
-  background: linear-gradient(145deg, #8b5cf6, #6d28d9);
+  background: linear-gradient(145deg, #6366f1, #4338ca);
 }
 body:not(.light) .cx-wl-quick-ic.is-teal {
-  background: linear-gradient(145deg, #f59e0b, #b45309);
+  background: linear-gradient(145deg, #06b6d4, #0e7490);
 }
 body:not(.light) .cx-wl-quick-ic.is-indigo {
-  background: linear-gradient(145deg, #332942, #1c1626);
-  border: 1px solid rgba(236, 72, 153, 0.45);
+  background: linear-gradient(145deg, #272e45, #181d2d);
+  border: 1px solid rgba(129, 140, 248, 0.4);
 }
 body:not(.light) .cx-wl-quick-ic.is-amber {
-  background: linear-gradient(145deg, #f43f8e, #c026d3);
+  background: linear-gradient(145deg, #10b981, #047857);
 }
 body:not(.light) .cx-wl-sheet {
-  background: #16131f;
-  color: #f5f3ff;
-  border-color: rgba(192, 132, 252, 0.16);
+  background: #171b26;
+  color: #eef2ff;
+  border-color: rgba(148, 163, 184, 0.16);
 }
 body:not(.light) .cx-wl-card-primary {
-  background: linear-gradient(135deg, #f472b6 0%, #db2777 50%, #7e22ce 100%);
-  box-shadow: 0 14px 28px rgba(219, 39, 119, 0.32);
+  background: linear-gradient(135deg, #312e81 0%, #4f46e5 52%, #0891b2 100%);
+  box-shadow: 0 14px 28px rgba(79, 70, 229, 0.30);
 }
 body:not(.light) .cx-wl-card-mint {
   background: #e4f8c6;
@@ -7456,11 +7456,11 @@ body:not(.light) .cx-wl-card-mint strong {
   color: #132a10 !important;
 }
 body:not(.light) .cx-wl-banner {
-  background: #23212c;
-  border-color: rgba(236, 72, 153, 0.25);
+  background: #202534;
+  border-color: rgba(99, 102, 241, 0.28);
 }
 body:not(.light) .cx-wl-banner-ic {
-  background: linear-gradient(135deg, #f43f8e, #c026d3);
+  background: linear-gradient(135deg, #6366f1, #06b6d4);
   color: #ffffff;
 }
 
@@ -7586,8 +7586,8 @@ body:not(.light) .modal.money-flow-modal .money-flow-icon.deposit {
   color: #6ee7b7 !important;
 }
 body:not(.light) .modal.money-flow-modal .money-flow-icon.withdraw {
-  background: rgba(244, 63, 142, 0.18) !important;
-  color: #f9a8d4 !important;
+  background: rgba(6, 182, 212, 0.18) !important;
+  color: #67e8f9 !important;
 }
 
 /* Fintech Market Card Upgrade & Tabbed Market Detail Modal */
