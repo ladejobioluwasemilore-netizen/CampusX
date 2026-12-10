@@ -8742,11 +8742,17 @@ body.light .cx-pwa-banner {
 .cx-mk-mp-btns .y { background: #e6f7ee; color: #059669; }
 .cx-mk-mp-btns .n { background: #fff1f2; color: #e11d48; }
 .cx-mk-art.is-net { width: 250px; height: 240px; }
-.cx-mk-net-lines {
+.cx-mk-net-svg {
   position: absolute;
-  inset: 28px;
-  border-radius: 50%;
-  border: 1.5px dashed rgba(19, 111, 92, 0.25);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cx-mk-net-svg line {
+  stroke: rgba(19, 111, 92, 0.28);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 4;
 }
 .cx-mk-net-center {
   position: relative;
