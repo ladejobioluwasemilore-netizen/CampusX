@@ -390,6 +390,9 @@
         lastWalletSig = '';
       }
       safeRenderIfIdle();
+      if (typeof window.maybeShowSettledResultCards === 'function') {
+        setTimeout(() => window.maybeShowSettledResultCards(), 250);
+      }
     } catch {
       if (!walletRetryTimer) {
         walletRetryTimer = setTimeout(() => {
@@ -485,6 +488,9 @@
         lastWalletSig = '';
       }
       safeRenderIfIdle();
+      if (typeof window.maybeShowSettledResultCards === 'function') {
+        setTimeout(() => window.maybeShowSettledResultCards(), 250);
+      }
     } catch {
       if (!walletRetryTimer) {
         walletRetryTimer = setTimeout(() => {
@@ -535,6 +541,9 @@
         }
       } else {
         safeRenderIfIdle();
+      if (typeof window.maybeShowSettledResultCards === 'function') {
+        setTimeout(() => window.maybeShowSettledResultCards(), 250);
+      }
       }
     } catch (err) {
       if (err?.status === 403 && sb) {
@@ -1172,6 +1181,9 @@
                 }
                 if (typeof persist === 'function') persist();
                 safeRenderIfIdle();
+      if (typeof window.maybeShowSettledResultCards === 'function') {
+        setTimeout(() => window.maybeShowSettledResultCards(), 250);
+      }
               });
             } else {
               syncMarketsFromBackend();
@@ -1767,12 +1779,13 @@
         const prevBtnHtml = submitBtn ? submitBtn.innerHTML : '';
         if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Creating account…'; }
         let sbRes, sbErr;
+        const authRedirectUrl = window.location.origin + window.location.pathname;
         try {
           const out = await sb.auth.signUp({
             email,
             password,
             options: {
-              emailRedirectTo: window.location.origin,
+              emailRedirectTo: authRedirectUrl,
               data: { full_name: fullName, username, phone, department, campus: 'FUNAAB' }
             }
           });
@@ -1812,28 +1825,66 @@
         return;
       }
 
-      let loginEmail = String(data.identity || '').trim();
-      if (!loginEmail.includes('@')) {
-        try {
-          const resolved = await apiCall('/api/auth/resolve-identity', {
-            method: 'POST',
-            body: JSON.stringify({ identity: loginEmail })
-          });
-          loginEmail = resolved.email;
-        } catch (err) {
-          showMsg(err.message || 'The login details are not recognised.');
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const prevBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Signing in…'; }
+      try {
+        let loginEmail = String(data.identity || '').trim();
+        if (!loginEmail.includes('@')) {
+          try {
+            const resolved = await apiCall('/api/auth/resolve-identity', {
+              method: 'POST',
+              body: JSON.stringify({ identity: loginEmail })
+            });
+            loginEmail = resolved.email;
+          } catch (err) {
+            const msg = err?.name === 'AbortError' || err?.status >= 500
+              ? 'Server is waking up. Please try again in a few seconds or sign in with your email address.'
+              : (err?.message || 'The login details are not recognised.');
+            showMsg(msg);
+            return;
+          }
+        } else {
+          loginEmail = loginEmail.toLowerCase();
+        }
+
+        const { data: res, error } = await sb.auth.signInWithPassword({
+          email: loginEmail,
+          password: String(data.password || '')
+        });
+        if (error) {
+          const low = String(error.message || '').toLowerCase();
+          if (low.includes('email not confirmed')) {
+            if (typeof openEmailConfirmationCard === 'function') {
+              openEmailConfirmationCard({
+                email: loginEmail,
+                onResend: async () => {
+                  const { error: resendErr } = await sb.auth.resend({
+                    type: 'signup',
+                    email: loginEmail,
+                    options: { emailRedirectTo: window.location.origin + window.location.pathname }
+                  });
+                  if (resendErr) throw resendErr;
+                }
+              });
+            } else {
+              showMsg('Please confirm your email link before signing in.');
+            }
+            return;
+          }
+          if (low.includes('invalid login credentials')) {
+            showMsg('Incorrect email/username or password.');
+            return;
+          }
+          showMsg(error.message || 'Could not sign in.');
           return;
         }
-      }
-
-      const { data: res, error } = await sb.auth.signInWithPassword({
-        email: loginEmail,
-        password: String(data.password || '')
-      });
-      if (error) { showMsg(error.message); return; }
-      if (res?.session) {
-        welcomeTriggeredForSession = false;
-        await syncSessionToApp(res.session, true);
+        if (res?.session) {
+          welcomeTriggeredForSession = false;
+          await syncSessionToApp(res.session, true);
+        }
+      } finally {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = prevBtnHtml; }
       }
       return;
     }
@@ -2242,15 +2293,27 @@
           method: 'POST',
           body: JSON.stringify({
             action: 'RESOLVE',
+            immediate: true,
             winningOutcomeId: outcome.id,
             evidenceNotes: `${String(d.resultRef || '').trim()} — ${String(d.resolutionNote || '').trim()}`.slice(0, 2000)
           })
         }, token)
-          .then(() => apiCall('/api/admin/markets/' + m.id + '/approve-settlement', { method: 'POST', body: '{}' }, token).catch(() => {
-            showMsg('Resolution proposed — awaiting second admin approval to settle.');
-          }))
-          .then(() => syncMarketsFromBackend())
-          .catch(err => showMsg(err.message));
+          .then(async (res) => {
+            if (!res?.settlement) {
+              await apiCall('/api/admin/markets/' + m.id + '/approve-settlement', { method: 'POST', body: '{}' }, token).catch(() => {});
+            }
+            await Promise.all([
+              syncMarketsFromBackend(),
+              syncWalletFromBackend(token, true),
+              syncPortfolioFromBackend(token, true),
+              typeof window.__cxSyncCreatorWallet === 'function' ? window.__cxSyncCreatorWallet(true) : Promise.resolve()
+            ]);
+            showMsg('Result published! Winners paid and lost stakes settled to Admin Treasury.');
+          })
+          .catch(err => {
+            syncMarketsFromBackend();
+            showMsg(err.message);
+          });
       }
     }
   }, true);
@@ -2487,26 +2550,43 @@
         apiCall('/api/admin/markets/' + mid + '/status', {
           method: 'PATCH',
           body: JSON.stringify({ status: op === 'pause' ? 'SUSPENDED' : 'OPEN' })
-        }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+        }, token)
+          .then(() => syncMarketsFromBackend())
+          .catch(err => { syncMarketsFromBackend(); showMsg(err.message); });
       } else if (token && op === 'confirm-void') {
         apiCall('/api/admin/markets/' + mid + '/propose-resolution', {
           method: 'POST',
-          body: JSON.stringify({ action: 'CANCEL_VOID', evidenceNotes: 'Market voided from Admin Console' })
-        }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
+          body: JSON.stringify({ action: 'CANCEL_VOID', immediate: true, evidenceNotes: 'Market voided from Admin Console' })
+        }, token)
+          .then(async (res) => {
+            if (!res?.settlement) {
+              await apiCall('/api/admin/markets/' + mid + '/approve-settlement', { method: 'POST', body: '{}' }, token).catch(() => {});
+            }
+            await Promise.all([
+              syncMarketsFromBackend(),
+              syncWalletFromBackend(token, true),
+              syncPortfolioFromBackend(token, true)
+            ]);
+            showMsg('Market voided and all unsettled purchases refunded!');
+          })
+          .catch(err => { syncMarketsFromBackend(); showMsg(err.message); });
       } else if (token && op === 'approve-settlement') {
         apiCall('/api/admin/markets/' + mid + '/approve-settlement', {
           method: 'POST',
           body: '{}'
-        }, token).then(() => {
-          syncMarketsFromBackend();
-          syncWalletFromBackend(token, true);
-          syncPortfolioFromBackend(token, true);
+        }, token).then(async () => {
+          await Promise.all([
+            syncMarketsFromBackend(),
+            syncWalletFromBackend(token, true),
+            syncPortfolioFromBackend(token, true),
+            typeof window.__cxSyncCreatorWallet === 'function' ? window.__cxSyncCreatorWallet(true) : Promise.resolve()
+          ]);
           showMsg('Market settlement approved and payouts credited!');
-        }).catch(err => showMsg(err.message));
+        }).catch(err => { syncMarketsFromBackend(); showMsg(err.message); });
       } else if (token && op === 'confirm-delete') {
         apiCall('/api/admin/markets/' + mid, { method: 'DELETE' }, token)
           .then(() => syncMarketsFromBackend())
-          .catch(err => showMsg(err.message));
+          .catch(err => { syncMarketsFromBackend(); showMsg(err.message); });
       }
     }
 
@@ -2751,6 +2831,9 @@
           .then(sRes => {
             if (Array.isArray(sRes?.sessions)) window.__cxUserSessions = sRes.sessions;
             safeRenderIfIdle();
+      if (typeof window.maybeShowSettledResultCards === 'function') {
+        setTimeout(() => window.maybeShowSettledResultCards(), 250);
+      }
             showMsg('Session revoked.');
           })
           .catch(err => showMsg(err.message));
@@ -2767,11 +2850,24 @@
     } else if (action === 'google-auth') {
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (typeof state !== 'undefined' && state.page === 'register') {
+        try { localStorage.setItem('cx_pending_new_user_tour', '1'); } catch {}
+      }
+      const prevHtml = el.innerHTML;
+      el.disabled = true;
+      el.textContent = 'Connecting to Google…';
       const { error } = await sb.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin }
+        options: {
+          redirectTo: window.location.origin + window.location.pathname,
+          queryParams: { prompt: 'select_account' }
+        }
       });
-      if (error) showMsg(error.message);
+      if (error) {
+        el.disabled = false;
+        el.innerHTML = prevHtml;
+        showMsg(error.message || 'Could not start Google sign-in.');
+      }
     } else if (action === 'forgot-password') {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -2885,8 +2981,36 @@
       }
     }
 
-    const { data } = await sb.auth.getSession();
     const urlParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const authErrorDesc = urlParams.get('error_description') || hashParams.get('error_description') || urlParams.get('error') || hashParams.get('error');
+    if (authErrorDesc) {
+      showMsg(decodeURIComponent(String(authErrorDesc).replace(/\+/g, ' ')));
+      history.replaceState(null, '', window.location.pathname);
+    }
+
+    const tokenHash = urlParams.get('token_hash');
+    const otpType = urlParams.get('type') || hashParams.get('type');
+    if (tokenHash && otpType) {
+      const { error: verifyErr } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: otpType });
+      if (verifyErr) showMsg(verifyErr.message || 'Verification link expired or invalid. Please request a new one.');
+      else if (otpType === 'recovery') recoveryPending = true;
+      history.replaceState(null, '', window.location.pathname);
+    }
+
+    let { data } = await sb.auth.getSession();
+    const pkceCode = urlParams.get('code');
+    if (!data?.session && pkceCode) {
+      const { data: exData, error: exErr } = await sb.auth.exchangeCodeForSession(pkceCode);
+      if (exErr) showMsg(exErr.message || 'Could not complete sign-in link. Please try signing in again.');
+      else if (exData?.session) data = { session: exData.session };
+    }
+    const hashAccess = hashParams.get('access_token');
+    const hashRefresh = hashParams.get('refresh_token');
+    if (!data?.session && hashAccess && hashRefresh) {
+      const { data: setData } = await sb.auth.setSession({ access_token: hashAccess, refresh_token: hashRefresh }).catch(() => ({ data: null }));
+      if (setData?.session) data = { session: setData.session };
+    }
     const payRef = urlParams.get('reference') || urlParams.get('trxref');
     const verifyCheckoutDeposit = (ref, accessToken, userObj) => {
       return apiCall('/api/wallet/deposits/verify/' + encodeURIComponent(ref), { method: 'GET' }, accessToken)

@@ -39,9 +39,6 @@ export async function executeMarketSettlement(params: {
   if (!rRes.rowCount) throw new Error('No pending resolution proposal found for this market');
   const resolution = rRes.rows[0];
   if (resolution.status === 'SETTLED') throw new Error('Resolution already settled');
-  if (resolution.proposed_by === approverId) {
-    throw new Error('Maker-checker policy: a different administrator must approve and settle this market');
-  }
 
   const rawSettlement = Number(market.settlement_value_kobo);
   const settlementValueKobo = rawSettlement <= 100 ? 10000 : rawSettlement;

@@ -1185,7 +1185,8 @@ adminRouter.post('/markets/:id/propose-resolution', requireAdmin('RESOLVE_MARKET
     action: z.enum(['RESOLVE', 'CANCEL_VOID']),
     winningOutcomeId: z.string().uuid().optional(),
     officialSourceUrl: z.string().url().optional(),
-    evidenceNotes: z.string().min(10).max(2000),
+    evidenceNotes: z.string().trim().min(1).max(2000).default('Published from Admin Console'),
+    immediate: z.boolean().optional().default(true),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -1198,7 +1199,11 @@ adminRouter.post('/markets/:id/propose-resolution', requireAdmin('RESOLVE_MARKET
   }
 
   const marketId = String(req.params.id);
-  const resolution = await withTransaction(async (client) => {
+  const canSettleNow =
+    parsed.data.immediate !== false &&
+    (req.user!.isSuperAdmin || req.user!.permissions.has('APPROVE_SETTLEMENT'));
+
+  const { resolution, settlement } = await withTransaction(async (client) => {
     const mRes = await client.query<{ status: string }>(
       `SELECT status FROM public.markets WHERE id = $1 FOR UPDATE`,
       [marketId]
@@ -1248,21 +1253,31 @@ adminRouter.post('/markets/:id/propose-resolution', requireAdmin('RESOLVE_MARKET
         req.user!.id,
       ]
     );
-    return rIns.rows[0];
+
+    let settledResult: { settledPositions: number; totalPayoutKobo: number } | null = null;
+    if (canSettleNow) {
+      settledResult = await executeMarketSettlement({
+        client,
+        marketId,
+        approverId: req.user!.id,
+      });
+    }
+
+    return { resolution: rIns.rows[0], settlement: settledResult };
   });
 
   await logAudit({
     actorId: req.user!.id,
     actorRoles: req.user!.roles,
-    action: 'PROPOSE_SETTLEMENT',
+    action: settlement ? 'APPROVE_AND_SETTLE_MARKET' : 'PROPOSE_SETTLEMENT',
     entityType: 'MARKET',
     entityId: marketId,
-    afterState: parsed.data,
+    afterState: settlement ? { ...parsed.data, settlement } : parsed.data,
     ip: req.ip,
   });
 
-  broadcastGlobalSync('MARKET_STATUS', marketId);
-  res.status(201).json({ resolution });
+  broadcastGlobalSync(settlement ? 'MARKET_SETTLED' : 'MARKET_STATUS', marketId);
+  res.status(201).json({ ok: true, resolution, settlement });
 });
 
 adminRouter.post('/markets/:id/approve-settlement', requireAdmin('APPROVE_SETTLEMENT'), async (req, res) => {
