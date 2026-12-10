@@ -9287,6 +9287,167 @@ body.light .cx-splash-kicker { color: #136f5c; }
 .cx-ob2-sheet .cx-mob-ob-dot { background: #cbd5e1; }
 .cx-ob2-sheet .cx-mob-ob-dot.active { background: #136f5c; width: 24px; }
 
+/* Real Fintech Auth Form & Mobile Hero (Sign In & Create Account) */
+.cx-auth-mob-hero { display: none; }
+.cx-auth-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 520px) {
+  .cx-auth-grid { grid-template-columns: 1fr; gap: 0; }
+}
+.cx-auth-in {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 0 12px !important;
+  border-radius: 14px !important;
+  min-height: 48px !important;
+  border: 1.5px solid rgba(148, 163, 184, 0.25) !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.cx-auth-in:focus-within {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15) !important;
+}
+.cx-auth-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+}
+.cx-auth-in input {
+  flex: 1;
+  min-width: 0;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 10px 0 !important;
+  min-height: 44px !important;
+}
+.cx-auth-tabs {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(148, 163, 184, 0.12);
+  margin-bottom: 16px;
+}
+.cx-auth-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  border-radius: 11px !important;
+  font: 800 12.5px Manrope, sans-serif !important;
+}
+.cx-auth-tabs button.active {
+  background: linear-gradient(135deg, #10b981, #136f5c) !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.24);
+}
+.cx-auth-head h2 { margin: 0 0 4px !important; font: 800 22px/1.2 Manrope, sans-serif !important; }
+.cx-auth-head p { margin: 0 0 16px !important; font-size: 12.5px !important; opacity: 0.76; }
+.cx-auth-bonus {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+  margin-left: 4px;
+}
+.cx-auth-cta {
+  width: 100%;
+  min-height: 50px !important;
+  border-radius: 14px !important;
+  font: 800 14px Manrope, sans-serif !important;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+  box-shadow: 0 12px 26px rgba(16, 185, 129, 0.28) !important;
+}
+.cx-auth-google {
+  width: 100%;
+  min-height: 48px !important;
+  border-radius: 14px !important;
+  font: 700 13px Manrope, sans-serif !important;
+}
+.cx-auth-trust {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  opacity: 0.7;
+  text-align: center;
+}
+@media (max-width: 900px) {
+  .cx-auth-pro .cx-auth-side {
+    padding: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 100dvh;
+    background: linear-gradient(160deg, #0b4a42 0%, #136f5c 45%, #0f172a 100%) !important;
+  }
+  .cx-auth-mob-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: calc(18px + env(safe-area-inset-top, 0px)) 20px 24px;
+    color: #ffffff;
+    background:
+      radial-gradient(circle at 86% 20%, rgba(52, 211, 153, 0.26) 0%, transparent 48%),
+      radial-gradient(circle at 12% 85%, rgba(6, 182, 212, 0.18) 0%, transparent 48%);
+  }
+  .cx-auth-mob-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .cx-auth-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font: 700 11px Manrope, sans-serif;
+    color: #e2f8ef;
+  }
+  .cx-auth-mob-hero h1 {
+    margin: 4px 0 0;
+    font: 800 26px/1.14 Manrope, sans-serif;
+    letter-spacing: -0.5px;
+    color: #ffffff;
+  }
+  .cx-auth-mob-hero p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.84);
+  }
+  .cx-auth-pro .cx-auth-box {
+    flex: 1;
+    width: 100% !important;
+    max-width: 100% !important;
+    border-radius: 28px 28px 0 0 !important;
+    padding: 22px 18px calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+    border: 0 !important;
+    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.18) !important;
+  }
+}
+
+
 
 
 
