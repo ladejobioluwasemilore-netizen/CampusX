@@ -9112,6 +9112,182 @@ body.light .cx-splash-kicker { color: #136f5c; }
   font-weight: 800 !important;
 }
 
+/* Full-Screen Edge-to-Edge Two-Tone Fintech Mobile Onboarding */
+.cx-ob2 {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 100dvh !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  z-index: 90 !important;
+  background: #0d4e41 !important;
+}
+.cx-ob2.is-teal { background: linear-gradient(160deg, #0b4a42 0%, #136f5c 100%) !important; }
+.cx-ob2.is-cyan { background: linear-gradient(160deg, #0b3b49 0%, #0e7490 100%) !important; }
+.cx-ob2.is-indigo { background: linear-gradient(160deg, #1e1b4b 0%, #312e81 100%) !important; }
+.cx-ob2.is-emerald { background: linear-gradient(160deg, #093b30 0%, #136f5c 100%) !important; }
+.cx-ob2-hero {
+  flex: 1 1 55%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 18px;
+  background:
+    radial-gradient(circle at 82% 22%, rgba(52, 211, 153, 0.25) 0%, transparent 48%),
+    radial-gradient(circle at 12% 80%, rgba(255, 255, 255, 0.08) 0%, transparent 45%);
+  color: #ffffff;
+}
+.cx-ob2-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffffff;
+  font: 800 16px Manrope, sans-serif;
+}
+.cx-ob2-brand img { width: 28px; height: 28px; border-radius: 8px; }
+.cx-ob2-skip {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font: 700 12px Manrope, sans-serif;
+  cursor: pointer;
+}
+.cx-ob2-visual {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  animation: cxObFade 0.26s ease;
+}
+.cx-ob2-showcase {
+  width: min(326px, 88vw);
+  display: grid;
+  gap: 10px;
+}
+.cx-ob2-float-top {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.cx-ob2-float-top span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font: 700 11px Manrope, sans-serif;
+}
+.cx-ob2-card {
+  border-radius: 22px;
+  padding: 16px;
+  background: rgba(15, 23, 32, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 22px 44px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(12px);
+  color: #ffffff;
+  display: grid;
+  gap: 10px;
+}
+.cx-ob2-mhead, .cx-ob2-bhead, .cx-ob2-chead, .cx-ob2-cfoot, .cx-ob2-wtop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 800 10.5px Manrope, sans-serif;
+}
+.cx-ob2-live { display: inline-flex; align-items: center; gap: 5px; color: #6ee7b7; }
+.cx-ob2-mhead b, .cx-ob2-bhead b { color: #fcd34d; }
+.cx-ob2-market strong { font: 800 15px/1.3 Manrope, sans-serif; }
+.cx-ob2-odds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cx-ob2-odds > div { padding: 9px 11px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; font: 800 12px Manrope, sans-serif; }
+.cx-ob2-odds .y { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.cx-ob2-odds .n { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
+.cx-ob2-pbar { height: 6px; border-radius: 999px; background: rgba(244, 63, 94, 0.35); overflow: hidden; }
+.cx-ob2-pbar span { display: block; height: 100%; background: #34d399; border-radius: 999px; }
+.cx-ob2-brow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  font: 700 12px Manrope, sans-serif;
+}
+.cx-ob2-brow.top { background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.35); }
+.cx-ob2-brow span { font-weight: 800; color: #fcd34d; }
+.cx-ob2-brow strong { flex: 1; }
+.cx-ob2-brow b { color: #6ee7b7; }
+.cx-ob2-chead small { display: block; font-size: 9.5px; color: #94a3b8; }
+.cx-ob2-chead strong { font: 800 22px Manrope, sans-serif; }
+.cx-ob2-up { padding: 4px 9px; border-radius: 999px; background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+.cx-ob2-svg { height: 74px; }
+.cx-ob2-cfoot b { color: #6ee7b7; }
+.cx-ob2-wbal { font: 800 28px Manrope, sans-serif; letter-spacing: -0.5px; }
+.cx-ob2-wfoot { display: flex; gap: 8px; }
+.cx-ob2-wfoot span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); font: 700 10.5px Manrope, sans-serif; }
+.cx-ob2-win { text-align: center; justify-items: center; }
+.cx-ob2-winbadge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22); color: #6ee7b7; font: 800 10px Manrope, sans-serif; }
+.cx-ob2-winamt { font: 900 32px Manrope, sans-serif; color: #34d399; }
+.cx-ob2-win small { font-size: 11.5px; opacity: 0.8; }
+.cx-ob2-winrow { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 10px; background: rgba(56, 189, 248, 0.16); color: #7dd3fc; font: 700 11px Manrope, sans-serif; }
+.cx-ob2-float-bot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font: 700 11.5px Manrope, sans-serif;
+  margin: 0 auto;
+}
+.cx-ob2-sheet {
+  flex: 0 0 auto;
+  background: #ffffff;
+  color: #102a1d;
+  border-radius: 30px 30px 0 0;
+  padding: 24px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.cx-ob2-copy { text-align: center; }
+.cx-ob2-kicker {
+  display: inline-block;
+  font: 800 10px Manrope, sans-serif;
+  letter-spacing: 0.1em;
+  color: #136f5c;
+  margin-bottom: 6px;
+}
+.cx-ob2-copy h1 {
+  margin: 0 0 8px;
+  font: 800 25px/1.16 Manrope, sans-serif;
+  letter-spacing: -0.5px;
+  color: #0d3b30;
+}
+.cx-ob2-copy p {
+  margin: 0 auto;
+  max-width: 320px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #51665e;
+}
+.cx-ob2-sheet .cx-mob-ob-dot { background: #cbd5e1; }
+.cx-ob2-sheet .cx-mob-ob-dot.active { background: #136f5c; width: 24px; }
+
+
 
 
 

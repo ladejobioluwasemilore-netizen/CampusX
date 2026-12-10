@@ -156,51 +156,58 @@ function mobileOnboardingPage(){
   const step=Math.max(0,Math.min(4,Number(state.mobileOnboardStep||0)));
   const slides=[
     {
-      badge:'LIVE EXCHANGE · NGN',
-      title:'Real-Time Market<br>Updates',
-      copy:'Follow student elections, college sports, and campus events with live probabilities and instant Naira pricing.',
-      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-orbit" aria-hidden="true"></div><div class="cx-mk-float-ic is-amber">${icon('trophy',18)}</div><div class="cx-mk-gauge"><svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" stroke-dashoffset="28"/></svg><b>75%</b><small>YES · Live</small></div><div class="cx-mk-hero-card"><div class="cx-mk-hc-top"><img src="assets/campusx.svg" alt="CampusX"><span><i class="cx-mk-dot"></i> LIVE</span></div><strong>CampusX</strong><small>Campus Prediction Market</small><div class="cx-mk-hc-tags"><span>${icon('shield',11)} Elections</span><span>${icon('star',11)} Culture</span></div></div><div class="cx-mk-bottom-pill"><span>SUG Presidential</span><b>₦75 / share</b></div></div>`
+      badge:'01 / 05 · LIVE CAMPUS EXCHANGE',
+      tone:'is-emerald',
+      title:'Predict what happens<br>on campus next.',
+      copy:'Turn student elections, inter-college sports, and campus culture into live Naira predictions.',
+      visual:`<div class="cx-ob2-showcase"><div class="cx-ob2-float-top"><span>${icon('trophy',13)} Sports</span><span>${icon('shield',13)} Elections</span><span>${icon('star',13)} Culture</span></div><div class="cx-ob2-card cx-ob2-market"><div class="cx-ob2-mhead"><span class="cx-ob2-live"><i class="cx-mk-dot"></i> LIVE MARKET</span><b>₦100 Payout</b></div><strong>Who will win the SUG Presidential Election?</strong><div class="cx-ob2-odds"><div class="y"><span>YES</span><b>₦75</b></div><div class="n"><span>NO</span><b>₦25</b></div></div><div class="cx-ob2-pbar"><span style="width:75%"></span></div></div><div class="cx-ob2-float-bot"><span>${icon('sparkles',14)}</span><b>Trade from ₦1 – ₦99 per share</b></div></div>`
     },
     {
-      badge:'CAMPUS NETWORK',
-      title:'Trade Across<br>Every College',
-      copy:'Compete with students across COLPHYS, COLNAS, COLENG, and campus halls on the moments everyone is talking about.',
-      visual:`<div class="cx-mk-art is-net"><div class="cx-mk-circle"></div><svg class="cx-mk-net-svg" viewBox="0 0 250 240" aria-hidden="true"><line x1="125" y1="120" x2="125" y2="26"/><line x1="125" y1="120" x2="212" y2="66"/><line x1="125" y1="120" x2="212" y2="174"/><line x1="125" y1="120" x2="125" y2="214"/><line x1="125" y1="120" x2="38" y2="174"/><line x1="125" y1="120" x2="38" y2="66"/></svg><div class="cx-mk-net-center"><img src="assets/campusx.svg" alt="CampusX"></div><span class="cx-mk-node n1 is-em">${icon('sparkles',11)} COLPHYS</span><span class="cx-mk-node n2 is-in">${icon('chart',11)} COLNAS</span><span class="cx-mk-node n3 is-cy">${icon('trophy',11)} COLENG</span><span class="cx-mk-node n4 is-am">${icon('shield',11)} SUG</span><span class="cx-mk-node n5 is-vi">${icon('users',11)} HALLS</span><span class="cx-mk-node n6 is-em">${icon('star',11)} YOU</span></div>`
+      badge:'02 / 05 · COLLEGE RIVALRY',
+      tone:'is-teal',
+      title:'Compete across<br>every college.',
+      copy:'Back your college, climb the CampusX leaderboard, and prove you know campus best.',
+      visual:`<div class="cx-ob2-showcase"><div class="cx-ob2-card cx-ob2-board"><div class="cx-ob2-bhead"><span>COLLEGE STANDINGS</span><b>LIVE</b></div><div class="cx-ob2-brow top"><span>#1</span><strong>COLPHYS</strong><b>78% win</b></div><div class="cx-ob2-brow"><span>#2</span><strong>COLNAS</strong><b>71% win</b></div><div class="cx-ob2-brow"><span>#3</span><strong>COLENG</strong><b>66% win</b></div></div><div class="cx-ob2-float-bot"><span>${icon('users',14)}</span><b>1,200+ active campus traders</b></div></div>`
     },
     {
-      badge:'LIVE CHARTS & SLIP',
-      title:'Streamline Your<br>Predictions',
-      copy:'Watch live charts move with demand, pick YES or NO in one tap, and cash out or hold until settlement.',
-      visual:`<div class="cx-mk-art"><div class="cx-mk-circle is-cyan"></div><div class="cx-mk-orbit" aria-hidden="true"></div><div class="cx-mk-float-ic is-em">${icon('trendingUp',18)}</div><div class="cx-mk-mini-phone is-tilted"><div class="cx-mk-mp-top"><span>LIVE ODDS</span><b class="positive">▲ +18%</b></div><div class="cx-mk-mp-chart">${chartSvg([42,46,45,51,55,58,64],'#10b981',true)}</div><div class="cx-mk-mp-btns"><span class="y">YES ₦64</span><span class="n">NO ₦36</span></div></div><div class="cx-mk-bottom-pill"><span>10 winning shares</span><b>Pays ₦1,000</b></div></div>`
+      badge:'03 / 05 · REAL-TIME CHARTS',
+      tone:'is-cyan',
+      title:'Watch live odds move.<br>Cash out anytime.',
+      copy:'Track real-time probability charts as demand shifts, or sell early before a market closes.',
+      visual:`<div class="cx-ob2-showcase"><div class="cx-ob2-card cx-ob2-chartcard"><div class="cx-ob2-chead"><div><small>LIVE SHARE PRICE</small><strong>₦64.00</strong></div><span class="cx-ob2-up">▲ +18%</span></div><div class="cx-ob2-svg">${chartSvg([38,42,41,47,52,50,58,64],'#34d399',true)}</div><div class="cx-ob2-cfoot"><span>Entry ₦38</span><b>10 sh → ₦1,000</b></div></div></div>`
     },
     {
-      badge:'PIN-LOCKED WALLET',
-      title:'Secure Naira<br>Wallet &amp; PIN',
-      copy:'Top up effortlessly with Paystack, verify your Nigerian bank account in seconds, and lock every action with your 4-digit PIN.',
-      visual:`<div class="cx-mk-art"><div class="cx-mk-circle is-indigo"></div><div class="cx-mk-float-ic is-in">${icon('lock',18)}</div><div class="cx-mk-vcard"><div class="cx-mk-vc-top"><span>CAMPUSX WALLET</span><b>4-DIGIT PIN</b></div><div class="cx-mk-vc-bal">₦24,500.00</div><div class="cx-mk-vc-foot"><span>${icon('check',11)} Paystack</span><span>${icon('shield',11)} Bank Verified</span></div></div><div class="cx-mk-bottom-pill"><span>Instant Transfers</span><b>Zero Hidden Fees</b></div></div>`
+      badge:'04 / 05 · PIN-LOCKED WALLET',
+      tone:'is-indigo',
+      title:'Fast Naira wallet,<br>protected by PIN.',
+      copy:'Deposit instantly via Paystack, verify your Nigerian bank in seconds, and lock every action with your 4-digit PIN.',
+      visual:`<div class="cx-ob2-showcase"><div class="cx-ob2-card cx-ob2-wallet"><div class="cx-ob2-wtop"><span>CAMPUSX WALLET</span><b>4-DIGIT PIN</b></div><div class="cx-ob2-wbal">₦24,500.00</div><div class="cx-ob2-wfoot"><span>${icon('check',12)} Paystack</span><span>${icon('shield',12)} Bank Verified</span></div></div><div class="cx-ob2-float-bot"><span>${icon('lock',14)}</span><b>Instant Naira deposits &amp; payouts</b></div></div>`
     },
     {
-      badge:'INSTANT PAYOUTS',
-      title:'Fair Rules.<br>Instant Settlement.',
-      copy:'Every market shows its official result source upfront. Winning shares settle at ₦100 and voided markets refund 100%.',
-      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic is-em">${icon('check',18)}</div><div class="cx-mk-settle-card"><div class="cx-mk-sc-head"><span class="cx-mk-sc-badge">${icon('trophy',13)} SETTLED</span><b>₦100 / share</b></div><div class="cx-mk-sc-row ok"><span>${icon('check',13)}</span><div><b>Result Confirmed</b><small>Credited straight to wallet</small></div></div><div class="cx-mk-sc-row ref"><span>${icon('shield',13)}</span><div><b>Void Protection</b><small>100% cost refunded</small></div></div></div></div>`
+      badge:'05 / 05 · INSTANT SETTLEMENT',
+      tone:'is-emerald',
+      title:'Clear rules.<br>Instant payouts.',
+      copy:'Every market lists its official source upfront. Winners get paid immediately; voided markets refund 100%.',
+      visual:`<div class="cx-ob2-showcase"><div class="cx-ob2-card cx-ob2-win"><span class="cx-ob2-winbadge">${icon('trophy',13)} RESULT CONFIRMED</span><div class="cx-ob2-winamt">+₦10,000.00</div><small>Credited straight to your CampusX wallet</small><div class="cx-ob2-winrow">${icon('shield',13)} Voided markets are 100% refunded</div></div></div>`
     }
   ];
   const s=slides[step];
-  return `<section class="cx-mob-ob cx-mk-ob" id="cxMobOnboard" data-step="${step}">
-    <header class="cx-mob-ob-top">${brand()}${step<4?`<button type="button" class="cx-mob-ob-skip" data-mob-ob-skip>Skip</button>`:`<button type="button" class="cx-mob-ob-skip" data-mob-ob-done="login">Sign in</button>`}</header>
-    <div class="cx-mob-ob-stage">
-      <div class="cx-mob-ob-visual">${s.visual}</div>
-      <div class="cx-mob-ob-copy">
-        <span class="cx-mk-badge">${s.badge}</span>
+  return `<section class="cx-mob-ob cx-ob2 ${s.tone}" id="cxMobOnboard" data-step="${step}">
+    <div class="cx-ob2-hero">
+      <header class="cx-mob-ob-top"><span class="cx-ob2-brand"><img src="assets/campusx.svg" alt=""><b>CampusX</b></span>${step<4?`<button type="button" class="cx-ob2-skip" data-mob-ob-skip>Skip</button>`:`<button type="button" class="cx-ob2-skip" data-mob-ob-done="login">Sign in</button>`}</header>
+      <div class="cx-ob2-visual">${s.visual}</div>
+    </div>
+    <div class="cx-ob2-sheet">
+      <div class="cx-ob2-copy">
+        <span class="cx-ob2-kicker">${s.badge}</span>
         <h1>${s.title}</h1>
         <p>${s.copy}</p>
       </div>
+      <footer class="cx-mob-ob-foot">
+        <div class="cx-mob-ob-dots">${slides.map((_,i)=>`<button type="button" class="cx-mob-ob-dot ${i===step?'active':''}" data-mob-ob-dot="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
+        ${step<4?`<div class="cx-mob-ob-actions is-single">${step>0?`<button type="button" class="cx-mk-back" data-mob-ob-prev aria-label="Back">←</button>`:''}<button type="button" class="btn cx-mob-ob-next cx-mk-btn" data-mob-ob-next>Next ${icon('arrow',15)}</button></div>`:`<div class="cx-mob-ob-final"><button type="button" class="btn cx-mob-ob-next cx-mk-btn" data-mob-ob-done="register">Create free account ${icon('arrow',15)}</button><button type="button" class="cx-mk-signin-link" data-mob-ob-done="login">Already have an account? <b>Sign in</b></button></div>`}
+      </footer>
     </div>
-    <footer class="cx-mob-ob-foot">
-      <div class="cx-mob-ob-dots">${slides.map((_,i)=>`<button type="button" class="cx-mob-ob-dot ${i===step?'active':''}" data-mob-ob-dot="${i}" aria-label="Step ${i+1}"></button>`).join('')}</div>
-      ${step<4?`<div class="cx-mob-ob-actions is-single">${step>0?`<button type="button" class="cx-mk-back" data-mob-ob-prev aria-label="Back">←</button>`:''}<button type="button" class="btn cx-mob-ob-next cx-mk-btn" data-mob-ob-next>Next ${icon('arrow',15)}</button></div>`:`<div class="cx-mob-ob-final"><button type="button" class="btn cx-mob-ob-next cx-mk-btn" data-mob-ob-done="register">Create account ${icon('arrow',15)}</button><button type="button" class="cx-mk-signin-link" data-mob-ob-done="login">Already have an account? <b>Sign in</b></button></div>`}
-    </footer>
   </section>`;
 }
 function landing(){const liveTop=(typeof markets!=='undefined'&&Array.isArray(markets)?markets.filter(m=>m.status==='Open'):[]).slice(0,3);const heroLead=liveTop[0]||{title:'Who will win the SUG Presidential Election?',category:'Elections',college:'FUNAAB',outcomes:[{name:'YES',price:64},{name:'NO',price:36}],history:[48,51,55,54,59,62,64]};const heroO1=heroLead.outcomes?.[0]||{name:'YES',price:64};const heroO2=heroLead.outcomes?.[1]||{name:'NO',price:36};const heroMiniRows=liveTop.slice(1,3).map(m=>{const o1=m.outcomes?.[0]||{name:'YES',price:50};return `<button type="button" class="cx-lp-mini-row" data-page="register"><span><b>${esc(m.title)}</b><small>${esc(m.category||'Campus')} · ${esc(m.college||'Campus-wide')}</small></span><strong>₦${Number(o1.price)}</strong></button>`;}).join('');const previewCards=liveTop.length?liveTop.map((m,idx)=>{const o1=m.outcomes?.[0]||{name:'YES',price:50};const o2=m.outcomes?.[1]||{name:'NO',price:50};return `<article class="preview-market-card ${idx===1?'featured-preview':''}" data-page="register" style="cursor:pointer"><div class="preview-card-top"><span class="preview-category">${esc((m.category||'CAMPUS').toUpperCase())} · ${esc((m.college||'CAMPUS-WIDE').toUpperCase())}</span><span class="preview-status"><i></i> LIVE</span></div><h3>${esc(m.title)}</h3><p>${esc((m.description||'').slice(0,110))}${(m.description||'').length>110?'…':''}</p><div class="preview-choice-row"><div><small>${esc(o1.name)}</small><strong>${Number(o1.price)}%</strong><em>${money(o1.price)} / share</em></div><div><small>${esc(o2.name)}</small><strong>${Number(o2.price)}%</strong><em>${money(o2.price)} / share</em></div></div><div class="preview-price-bar"><span style="width:${Math.max(5,Math.min(95,Number(o1.price)||50))}%"></span></div></article>`;}).join(''):`<article class="preview-market-card"><div class="preview-card-top"><span class="preview-category">FUNAAB · STUDENT LIFE</span><span class="preview-status"><i></i> ELECTIONS</span></div><h3>Student elections</h3><p>Follow SUG races, college elections, and live candidate probabilities.</p></article><article class="preview-market-card featured-preview"><div class="preview-card-top"><span class="preview-category">COLLEGES · COMPETITIONS</span><span class="preview-status"><i></i> SPORTS</span></div><h3>College sports</h3><p>Back inter-college rivalries, football finals, and campus tournaments.</p></article><article class="preview-market-card"><div class="preview-card-top"><span class="preview-category">CAMPUS · CULTURE</span><span class="preview-status"><i></i> CULTURE</span></div><h3>Entertainment &amp; fashion</h3><p>Trade outcomes on campus awards, pageants, and cultural showcases.</p></article>`;return `
