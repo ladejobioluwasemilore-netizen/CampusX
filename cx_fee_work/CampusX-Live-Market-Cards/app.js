@@ -172,7 +172,7 @@ function mobileOnboardingPage(){
     {
       badge:'03 / 05 · REAL-TIME CHARTS',
       tone:'is-cyan',
-      title:'Watch live odds move.<br>Cash out anytime.',
+      title:'Watch live shares move.<br>Cash out anytime.',
       copy:'Track real-time probability charts as demand shifts, or sell early before a market closes.',
       visual:`<div class="cx-ob2-showcase"><div class="cx-ob2-card cx-ob2-chartcard"><div class="cx-ob2-chead"><div><small>LIVE SHARE PRICE</small><strong>₦64.00</strong></div><span class="cx-ob2-up">▲ +18%</span></div><div class="cx-ob2-svg">${chartSvg([38,42,41,47,52,50,58,64],'#34d399',true)}</div><div class="cx-ob2-cfoot"><span>Entry ₦38</span><b>10 sh → ₦1,000</b></div></div></div>`
     },
