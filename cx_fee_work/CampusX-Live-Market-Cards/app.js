@@ -392,6 +392,8 @@ function overviewPage(){
    {done:userPositions.length>0||state.slip.length>0,label:'Explore & pick your first market',page:'markets'}
  ];
  const obDone=obSteps.filter(s=>s.done).length;
+ const onboardingCard=(!state.hideOnboarding&&obDone<3)?`<section class="panel cx-onboarding-card"><div class="cx-onboarding-head"><div><div class="eyebrow">GETTING STARTED · ${obDone}/3 COMPLETE</div><h3>Set up your CampusX account</h3></div><button type="button" class="cx-slip-clear" data-dismiss-onboarding>Dismiss</button></div><div class="cx-onboarding-steps">${obSteps.map((s,idx)=>`<button type="button" class="cx-ob-step ${s.done?'is-done':''}" ${s.page?`data-page="${s.page}"`:`data-action="${s.action}"`}><span class="cx-ob-num">${s.done?'✓':idx+1}</span><span>${esc(s.label)}</span></button>`).join('')}</div></section>`:'';
+ const catIcon=cat=>({Sports:'football',Fashion:'crown',Entertainment:'music',Elections:'users',Academic:'layers'})[cat]||'sparkles';
  const balDisplay=state.walletHidden?'₦••••••':money(bal);
  const balParts=balDisplay.match(/^(₦[\d,]+|₦•+)(\.\d+)?$/);
  const balMain=balParts?balParts[1]:balDisplay;
@@ -402,7 +404,7 @@ function overviewPage(){
    <button type="button" class="cx-subnav-btn ${oTab==='markets'?'active':''}" data-overview-tab="markets">${icon('chart',14)} Market Watch</button>
    <button type="button" class="cx-subnav-btn ${oTab==='portfolio'?'active':''}" data-overview-tab="portfolio">${icon('briefcase',14)} Portfolio &amp; Activity</button>
  </div>`;
- const ovPortfolioRows=featured.map(m=>{const yes=m.outcomes.find(o=>o.name==='YES')||m.outcomes[0];const hist=m.history||[yes.price];const delta=Number(yes.price)-Number(hist[0]??yes.price);const trend=delta>0?'up':delta<0?'down':'flat';const mVol=Math.max(Number(m.volume)||0,marketOrderFlow(m).totalAmount);const volText=mVol>=1000000?'₦'+(mVol/1000000).toFixed(2)+'m':mVol>=1000?'₦'+Math.round(mVol/1000)+'k':'₦'+mVol;return `<button type="button" class="cx-ov-list-row" data-market="${esc(m.id)}"><span class="cx-ov-row-icon">${icon(catIconName(m.category),18)}</span><span class="cx-ov-row-copy"><strong>${esc(m.title)}</strong><small>${esc(m.category)} · ${esc(m.college||'Campus-wide')} · Vol ${volText}</small></span><span class="cx-ov-row-val"><strong>₦${yes.price}</strong><small class="${trend}">${delta>0?'▲':delta<0?'▼':'•'} ${Math.abs(delta)} pts</small></span></button>`;}).join('');
+ const ovPortfolioRows=featured.map(m=>{const yes=m.outcomes.find(o=>o.name==='YES')||m.outcomes[0];const hist=m.history||[yes.price];const delta=Number(yes.price)-Number(hist[0]??yes.price);const trend=delta>0?'up':delta<0?'down':'flat';const mVol=Math.max(Number(m.volume)||0,marketOrderFlow(m).totalAmount);const volText=mVol>=1000000?'₦'+(mVol/1000000).toFixed(2)+'m':mVol>=1000?'₦'+Math.round(mVol/1000)+'k':'₦'+mVol;return `<button type="button" class="cx-ov-list-row" data-market="${esc(m.id)}"><span class="cx-ov-row-icon">${icon(catIcon(m.category),18)}</span><span class="cx-ov-row-copy"><strong>${esc(m.title)}</strong><small>${esc(m.category)} · ${esc(m.college||'Campus-wide')} · Vol ${volText}</small></span><span class="cx-ov-row-val"><strong>₦${yes.price}</strong><small class="${trend}">${delta>0?'▲':delta<0?'▼':'•'} ${Math.abs(delta)} pts</small></span></button>`;}).join('');
  return `<div class="terminal-dashboard">
   ${oTab==='summary'?`
   <section class="cx-ov-hero">
