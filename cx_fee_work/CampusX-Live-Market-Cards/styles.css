@@ -6510,26 +6510,28 @@ body.light .cx-position-card {
    Friendly Midnight Slate + Emerald Dark Mode + Fitted Overview Design
    ========================================================================== */
 body:not(.light) {
-  --cx-bg: #0f1419 !important;
-  --cx-surface: #171f27 !important;
-  --cx-surface-2: #1f2933 !important;
-  --cx-surface-3: #273440 !important;
-  --cx-border: rgba(255, 255, 255, 0.09) !important;
-  --cx-text: #f1f5f9 !important;
-  --cx-muted: #94a3b8 !important;
+  --cx-bg: #181d25 !important;
+  --cx-surface: #202731 !important;
+  --cx-surface-2: #28313d !important;
+  --cx-surface-3: #313c4a !important;
+  --cx-border: rgba(255, 255, 255, 0.08) !important;
+  --cx-text: #e6ecf3 !important;
+  --cx-muted: #9aa7b8 !important;
   --cx-accent-text: #34d399 !important;
-  background: #0f1419 !important;
+  background: #181d25 !important;
 }
-body:not(.light) .app-shell {
-  background: #0f1419 !important;
+body:not(.light) .app-shell,
+body:not(.light) .main-area,
+body:not(.light) .content {
+  background: #181d25 !important;
 }
 body:not(.light) .sidebar {
-  background: #131a21 !important;
-  border-right-color: rgba(255, 255, 255, 0.08) !important;
+  background: #1b212a !important;
+  border-right-color: rgba(255, 255, 255, 0.07) !important;
 }
 body:not(.light) .topbar {
-  background: rgba(15, 20, 25, 0.88) !important;
-  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+  background: rgba(24, 29, 37, 0.88) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.07) !important;
 }
 
 /* Guarantee Overview & Dashboard fit cleanly inside viewport without horizontal blowout */
@@ -7598,10 +7600,10 @@ body:not(.light) .modal.money-flow-modal .money-flow-icon.withdraw {
 }
 body:not(.light) .cx-fintech-card {
   background:
-    radial-gradient(circle at 92% 8%, rgba(52, 211, 153, 0.11) 0%, transparent 48%),
-    linear-gradient(165deg, #131c24 0%, #0e151c 100%) !important;
-  border: 1px solid rgba(148, 163, 184, 0.16) !important;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24);
+    radial-gradient(circle at 92% 8%, rgba(52, 211, 153, 0.09) 0%, transparent 48%),
+    linear-gradient(165deg, #212833 0%, #1c222c 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
 }
 body:not(.light) .cx-fintech-card:hover {
   transform: translateY(-2px);
