@@ -123,7 +123,6 @@ function setThemePreference(preference){
  write(THEME_PREFERENCE_KEY,preference);
  applyTheme();
  render();
- toast(preference==='system'?'CampusX is now following your device appearance.':`${preference==='dark'?'Dark':'Light'} mode enabled.`);
 }
 if(systemThemeQuery){
  const onSystemThemeChange=()=>{if(state.themePreference==='system'){applyTheme();if(state.page==='settings')render();}};
