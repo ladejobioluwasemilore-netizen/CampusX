@@ -156,29 +156,34 @@ function mobileOnboardingPage(){
   const step=Math.max(0,Math.min(4,Number(state.mobileOnboardStep||0)));
   const slides=[
     {
+      badge:'LIVE EXCHANGE · NGN',
       title:'Real-Time Market<br>Updates',
       copy:'Follow student elections, college sports, and campus events with live probabilities and instant Naira pricing.',
-      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic">${icon('sparkles',18)}</div><div class="cx-mk-gauge"><svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" stroke-dashoffset="28"/></svg><b>75%</b><small>YES · Live</small></div><div class="cx-mk-center-card"><img src="assets/campusx.svg" alt="CampusX"><strong>CampusX</strong><span>Live Exchange</span></div><div class="cx-mk-bottom-pill"><span>SUG Presidential</span><b>₦75 / share</b></div></div>`
+      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-orbit" aria-hidden="true"></div><div class="cx-mk-float-ic is-amber">${icon('trophy',18)}</div><div class="cx-mk-gauge"><svg viewBox="0 0 44 44"><circle class="bg" cx="22" cy="22" r="18"/><circle class="fg" cx="22" cy="22" r="18" stroke-dasharray="113" stroke-dashoffset="28"/></svg><b>75%</b><small>YES · Live</small></div><div class="cx-mk-hero-card"><div class="cx-mk-hc-top"><img src="assets/campusx.svg" alt="CampusX"><span><i class="cx-mk-dot"></i> LIVE</span></div><strong>CampusX</strong><small>Campus Prediction Market</small><div class="cx-mk-hc-tags"><span>${icon('shield',11)} Elections</span><span>${icon('star',11)} Culture</span></div></div><div class="cx-mk-bottom-pill"><span>SUG Presidential</span><b>₦75 / share</b></div></div>`
     },
     {
+      badge:'CAMPUS NETWORK',
       title:'Trade Across<br>Every College',
       copy:'Compete with students across COLPHYS, COLNAS, COLENG, and campus halls on the moments everyone is talking about.',
-      visual:`<div class="cx-mk-art is-net"><svg class="cx-mk-net-svg" viewBox="0 0 250 240" aria-hidden="true"><line x1="125" y1="120" x2="125" y2="26"/><line x1="125" y1="120" x2="212" y2="66"/><line x1="125" y1="120" x2="212" y2="174"/><line x1="125" y1="120" x2="125" y2="214"/><line x1="125" y1="120" x2="38" y2="174"/><line x1="125" y1="120" x2="38" y2="66"/></svg><div class="cx-mk-net-center"><img src="assets/campusx.svg" alt="CampusX"></div><span class="cx-mk-node n1">COLPHYS</span><span class="cx-mk-node n2">COLNAS</span><span class="cx-mk-node n3">COLENG</span><span class="cx-mk-node n4">SUG</span><span class="cx-mk-node n5">HALLS</span><span class="cx-mk-node n6">YOU</span></div>`
+      visual:`<div class="cx-mk-art is-net"><div class="cx-mk-circle"></div><svg class="cx-mk-net-svg" viewBox="0 0 250 240" aria-hidden="true"><line x1="125" y1="120" x2="125" y2="26"/><line x1="125" y1="120" x2="212" y2="66"/><line x1="125" y1="120" x2="212" y2="174"/><line x1="125" y1="120" x2="125" y2="214"/><line x1="125" y1="120" x2="38" y2="174"/><line x1="125" y1="120" x2="38" y2="66"/></svg><div class="cx-mk-net-center"><img src="assets/campusx.svg" alt="CampusX"></div><span class="cx-mk-node n1 is-em">${icon('sparkles',11)} COLPHYS</span><span class="cx-mk-node n2 is-in">${icon('chart',11)} COLNAS</span><span class="cx-mk-node n3 is-cy">${icon('trophy',11)} COLENG</span><span class="cx-mk-node n4 is-am">${icon('shield',11)} SUG</span><span class="cx-mk-node n5 is-vi">${icon('users',11)} HALLS</span><span class="cx-mk-node n6 is-em">${icon('star',11)} YOU</span></div>`
     },
     {
+      badge:'LIVE CHARTS & SLIP',
       title:'Streamline Your<br>Predictions',
       copy:'Watch live charts move with demand, pick YES or NO in one tap, and cash out or hold until settlement.',
-      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic is-left">${icon('trendingUp',18)}</div><div class="cx-mk-mini-phone"><div class="cx-mk-mp-top"><span>LIVE CHART</span><b class="positive">+18%</b></div><div class="cx-mk-mp-chart">${chartSvg([42,46,45,51,55,58,64],'#136f5c',true)}</div><div class="cx-mk-mp-btns"><span class="y">YES ₦64</span><span class="n">NO ₦36</span></div></div><div class="cx-mk-bottom-pill"><span>10 winning shares</span><b>Pays ₦1,000</b></div></div>`
+      visual:`<div class="cx-mk-art"><div class="cx-mk-circle is-cyan"></div><div class="cx-mk-orbit" aria-hidden="true"></div><div class="cx-mk-float-ic is-em">${icon('trendingUp',18)}</div><div class="cx-mk-mini-phone is-tilted"><div class="cx-mk-mp-top"><span>LIVE ODDS</span><b class="positive">▲ +18%</b></div><div class="cx-mk-mp-chart">${chartSvg([42,46,45,51,55,58,64],'#10b981',true)}</div><div class="cx-mk-mp-btns"><span class="y">YES ₦64</span><span class="n">NO ₦36</span></div></div><div class="cx-mk-bottom-pill"><span>10 winning shares</span><b>Pays ₦1,000</b></div></div>`
     },
     {
+      badge:'PIN-LOCKED WALLET',
       title:'Secure Naira<br>Wallet &amp; PIN',
       copy:'Top up effortlessly with Paystack, verify your Nigerian bank account in seconds, and lock every action with your 4-digit PIN.',
-      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic">${icon('shield',18)}</div><div class="cx-mk-center-card is-wide"><small>AVAILABLE BALANCE</small><strong>₦24,500.00</strong><span>4-Digit Wallet PIN Active</span></div><div class="cx-mk-bottom-pill"><span>Paystack Verified</span><b>Instant Payouts</b></div></div>`
+      visual:`<div class="cx-mk-art"><div class="cx-mk-circle is-indigo"></div><div class="cx-mk-float-ic is-in">${icon('lock',18)}</div><div class="cx-mk-vcard"><div class="cx-mk-vc-top"><span>CAMPUSX WALLET</span><b>4-DIGIT PIN</b></div><div class="cx-mk-vc-bal">₦24,500.00</div><div class="cx-mk-vc-foot"><span>${icon('check',11)} Paystack</span><span>${icon('shield',11)} Bank Verified</span></div></div><div class="cx-mk-bottom-pill"><span>Instant Transfers</span><b>Zero Hidden Fees</b></div></div>`
     },
     {
+      badge:'INSTANT PAYOUTS',
       title:'Fair Rules.<br>Instant Settlement.',
       copy:'Every market shows its official result source upfront. Winning shares settle at ₦100 and voided markets refund 100%.',
-      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic is-left">${icon('check',18)}</div><div class="cx-mk-center-card is-wide"><small>OFFICIAL RESULT</small><strong>₦100 / share</strong><span>Credited directly to wallet</span></div><div class="cx-mk-bottom-pill"><span>Void Protection</span><b>100% Refunded</b></div></div>`
+      visual:`<div class="cx-mk-art"><div class="cx-mk-circle"></div><div class="cx-mk-float-ic is-em">${icon('check',18)}</div><div class="cx-mk-settle-card"><div class="cx-mk-sc-head"><span class="cx-mk-sc-badge">${icon('trophy',13)} SETTLED</span><b>₦100 / share</b></div><div class="cx-mk-sc-row ok"><span>${icon('check',13)}</span><div><b>Result Confirmed</b><small>Credited straight to wallet</small></div></div><div class="cx-mk-sc-row ref"><span>${icon('shield',13)}</span><div><b>Void Protection</b><small>100% cost refunded</small></div></div></div></div>`
     }
   ];
   const s=slides[step];
@@ -187,6 +192,7 @@ function mobileOnboardingPage(){
     <div class="cx-mob-ob-stage">
       <div class="cx-mob-ob-visual">${s.visual}</div>
       <div class="cx-mob-ob-copy">
+        <span class="cx-mk-badge">${s.badge}</span>
         <h1>${s.title}</h1>
         <p>${s.copy}</p>
       </div>
