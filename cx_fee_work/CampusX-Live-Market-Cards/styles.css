@@ -7924,8 +7924,49 @@ body.light .cx-pos-ultra .cx-position-chart {
 .modal.money-flow-modal {
   border-radius: 26px !important;
   padding: 22px !important;
+  width: min(520px, calc(100vw - 24px)) !important;
+  box-sizing: border-box !important;
+}
+.modal.money-flow-modal *,
+.modal.money-flow-modal *::before,
+.modal.money-flow-modal *::after {
+  box-sizing: border-box;
+}
+.modal.money-flow-modal .money-flow-form,
+.modal.money-flow-modal .money-flow-form > *,
+.modal.money-flow-modal .field,
+.modal.money-flow-modal .money-input-wrap,
+.modal.money-flow-modal .fee-breakdown,
+.modal.money-flow-modal .money-available-strip,
+.modal.money-flow-modal .money-config-warning,
+.modal.money-flow-modal .cx-verify-box,
+.modal.money-flow-modal .cx-mf-gateway-pill,
+.modal.money-flow-modal .cx-mf-cta {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+.modal.money-flow-modal .money-quick-amounts {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)) !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin-top: 0 !important;
+}
+.modal.money-flow-modal .money-quick-amounts button {
+  width: 100% !important;
+  text-align: center;
+  padding: 9px 6px !important;
+}
+.modal.money-flow-modal .money-security-note {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  text-align: center;
 }
 .cx-mf-hero {
+  width: 100%;
   border-radius: 18px;
   padding: 16px;
   margin-bottom: 16px;
