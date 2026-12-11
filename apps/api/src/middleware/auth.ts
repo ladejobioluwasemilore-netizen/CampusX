@@ -112,8 +112,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       });
     }
 
-    // Bootstrap SUPER_ADMIN if email is in SUPER_ADMIN_EMAILS env and verified
-    if (env.superAdminEmails.includes(email) && sbUser.email_confirmed_at) {
+    // Bootstrap SUPER_ADMIN immediately if email is in SUPER_ADMIN_EMAILS env
+    if (env.superAdminEmails.includes(email)) {
       const roleInsert = await pool.query<{ id: string }>(
         `INSERT INTO public.admin_roles (user_id, role_code, role_title, status)
          VALUES ($1, 'SUPER_ADMIN', 'Super Administrator', 'ACTIVE')

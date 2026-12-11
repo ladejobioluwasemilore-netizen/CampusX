@@ -9,7 +9,7 @@
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
+    auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true, flowType: 'implicit' }
   }) : null;
 
   let welcomeTriggeredForSession = false;
@@ -248,7 +248,7 @@
     try {
       const res = await apiCall('/api/markets', { method: 'GET' });
       const list = Array.isArray(res?.markets) ? res.markets : [];
-      if (!list.length || typeof markets === 'undefined') return;
+      if (typeof markets === 'undefined') return;
       const mapped = list.map(mapBackendMarket);
       const nextSig = JSON.stringify(mapped.map(m => [m.id, m.title, m.description, m.rules, m.source, m.category, m.college, m.closeDate, m.status, m.resolution, m.resolvedAt, m.volume, m.outcomes.map(o => [o.name, o.price])]));
       if (nextSig === lastMarketsSig) return;
@@ -452,6 +452,7 @@
           priceImpactBps: Number(bp.price_impact_bps || 0),
           roiPct: Number(bp.roi_pct || 0),
           potentialPayout: Number(bp.potential_settlement_kobo || 0) / 100,
+          settled: ['Won', 'Lost', 'Voided'].includes(mappedStatus),
           ...(selStatus ? { status: selStatus } : {})
         };
         const groupKey = bp.ticket_group ? `grp:${bp.ticket_group}` : bp.id;
@@ -1166,8 +1167,8 @@
               lastMarketsSig = '';
               syncMarketsFromBackend();
               syncLeaderboardFromBackend();
-              syncWalletFromBackend();
-              syncPortfolioFromBackend();
+              syncWalletFromBackend(null, true);
+              syncPortfolioFromBackend(null, true);
               syncNotificationsFromBackend();
               if (typeof currentUser !== 'undefined' && currentUser?.adminAccess) syncAdminUsersFromBackend();
             } else if (ev === 'WITHDRAWAL_SETTINGS_UPDATED') {
@@ -2996,6 +2997,8 @@
   }
 
   window.__cxPullRefreshSync = async function () {
+    lastMarketsSig = '';
+    lastWalletSig = '';
     const token = await getToken().catch(() => null);
     await Promise.allSettled([
       syncMarketsFromBackend(),
@@ -3004,6 +3007,7 @@
       token ? syncNotificationsFromBackend(token) : Promise.resolve(),
       token && typeof currentUser !== 'undefined' && currentUser?.adminAccess ? syncAdminUsersFromBackend(token) : Promise.resolve(),
     ]);
+    if (typeof render === 'function') render();
   };
 
   window.addEventListener('DOMContentLoaded', async function () {
@@ -3066,10 +3070,15 @@
       history.replaceState(null, '', window.location.pathname);
     }
 
+    const pkceCode = urlParams.get('code');
+    const hashAccess = hashParams.get('access_token');
+    const hashRefresh = hashParams.get('refresh_token');
+    const isAuthCallback = Boolean(tokenHash || pkceCode || hashAccess);
+
     let { data } = await sb.auth.getSession();
     const CX_SESSION_EPOCH = '2026-12-10-onboarding-reset-1';
     try {
-      if (localStorage.getItem('cx_session_epoch_v1') !== CX_SESSION_EPOCH) {
+      if (!isAuthCallback && localStorage.getItem('cx_session_epoch_v1') !== CX_SESSION_EPOCH) {
         localStorage.setItem('cx_session_epoch_v1', CX_SESSION_EPOCH);
         const sessEmail = String(data?.session?.user?.email || (typeof currentUser !== 'undefined' && currentUser?.email) || '').trim().toLowerCase();
         if (sessEmail !== 'progjossytech@gmail.com') {
@@ -3086,16 +3095,20 @@
           } catch {}
           if (typeof state !== 'undefined') state.page = 'landing';
         }
+      } else if (isAuthCallback) {
+        localStorage.setItem('cx_session_epoch_v1', CX_SESSION_EPOCH);
       }
     } catch {}
-    const pkceCode = urlParams.get('code');
     if (!data?.session && pkceCode) {
       const { data: exData, error: exErr } = await sb.auth.exchangeCodeForSession(pkceCode);
-      if (exErr) showMsg(exErr.message || 'Could not complete sign-in link. Please try signing in again.');
-      else if (exData?.session) data = { session: exData.session };
+      if (exErr) {
+        showMsg('Your email is confirmed! Please sign in with your email and password.');
+        if (typeof state !== 'undefined') { state.page = 'login'; if (typeof render === 'function') render(); }
+      } else if (exData?.session) {
+        data = { session: exData.session };
+      }
+      history.replaceState(null, '', window.location.pathname);
     }
-    const hashAccess = hashParams.get('access_token');
-    const hashRefresh = hashParams.get('refresh_token');
     if (!data?.session && hashAccess && hashRefresh) {
       const { data: setData } = await sb.auth.setSession({ access_token: hashAccess, refresh_token: hashRefresh }).catch(() => ({ data: null }));
       if (setData?.session) data = { session: setData.session };

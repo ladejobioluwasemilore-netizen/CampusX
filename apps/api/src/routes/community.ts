@@ -417,10 +417,10 @@ communityRouter.post('/referrals/claim', requireAuth, asyncHandler(async (req, r
     return;
   }
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawCode);
-  const refUser = await pool.query<{ id: string }>(
+  const refUser = await pool.query<{ id: string; username: string | null }>(
     isUuid
-      ? `SELECT id FROM public.profiles WHERE (id = $1 OR lower(username) = $2) AND id <> $3 LIMIT 1`
-      : `SELECT id FROM public.profiles WHERE lower(username) = $1 AND id <> $2 LIMIT 1`,
+      ? `SELECT id, username FROM public.profiles WHERE (id = $1 OR lower(username) = $2) AND id <> $3 LIMIT 1`
+      : `SELECT id, username FROM public.profiles WHERE lower(username) = $1 AND id <> $2 LIMIT 1`,
     isUuid ? [rawCode, code, req.user!.id] : [code, req.user!.id]
   );
   if (!refUser.rowCount) {
@@ -428,15 +428,73 @@ communityRouter.post('/referrals/claim', requireAuth, asyncHandler(async (req, r
     return;
   }
   const referrerId = refUser.rows[0].id;
-  await pool.query(
-    `INSERT INTO public.referrals (referrer_id, referred_user_id, status)
-     VALUES ($1, $2, 'PENDING')
-     ON CONFLICT (referred_user_id) DO NOTHING`,
-    [referrerId, req.user!.id]
-  );
-  await pool.query(
-    `UPDATE public.profiles SET referred_by = COALESCE(referred_by, $1) WHERE id = $2`,
-    [referrerId, req.user!.id]
-  ).catch(() => {});
-  res.json({ ok: true, status: 'PENDING' });
+  const rewardKobo = 20000; // ₦200 non-withdrawable trading points for both referrer & referred user
+  const client = await pool.connect();
+  let newlyAwarded = false;
+  try {
+    await client.query('BEGIN');
+    const ins = await client.query<{ id: string }>(
+      `INSERT INTO public.referrals (referrer_id, referred_user_id, status, reward_kobo, qualified_at)
+       VALUES ($1, $2, 'REWARDED', $3, now())
+       ON CONFLICT (referred_user_id) DO NOTHING
+       RETURNING id`,
+      [referrerId, req.user!.id, rewardKobo]
+    );
+    if (ins.rowCount) {
+      newlyAwarded = true;
+      const refId = ins.rows[0].id;
+      const { postLedgerEntry } = await import('../services/ledger.js');
+      // Credit ₦200 trading points to referrer
+      await postLedgerEntry({
+        client,
+        userId: referrerId,
+        entryType: 'ADMIN_ADJUSTMENT',
+        direction: 'CREDIT',
+        amountKobo: rewardKobo,
+        reference: `ref:${refId}:referrer`,
+        idempotencyKey: `ref_instant_referrer:${refId}`,
+        metadata: { referralBonus: true, referredUserId: req.user!.id },
+      });
+      await client.query(
+        `UPDATE public.wallets SET referral_points_kobo = COALESCE(referral_points_kobo, 0) + $1 WHERE user_id = $2`,
+        [rewardKobo, referrerId]
+      );
+      await client.query(
+        `INSERT INTO public.notifications (user_id, title, message, type)
+         VALUES ($1, 'Referral Bonus: ₦200', 'A friend signed up with your referral code! ₦200 trading points have been added to your wallet.', 'SYSTEM')`,
+        [referrerId]
+      );
+      // Credit ₦200 trading points to referred user
+      await postLedgerEntry({
+        client,
+        userId: req.user!.id,
+        entryType: 'ADMIN_ADJUSTMENT',
+        direction: 'CREDIT',
+        amountKobo: rewardKobo,
+        reference: `ref:${refId}:referred`,
+        idempotencyKey: `ref_instant_referred:${refId}`,
+        metadata: { referralBonus: true, referrerId },
+      });
+      await client.query(
+        `UPDATE public.wallets SET referral_points_kobo = COALESCE(referral_points_kobo, 0) + $1 WHERE user_id = $2`,
+        [rewardKobo, req.user!.id]
+      );
+      await client.query(
+        `INSERT INTO public.notifications (user_id, title, message, type)
+         VALUES ($1, 'Welcome Referral Bonus: ₦200', 'You received ₦200 trading points in your wallet from your referral code!', 'SYSTEM')`,
+        [req.user!.id]
+      );
+    }
+    await client.query(
+      `UPDATE public.profiles SET referred_by = COALESCE(referred_by, $1) WHERE id = $2`,
+      [referrerId, req.user!.id]
+    ).catch(() => {});
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  res.json({ ok: true, status: 'REWARDED', rewardKobo: newlyAwarded ? rewardKobo : 0 });
 }));

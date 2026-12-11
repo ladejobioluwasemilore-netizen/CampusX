@@ -260,40 +260,7 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
         [userId, marketId, outcomeId, nextShares, nextCost, avgEntry, nextShares === 0 ? 'CLOSED' : 'OPEN', ticketGroup ?? null, referralUsedKobo]
       );
 
-      // Award ₦100 (10,000 kobo) non-withdrawable referral points to referrer on user's first BUY trade
-      if (side === 'BUY') {
-        const pendingRef = await client.query<{ id: string; referrer_id: string }>(
-          `SELECT id, referrer_id FROM public.referrals WHERE referred_user_id = $1 AND status = 'PENDING' FOR UPDATE`,
-          [userId]
-        );
-        if (pendingRef.rowCount) {
-          const refRow = pendingRef.rows[0];
-          const rewardKobo = 10000;
-          await client.query(
-            `UPDATE public.referrals SET status = 'REWARDED', reward_kobo = $1, qualified_at = now() WHERE id = $2`,
-            [rewardKobo, refRow.id]
-          );
-          await postLedgerEntry({
-            client,
-            userId: refRow.referrer_id,
-            entryType: 'ADMIN_ADJUSTMENT',
-            direction: 'CREDIT',
-            amountKobo: rewardKobo,
-            reference: `ref:${refRow.id}`,
-            idempotencyKey: `ref_bonus:${refRow.id}`,
-            metadata: { referralBonus: true, referredUserId: userId, tradeId },
-          });
-          await client.query(
-            `UPDATE public.wallets SET referral_points_kobo = COALESCE(referral_points_kobo, 0) + $1 WHERE user_id = $2`,
-            [rewardKobo, refRow.referrer_id]
-          );
-          await client.query(
-            `INSERT INTO public.notifications (user_id, title, message, type)
-             VALUES ($1, 'Referral Bonus Earned: ₦100', 'Your referred friend just placed their first trade! ₦100 trading points have been added to your wallet.', 'SYSTEM')`,
-            [refRow.referrer_id]
-          );
-        }
-      }
+      // Referral bonus (₦200 each) is now awarded immediately on referral claim/signup.
 
       // Update outcome quantities, market_prices, and price history
       const updatedPricesPayload: Array<{ outcomeId: string; code: string; price: number; decimalOdds: number }> = [];
