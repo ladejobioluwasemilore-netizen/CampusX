@@ -522,7 +522,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       }
 
       const resolvedAcc = !d.accountName
-        ? await resolvePaystackBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber }).catch(() => ({ ok: false as const, accountName: undefined }))
+        ? await resolveSquadBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber }).catch(() => ({ ok: false as const, accountName: undefined }))
         : null;
       const resolvedAccountName = d.accountName || resolvedAcc?.accountName || req.user!.fullName || 'CampusX Member';
 

@@ -50,9 +50,13 @@ app.use(
   })
 );
 
-// Preserve raw body for Paystack webhook signature verification
+// Preserve raw body for Paystack / SquadCo webhook signature verification
 app.use((req, res, next) => {
-  if (req.originalUrl.startsWith('/api/wallet/webhooks/paystack') || req.originalUrl.startsWith('/api/deposits/webhooks/paystack')) {
+  if (
+    req.originalUrl.startsWith('/api/wallet/webhooks/paystack') ||
+    req.originalUrl.startsWith('/api/wallet/webhooks/squad') ||
+    req.originalUrl.startsWith('/api/deposits/webhooks/paystack')
+  ) {
     next();
   } else {
     express.json({ limit: '64kb' })(req, res, next);
