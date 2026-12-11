@@ -1800,7 +1800,10 @@ function openDebateBracketModal(){
   ];
   const findHallM=c=>markets.find(m=>m.title.toLowerCase().includes(c.id.toLowerCase())||m.title.toLowerCase().includes(c.a.toLowerCase()));
   const champM=markets.find(m=>m.title.toLowerCase().includes('which hostel hall will win'));
-  modal(`<div class="cx-market-modal-head"><div class="cx-admin-modal-icon">${icon('crown',20)}</div><div><div class="eyebrow">FUNAABSU LITERARY WEEK 2026 · BEYOND BORDERS, BEYOND BALLOTS</div><h2>Hostel Halls Debate Bracket</h2><p>Tap any Verbal Clash or the ₦95 Champion Pool to open its live prediction market.</p></div></div>
+  const advColleges=['COLCOMPS','COLFHEC','COLBIOS','COLVET','COLENG (Defending Champion)'];
+  const r2M=markets.find(m=>/collegiate debate/i.test(m.title||'')&&m.status==='Open');
+  modal(`<div class="cx-market-modal-head"><div class="cx-admin-modal-icon">${icon('crown',20)}</div><div><div class="eyebrow">FUNAABSU LITERARY WEEK 2026 · BEYOND BORDERS, BEYOND BALLOTS</div><h2>Debate Bracket &amp; Next Round</h2><p>Collegiate Round 1 results are published. Advancing colleges &amp; Hostel Halls fixtures below.</p></div></div>
+  <div class="panel" style="margin-bottom:14px"><div class="eyebrow">COLLEGIATE DEBATE · NEXT ROUND COLLEGES</div><div style="display:flex;gap:7px;flex-wrap:wrap;margin:8px 0">${advColleges.map(c=>`<span class="cx-cat-pill">${icon('trophy',12)} ${esc(c)}</span>`).join('')}</div>${r2M?`<button type="button" class="btn" style="margin-top:6px" data-market="${esc(r2M.id)}">Trade Next Round Winner ${icon('arrow',14)}</button>`:''}</div>
   <div class="cx-bracket-grid">
     <div class="cx-bracket-col">
       <div class="eyebrow">HALL FIXTURES · VERBAL CLASHES</div>

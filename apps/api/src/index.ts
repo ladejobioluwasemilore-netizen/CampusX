@@ -431,6 +431,102 @@ async function ensureSchemaReady() {
   } catch (err) {
     console.warn('Schema sync (process_pelumiadedayo08_wd_v1):', (err as Error).message);
   }
+
+  // One-time settlement of Round 1 Collegiate Debate markets & Round 2 advancing colleges update
+  try {
+    const doneDebate = await pool.query(`SELECT 1 FROM public.system_settings WHERE key = 'settle_round1_college_debates_v1' LIMIT 1`);
+    if (!doneDebate.rowCount) {
+      const { executeMarketSettlement } = await import('./services/settlement.js');
+      const { withTransaction } = await import('./db/pool.js');
+      const admRes = await pool.query<{ id: string }>(
+        `SELECT COALESCE((SELECT user_id FROM public.admin_roles WHERE role_code = 'SUPER_ADMIN' LIMIT 1), (SELECT id FROM public.profiles LIMIT 1)) AS id`
+      );
+      const approverId = admRes.rows[0]?.id;
+      if (approverId) {
+        const round1Rules: Array<{ pattern: string; action: 'RESOLVE' | 'CANCEL_VOID'; winnerCode?: 'YES' | 'NO'; note: string }> = [
+          { pattern: '%Verbal Clash 1%', action: 'RESOLVE', winnerCode: 'NO', note: 'COLVET proceeded to Round 2' },
+          { pattern: '%Verbal Clash 2%', action: 'RESOLVE', winnerCode: 'NO', note: 'COLCOMPS proceeded to Round 2' },
+          { pattern: '%Verbal Clash 3%', action: 'RESOLVE', winnerCode: 'YES', note: 'COLFHEC proceeded to Round 2' },
+          { pattern: '%Verbal Clash 4%', action: 'RESOLVE', winnerCode: 'YES', note: 'COLBIOS proceeded to Round 2' },
+          { pattern: '%Verbal Clash 5%', action: 'CANCEL_VOID', note: 'Defending champion COLENG joined Round 2' },
+        ];
+        for (const rule of round1Rules) {
+          const mRes = await pool.query<{ id: string; status: string }>(
+            `SELECT id, status FROM public.markets WHERE title ILIKE $1 AND title NOT ILIKE '%Hall Debate%' LIMIT 1`,
+            [rule.pattern]
+          );
+          const mkt = mRes.rows[0];
+          if (!mkt || mkt.status === 'RESOLVED' || mkt.status === 'CANCELLED') continue;
+          await withTransaction(async (client) => {
+            let outcomeId: string | null = null;
+            if (rule.action === 'RESOLVE' && rule.winnerCode) {
+              const oRes = await client.query<{ id: string }>(
+                `SELECT id FROM public.market_outcomes WHERE market_id = $1 AND upper(code) = $2 LIMIT 1`,
+                [mkt.id, rule.winnerCode]
+              );
+              outcomeId = oRes.rows[0]?.id ?? null;
+            }
+            await client.query(
+              `INSERT INTO public.market_resolutions (market_id, proposed_by, resolution_action, proposed_outcome_id, official_source_url, evidence_notes, status)
+               VALUES ($1, $2, $3, $4, 'FUNAABSU Literary Week 2026 — Official Round 1 Result', $5, 'PROPOSED')
+               ON CONFLICT (market_id) DO UPDATE SET resolution_action = EXCLUDED.resolution_action, proposed_outcome_id = EXCLUDED.proposed_outcome_id, evidence_notes = EXCLUDED.evidence_notes, status = 'PROPOSED'`,
+              [mkt.id, approverId, rule.action, outcomeId, rule.note]
+            );
+            await executeMarketSettlement({ client, marketId: mkt.id, approverId });
+          }).catch((e) => console.warn('[Debate Round 1 settle]', rule.pattern, (e as Error).message));
+        }
+
+        // Update / seed the Round 2 Collegiate Debate Champion market with the 5 advancing colleges
+        const round2Title = 'Which college will win the FUNAABSU Collegiate Debate (Next Round)?';
+        const existsR2 = await pool.query(`SELECT id FROM public.markets WHERE title = $1 LIMIT 1`, [round2Title]);
+        if (!existsR2.rowCount) {
+          const catRes = await pool.query<{ id: string }>(`SELECT id FROM public.categories WHERE slug IN ('academic','campus-life') LIMIT 1`);
+          if (catRes.rowCount) {
+            const b = 100;
+            const colleges = [
+              { code: 'COLENG', label: 'COLENG (Defending Champion)', p: 0.24 },
+              { code: 'COLCOMPS', label: 'COLCOMPS', p: 0.20 },
+              { code: 'COLFHEC', label: 'COLFHEC', p: 0.19 },
+              { code: 'COLBIOS', label: 'COLBIOS', p: 0.19 },
+              { code: 'COLVET', label: 'COLVET', p: 0.18 },
+            ];
+            const insM = await pool.query<{ id: string }>(
+              `INSERT INTO public.markets (title, description, category_id, category_slug, market_type, status, liquidity_b, fee_bps, settlement_value_kobo, closes_at, resolution_criteria, resolution_source, college_code, metadata)
+               VALUES ($1, $2, $3, 'academic', 'MULTI', 'OPEN', $4, 200, 10000, now() + interval '14 days', $5, 'FUNAABSU Literary Week 2026 / Literary & Debating Society', 'Inter-college', '{"round":2}'::jsonb)
+               RETURNING id`,
+              [
+                round2Title,
+                'FUNAABSU Literary Week 2026 — Collegiate Debate Next Round. Advancing colleges: COLCOMPS, COLFHEC, COLBIOS, COLVET, and defending champion COLENG.',
+                catRes.rows[0].id,
+                b,
+                'Resolves to the college officially declared winner of the FUNAABSU Collegiate Debate.',
+              ]
+            );
+            const mid = insM.rows[0].id;
+            for (let i = 0; i < colleges.length; i++) {
+              const col = colleges[i];
+              const qInit = b * Math.log(col.p);
+              const insO = await pool.query<{ id: string }>(
+                `INSERT INTO public.market_outcomes (market_id, outcome_index, code, label, initial_q, net_shares)
+                 VALUES ($1, $2, $3, $4, $5, $5) RETURNING id`,
+                [mid, i, col.code, col.label, qInit]
+              );
+              await pool.query(
+                `INSERT INTO public.market_prices (market_id, outcome_id, price, probability, decimal_odds)
+                 VALUES ($1, $2, $3, $3, $4)`,
+                [mid, insO.rows[0].id, col.p, Number((1 / col.p).toFixed(4))]
+              );
+            }
+          }
+        }
+      }
+      await pool.query(
+        `INSERT INTO public.system_settings (key, value) VALUES ('settle_round1_college_debates_v1', '{"done":true}'::jsonb) ON CONFLICT (key) DO NOTHING`
+      ).catch(() => {});
+    }
+  } catch (err) {
+    console.warn('Schema sync (settle_round1_college_debates_v1):', (err as Error).message);
+  }
 }
 
 if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
