@@ -173,7 +173,7 @@ function mobileOnboardingPage(){
     {
       badge:'03 / 05 · REAL-TIME CHARTS',
       tone:'is-cyan',
-      title:'Watch live shares move.<br>Cash out anytime.',
+      title:'Watch live shares move.<br>Sell shares anytime.',
       copy:'Track real-time probability charts as demand shifts, or sell early before a market closes.',
       visual:`<div class="cx-ob2-showcase"><div class="cx-ob2-card cx-ob2-chartcard"><div class="cx-ob2-chead"><div><small>LIVE SHARE PRICE</small><strong>₦64.00</strong></div><span class="cx-ob2-up">▲ +18%</span></div><div class="cx-ob2-svg">${chartSvg([38,42,41,47,52,50,58,64],'#34d399',true)}</div><div class="cx-ob2-cfoot"><span>Entry ₦38</span><b>10 sh → ₦1,000</b></div></div></div>`
     },
@@ -404,7 +404,7 @@ function filteredMarkets(){const qf=state.quickFilter||'';const myCol=String(cur
 function marketGrid(){const list=filteredMarkets();if(list.length)return `<div class="grid market-grid" id="marketCards">${list.map(marketCard).join('')}</div>`;if(window.__cxSyncingMarkets)return `<div class="grid market-grid" id="marketCards">${Array.from({length:6},()=>`<article class="panel market-card cx-skeleton-card" aria-hidden="true"><div class="cx-skel-line short"></div><div class="cx-skel-line title"></div><div class="cx-skel-line"></div><div class="cx-skel-pills"><div></div><div></div></div></article>`).join('')}</div>`;return `<div class="empty-state" id="marketCards"><div class="empty-icon">⌕</div><h3>No markets found</h3><p>Try another category or search term.</p><button class="btn secondary" data-action="clear-filter">Clear filters</button></div>`;}
 function overviewPage(){
  const userPositions=positions.filter(p=>p.userId===currentUser.id);
- const openPositions=userPositions.filter(p=>p.status==='Open');
+ const openPositions=userPositions.filter(p=>positionStatus(p)==='Open');
  const bal=wallet[currentUser.id]?.balance||0;
  const activeMarkets=markets.filter(m=>m.status==='Open');
  const totalCommitted=openPositions.reduce((sum,p)=>sum+(Number(p.stake)||0),0);
@@ -628,7 +628,7 @@ function walletPage(){
  const bal=wallet[currentUser.id]?.balance||0;
  const ownTx=transactions.filter(t=>t.userId===currentUser.id);
  const ownPositions=positions.filter(p=>p.userId===currentUser.id);
- const committed=ownPositions.filter(p=>p.status==='Open').reduce((n,p)=>n+Number(p.stake||0),0);
+ const committed=ownPositions.filter(p=>positionStatus(p)==='Open').reduce((n,p)=>n+Number(p.stake||0),0);
  const pending=ownTx.filter(t=>t.status==='Pending');
  const approvedIn=ownTx.filter(t=>t.type==='Deposit'&&['Approved','Completed'].includes(t.status)).reduce((n,t)=>n+Number(t.netAmount??(t.amount-(t.fee||0))),0);
  const approvedOut=ownTx.filter(t=>t.type==='Withdrawal'&&['Approved','Completed'].includes(t.status)).reduce((n,t)=>n+Number(t.amount),0);
@@ -1290,7 +1290,7 @@ function maybeShowSettledResultCards(){
  if(!currentUser||!['overview','positions','markets','wallet'].includes(state.page))return;
  if($('#modalHost .modal')||document.getElementById('cxDashTourHost'))return;
  const seen=getSeenSettlements(currentUser.id);
- const pending=positions.filter(p=>p.userId===currentUser.id&&['Won','Lost'].includes(p.status)&&!seen.has(`${p.id}:${p.status}`));
+ const pending=positions.filter(p=>{if(p.userId!==currentUser.id)return false;const st=positionStatus(p);p.status=st;return ['Won','Lost'].includes(st)&&!seen.has(`${p.id}:${st}`);});
  if(!pending.length)return;
  openMarketResultPopupCard(pending[0],pending.length-1);
 }

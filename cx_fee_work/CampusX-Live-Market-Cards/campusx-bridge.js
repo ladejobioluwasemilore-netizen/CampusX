@@ -426,14 +426,16 @@
       }
       const grouped = new Map();
       pRes.positions.forEach(bp => {
+        const mStat = String(bp.market_status || '').toUpperCase();
+        const pStat = String(bp.position_status || '').toUpperCase();
         const mappedStatus =
-          bp.market_status === 'CANCELLED' || bp.position_status === 'REFUNDED'
+          mStat === 'CANCELLED' || mStat === 'VOIDED' || pStat === 'REFUNDED' || pStat === 'VOIDED'
             ? 'Voided'
-            : bp.market_status === 'SUSPENDED'
+            : mStat === 'SUSPENDED' || mStat === 'PAUSED'
               ? 'Paused'
-              : bp.market_status === 'RESOLVED' || bp.position_status === 'SETTLED'
-                ? (bp.is_winner ? 'Won' : 'Lost')
-                : bp.position_status === 'CLOSED'
+              : mStat === 'RESOLVED' || mStat === 'SETTLED' || pStat === 'SETTLED' || pStat === 'WON' || pStat === 'LOST'
+                ? (pStat === 'WON' || bp.is_winner ? 'Won' : 'Lost')
+                : pStat === 'CLOSED'
                   ? 'Closed'
                   : 'Open';
         const selStatus = ['Won', 'Lost', 'Voided'].includes(mappedStatus) ? mappedStatus : undefined;
@@ -479,6 +481,16 @@
           entry.stake += Number(bp.total_cost_kobo || 0) / 100;
           entry.potentialReturn += Number(bp.potential_settlement_kobo || 0) / 100;
           entry.shares += Number(bp.shares || 0);
+          const sts = entry.selections.map(s => s.status || 'Open');
+          entry.status = sts.includes('Lost')
+            ? 'Lost'
+            : sts.every(x => x === 'Voided')
+              ? 'Voided'
+              : sts.every(x => x === 'Won' || x === 'Voided')
+                ? 'Won'
+                : sts.includes('Paused')
+                  ? 'Paused'
+                  : 'Open';
         }
       });
       Array.from(grouped.values()).reverse().forEach(mapped => {

@@ -9489,6 +9489,48 @@ html, body {
   }
 }
 
+/* Centered & Edge-to-Edge Won / Lost / Success Result Cards */
+.cx-success-card {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+.cx-success-card h2,
+.cx-success-card p,
+.cx-success-card .eyebrow {
+  width: 100%;
+  text-align: center;
+}
+.cx-success-details {
+  width: 100%;
+  box-sizing: border-box;
+}
+.cx-success-actions {
+  width: 100%;
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.cx-success-actions > button {
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .cx-success-row {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+  }
+  .cx-success-row strong {
+    text-align: right !important;
+  }
+}
+
+
 
 
 
