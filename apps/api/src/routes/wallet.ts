@@ -101,7 +101,7 @@ walletRouter.post('/sandbox-credit', requireAuth, checkIdempotency, asyncHandler
 // Initialize Paystack deposit (requires PAYSTACK_SECRET_KEY & PAYMENTS_MODE=live)
 walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
   const schema = z.object({
-    amountNgn: z.number().min(100).max(1_000_000),
+    amountNgn: z.number().min(200).max(1_000_000),
     callbackUrl: z.string().url(),
     walletPin: z.string().regex(/^\d{4}$/).optional(),
   });
@@ -470,7 +470,7 @@ walletRouter.get('/resolve-account', requireAuth, asyncHandler(async (req, res) 
 
 walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
   const schema = z.object({
-    amountNgn: z.number().min(500).max(1_000_000),
+    amountNgn: z.number().min(200).max(1_000_000),
     bankName: z.string().min(2).max(120),
     accountNumber: z.string().regex(/^\d{10}$/),
     accountName: z.string().min(2).max(120).optional(),

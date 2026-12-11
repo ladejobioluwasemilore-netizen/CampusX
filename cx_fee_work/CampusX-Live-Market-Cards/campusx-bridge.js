@@ -1643,7 +1643,7 @@
       if (res?.authorizationUrl) {
         window.location.href = res.authorizationUrl;
       } else {
-        throw new Error('Could not initialize Paystack checkout.');
+        throw new Error('Could not initialize SquadCo checkout.');
       }
     };
     window.__cxResolveBankAccount = async function (bankName, accountNumber) {

@@ -9608,6 +9608,22 @@ html, body {
   width: 100% !important;
   text-align: left !important;
 }
+.cx-md-icon-bar {
+  display: flex !important;
+  align-items: center;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+}
+.cx-md-icon-bar > button {
+  width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  border-radius: 10px !important;
+  display: inline-grid !important;
+  place-items: center !important;
+}
+
 
 
 
