@@ -1,6 +1,206 @@
 import crypto from 'node:crypto';
 import { env } from '../config/env.js';
 
+const SQUAD_BASE = env.PAYMENTS_MODE === 'live' ? 'https://api-d.squadco.com' : 'https://sandbox-api-d.squadco.com';
+
+/**
+ * Verify SquadCo webhook HMAC-SHA512 signature (`x-squad-encrypted-body`) against raw request body.
+ */
+export function verifySquadSignature(rawBody: Buffer | string, signatureHeader: string | undefined): boolean {
+  if (!env.SQUAD_SECRET_KEY || !signatureHeader) return false;
+  const computed = crypto
+    .createHmac('sha512', env.SQUAD_SECRET_KEY)
+    .update(rawBody)
+    .digest('hex')
+    .toLowerCase();
+  const a = Buffer.from(computed, 'utf8');
+  const b = Buffer.from(String(signatureHeader).trim().toLowerCase(), 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+/**
+ * Initialize a SquadCo hosted checkout session.
+ */
+export async function initializeSquadCheckout(params: {
+  email: string;
+  amountKobo: number;
+  reference: string;
+  callbackUrl: string;
+}): Promise<{ authorizationUrl: string; accessCode: string; reference: string }> {
+  if (!env.SQUAD_SECRET_KEY) {
+    throw new Error('SQUAD_SECRET_KEY is not configured');
+  }
+  const res = await fetch(`${SQUAD_BASE}/transaction/initiate`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.SQUAD_SECRET_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: params.email,
+      amount: params.amountKobo,
+      currency: 'NGN',
+      initiate_type: 'inline',
+      transaction_ref: params.reference,
+      callback_url: params.callbackUrl,
+    }),
+  });
+  const data = (await res.json()) as {
+    status?: number;
+    success?: boolean;
+    message?: string;
+    data?: { checkout_url?: string; transaction_ref?: string };
+  };
+  if (!res.ok || !data.success || !data.data?.checkout_url) {
+    throw new Error(data.message || 'SquadCo initialization failed');
+  }
+  return {
+    authorizationUrl: data.data.checkout_url,
+    accessCode: data.data.transaction_ref || params.reference,
+    reference: data.data.transaction_ref || params.reference,
+  };
+}
+
+/**
+ * Independently verify a SquadCo transaction before crediting wallet.
+ */
+export async function verifySquadTransaction(reference: string): Promise<{
+  verified: boolean;
+  amountKobo: number;
+  currency: string;
+  status: string;
+}> {
+  if (!env.SQUAD_SECRET_KEY) {
+    throw new Error('SQUAD_SECRET_KEY is not configured');
+  }
+  const res = await fetch(`${SQUAD_BASE}/transaction/verify/${encodeURIComponent(reference)}`, {
+    headers: { Authorization: `Bearer ${env.SQUAD_SECRET_KEY}` },
+  });
+  const data = (await res.json()) as {
+    status?: number;
+    success?: boolean;
+    data?: { transaction_status?: string; transaction_amount?: number; transaction_currency_id?: string };
+  };
+  if (!res.ok || !data.success || !data.data) {
+    return { verified: false, amountKobo: 0, currency: 'NGN', status: 'failed' };
+  }
+  const txStatus = String(data.data.transaction_status || '').toLowerCase();
+  const curr = String(data.data.transaction_currency_id || 'NGN').toUpperCase();
+  return {
+    verified: txStatus === 'success' && curr === 'NGN',
+    amountKobo: Number(data.data.transaction_amount || 0),
+    currency: curr,
+    status: txStatus || 'pending',
+  };
+}
+
+// SquadCo 6-digit NIP bank codes
+const SQUAD_BANK_CODES: Record<string, string> = {
+  'access bank': '000014',
+  'citibank nigeria': '000009',
+  'ecobank nigeria': '000010',
+  'fidelity bank': '000007',
+  'first bank of nigeria': '000016',
+  'fcmb': '000003',
+  'globus bank': '000027',
+  'gtbank': '000013',
+  'keystone bank': '000002',
+  'kuda bank': '090267',
+  'moniepoint mfb': '090405',
+  'opay': '100004',
+  'palmpay': '100033',
+  'polaris bank': '000008',
+  'providus bank': '000023',
+  'stanbic ibtc bank': '000012',
+  'standard chartered bank': '000021',
+  'sterling bank': '000001',
+  'uba': '000004',
+  'union bank': '000018',
+  'unity bank': '000011',
+  'wema bank': '000017',
+  'zenith bank': '000015',
+};
+
+export async function resolveSquadBankAccount(params: {
+  bankName: string;
+  accountNumber: string;
+}): Promise<{ ok: boolean; accountName?: string; bankCode?: string; message?: string }> {
+  if (!env.SQUAD_SECRET_KEY) {
+    return { ok: false, message: 'SQUAD_SECRET_KEY is not configured' };
+  }
+  const bankCode = SQUAD_BANK_CODES[params.bankName.trim().toLowerCase()];
+  if (!bankCode) {
+    return { ok: false, message: `Unsupported bank: ${params.bankName}` };
+  }
+  const res = await fetch(`${SQUAD_BASE}/payout/account/lookup`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.SQUAD_SECRET_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      bank_code: bankCode,
+      account_number: params.accountNumber,
+    }),
+  });
+  const data = (await res.json()) as {
+    success?: boolean;
+    message?: string;
+    data?: { account_name?: string; account_number?: string };
+  };
+  if (!res.ok || !data.success || !data.data?.account_name) {
+    return { ok: false, message: data.message || 'Could not verify bank account name' };
+  }
+  return { ok: true, accountName: data.data.account_name, bankCode };
+}
+
+export async function initiateSquadBankPayout(params: {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  netKobo: number;
+  reference: string;
+  reason: string;
+}): Promise<{ ok: boolean; transferCode?: string; status: string; message?: string }> {
+  if (!env.SQUAD_SECRET_KEY) {
+    return { ok: false, status: 'SKIPPED', message: 'SQUAD_SECRET_KEY not configured' };
+  }
+  const bankCode = SQUAD_BANK_CODES[params.bankName.trim().toLowerCase()];
+  if (!bankCode) {
+    return { ok: false, status: 'MANUAL_REQUIRED', message: `Unsupported bank code for ${params.bankName}` };
+  }
+  const res = await fetch(`${SQUAD_BASE}/payout/transfer`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.SQUAD_SECRET_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      amount: String(params.netKobo),
+      bank_code: bankCode,
+      account_number: params.accountNumber,
+      account_name: params.accountName,
+      currency_id: 'NGN',
+      remark: params.reason,
+      transaction_reference: params.reference,
+    }),
+  });
+  const data = (await res.json()) as {
+    success?: boolean;
+    message?: string;
+    data?: { transaction_reference?: string; response_code?: string };
+  };
+  if (!res.ok || !data.success) {
+    return { ok: false, status: 'TRANSFER_FAILED', message: data.message || 'SquadCo transfer initiation failed' };
+  }
+  return {
+    ok: true,
+    transferCode: data.data?.transaction_reference || params.reference,
+    status: 'pending',
+  };
+}
+
 /**
  * Verify Paystack webhook HMAC-SHA512 signature against raw request body.
  */

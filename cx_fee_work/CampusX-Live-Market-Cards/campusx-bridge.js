@@ -3113,7 +3113,7 @@
       const { data: setData } = await sb.auth.setSession({ access_token: hashAccess, refresh_token: hashRefresh }).catch(() => ({ data: null }));
       if (setData?.session) data = { session: setData.session };
     }
-    const payRef = urlParams.get('reference') || urlParams.get('trxref');
+    const payRef = urlParams.get('reference') || urlParams.get('trxref') || urlParams.get('transaction_ref');
     const verifyCheckoutDeposit = (ref, accessToken, userObj) => {
       return apiCall('/api/wallet/deposits/verify/' + encodeURIComponent(ref), { method: 'GET' }, accessToken)
         .then(res => {

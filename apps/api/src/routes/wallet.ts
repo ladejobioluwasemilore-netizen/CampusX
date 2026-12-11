@@ -10,12 +10,13 @@ import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendWalletSecurityPinEmail, sendDepositEmail, sendWithdrawalEmail } from '../services/email.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
-  initializePaystackCheckout,
-  initiatePaystackBankPayout,
-  resolvePaystackBankAccount,
+  initializeSquadCheckout,
+  initiateSquadBankPayout,
+  resolveSquadBankAccount,
   verifyFlutterwaveSignature,
   verifyPaystackSignature,
-  verifyPaystackTransaction,
+  verifySquadSignature,
+  verifySquadTransaction,
 } from '../services/payments.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -111,9 +112,9 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
   }
   await verifyUserWalletPin(req.user!.id, parsed.data.walletPin);
 
-  if (env.PAYMENTS_MODE !== 'live' || !env.PAYSTACK_SECRET_KEY) {
+  if (env.PAYMENTS_MODE !== 'live' || !env.SQUAD_SECRET_KEY) {
     res.status(503).json({
-      error: 'Real-money deposits are disabled until regulatory approval and Paystack live/test secret keys are configured. Use Sandbox Credits for testing.',
+      error: 'Real-money deposits are disabled until regulatory approval and SquadCo secret keys are configured.',
     });
     return;
   }
@@ -121,7 +122,7 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
   const amountKobo = Math.round(parsed.data.amountNgn * 100);
   const reference = `dep_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
-  const session = await initializePaystackCheckout({
+  const session = await initializeSquadCheckout({
     email: req.user!.email,
     amountKobo,
     reference,
@@ -131,7 +132,7 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
   const wRes = await pool.query<{ id: string }>(`SELECT id FROM public.wallets WHERE user_id = $1`, [req.user!.id]);
   await pool.query(
     `INSERT INTO public.deposits (user_id, wallet_id, provider, reference, amount_kobo, status, is_sandbox, provider_checkout_url)
-     VALUES ($1, $2, 'PAYSTACK', $3, $4, 'PENDING', false, $5)`,
+     VALUES ($1, $2, 'SQUAD', $3, $4, 'PENDING', false, $5)`,
     [req.user!.id, wRes.rows[0].id, reference, amountKobo, session.authorizationUrl]
   );
 
@@ -177,7 +178,7 @@ walletRouter.get('/deposits/verify/:reference', requireAuth, asyncHandler(async 
     return;
   }
 
-  const verified = await verifyPaystackTransaction(reference);
+  const verified = await verifySquadTransaction(reference);
   if (!verified.verified) {
     const psStatus = String(verified.status || 'unknown').toLowerCase();
     const isPending = ['pending', 'ongoing', 'processing', 'queued'].includes(psStatus);
@@ -229,7 +230,7 @@ walletRouter.get('/deposits/verify/:reference', requireAuth, asyncHandler(async 
       direction: 'CREDIT',
       amountKobo: verified.amountKobo,
       reference,
-      idempotencyKey: `paystack:${reference}`,
+      idempotencyKey: `squad:${reference}`,
     });
     await client.query(
       `INSERT INTO public.notifications (user_id, title, message, type)
@@ -248,7 +249,7 @@ walletRouter.get('/deposits/verify/:reference', requireAuth, asyncHandler(async 
       amountKobo: out.amountKobo,
       reference,
       balanceAfterKobo: out.balanceAfterKobo,
-      provider: 'Paystack',
+      provider: 'SquadCo',
     });
   }
   res.json({ ok: true, reference, status: 'SUCCESS', ...out });
@@ -336,7 +337,7 @@ walletRouter.post('/webhooks/paystack', express.raw({ type: 'application/json' }
   }
 
   // Independent server-side verification
-  const verified = await verifyPaystackTransaction(reference);
+  const verified = await verifySquadTransaction(reference);
   if (!verified.verified) {
     res.status(400).json({ error: 'Transaction verification failed' });
     return;
@@ -368,7 +369,74 @@ walletRouter.post('/webhooks/paystack', express.raw({ type: 'application/json' }
       direction: 'CREDIT',
       amountKobo: verified.amountKobo,
       reference,
-      idempotencyKey: `paystack:${reference}`,
+      idempotencyKey: `squad:${reference}`,
+    });
+  });
+
+  res.status(200).json({ received: true });
+}));
+
+// SquadCo signed webhook handler
+walletRouter.post('/webhooks/squad', express.raw({ type: 'application/json' }), asyncHandler(async (req, res) => {
+  const sig = (req.headers['x-squad-encrypted-body'] || req.headers['x-squad-signature']) as string | undefined;
+  const rawBody = Buffer.isBuffer(req.body)
+    ? req.body
+    : req.body && typeof req.body === 'object'
+      ? JSON.stringify(req.body)
+      : '';
+  if (!rawBody || (Buffer.isBuffer(rawBody) && rawBody.length === 0)) {
+    res.status(400).json({ error: 'Empty or non-JSON webhook payload' });
+    return;
+  }
+  if (!verifySquadSignature(rawBody, sig)) {
+    res.status(401).json({ error: 'Invalid SquadCo webhook signature' });
+    return;
+  }
+
+  const payload = Buffer.isBuffer(req.body) ? JSON.parse(req.body.toString('utf8')) : req.body;
+  const eventType = String(payload?.Event || payload?.event || '').toLowerCase();
+  const bodyData = payload?.Body || payload?.data || payload || {};
+  const reference = String(bodyData?.transaction_ref || bodyData?.reference || '');
+  const eventId = String(bodyData?.id || reference || Date.now());
+
+  if (eventType !== 'charge_successful' || !reference) {
+    res.status(200).json({ received: true });
+    return;
+  }
+
+  const verified = await verifySquadTransaction(reference);
+  if (!verified.verified) {
+    res.status(400).json({ error: 'Transaction verification failed' });
+    return;
+  }
+
+  await withTransaction(async (client) => {
+    const evtIns = await client.query(
+      `INSERT INTO public.payment_events (provider, event_type, external_event_id, reference, signature_valid, payload, processed)
+       VALUES ('SQUAD', $1, $2, $3, true, $4, true)
+       ON CONFLICT (provider, external_event_id) DO NOTHING RETURNING id`,
+      [eventType, eventId, reference, JSON.stringify(payload)]
+    );
+    if (!evtIns.rowCount) return;
+
+    const depRes = await client.query<{ id: string; user_id: string; amount_kobo: string; status: string }>(
+      `SELECT id, user_id, amount_kobo, status FROM public.deposits WHERE reference = $1 FOR UPDATE`,
+      [reference]
+    );
+    if (!depRes.rowCount || depRes.rows[0].status === 'COMPLETED') return;
+    if (Number(depRes.rows[0].amount_kobo) !== verified.amountKobo) return;
+
+    await client.query(`UPDATE public.deposits SET status = 'COMPLETED', verified_at = now(), updated_at = now() WHERE id = $1`, [
+      depRes.rows[0].id,
+    ]);
+    await postLedgerEntry({
+      client,
+      userId: depRes.rows[0].user_id,
+      entryType: 'DEPOSIT',
+      direction: 'CREDIT',
+      amountKobo: verified.amountKobo,
+      reference,
+      idempotencyKey: `squad:${reference}`,
     });
   });
 
@@ -392,7 +460,7 @@ walletRouter.get('/resolve-account', requireAuth, asyncHandler(async (req, res) 
     res.status(400).json({ error: 'Provide a valid bank name and 10-digit account number' });
     return;
   }
-  const resolved = await resolvePaystackBankAccount({ bankName, accountNumber });
+  const resolved = await resolveSquadBankAccount({ bankName, accountNumber });
   if (!resolved.ok || !resolved.accountName) {
     res.status(400).json({ error: resolved.message || 'Could not verify bank account name' });
     return;
@@ -488,7 +556,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       const isAutoActive =
         wCfg?.mode === 'AUTO' && (!wCfg.autoUntil || new Date(wCfg.autoUntil) > new Date());
       const wStatus = isAutoActive ? 'APPROVED' : 'PENDING';
-      const provider = env.PAYMENTS_MODE === 'live' ? 'PAYSTACK' : 'SANDBOX';
+      const provider = env.PAYMENTS_MODE === 'live' ? 'SQUAD' : 'SANDBOX';
       const maskedAcc = d.accountNumber.length >= 4 ? `******${d.accountNumber.slice(-4)}` : d.accountNumber;
       const accName = resolvedAccountName;
 
@@ -503,7 +571,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
 
     const body: Record<string, unknown> = { ok: true, ...result };
     if (result.status === 'APPROVED') {
-      const payout = await initiatePaystackBankPayout({
+      const payout = await initiateSquadBankPayout({
         bankName: d.bankName,
         accountNumber: d.accountNumber,
         accountName: result.accountName,
@@ -513,13 +581,13 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
       Object.assign(body, { payout });
       if (!payout.ok) {
-        console.error('[POST /wallet/withdrawals] Paystack payout failed:', payout);
+        console.error('[POST /wallet/withdrawals] SquadCo payout failed:', payout);
         await pool.query(
           `UPDATE public.withdrawals SET status = 'PENDING', rejection_reason = $1, updated_at = now() WHERE reference = $2`,
-          [payout.message || 'Paystack payout requires manual review', ref]
+          [payout.message || 'SquadCo payout requires manual review', ref]
         ).catch(() => {});
         body.status = 'PENDING';
-        body.payoutError = payout.message || 'Paystack transfer could not be completed automatically.';
+        body.payoutError = payout.message || 'SquadCo transfer could not be completed automatically.';
       }
     }
     broadcastGlobalSync('WALLET_UPDATED');

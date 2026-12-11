@@ -9,7 +9,7 @@ import { postLedgerEntry } from '../services/ledger.js';
 import { postCreatorWalletEntry } from '../services/creatorWallet.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendDepositEmail, sendWithdrawalEmail, sendSupportUpdateEmail } from '../services/email.js';
-import { initiatePaystackBankPayout, verifyPaystackTransaction } from '../services/payments.js';
+import { initiateSquadBankPayout, verifySquadTransaction } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -939,7 +939,7 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
 
   let payout: { ok: boolean; transferCode?: string; status: string; message?: string } | undefined;
   if (decision === 'APPROVE') {
-    payout = await initiatePaystackBankPayout({
+    payout = await initiateSquadBankPayout({
       bankName: updated.bank_name,
       accountNumber: updated.account_number,
       accountName: updated.account_name || 'CampusX User',
@@ -948,10 +948,10 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       reason: `CampusX withdrawal ${updated.reference}`,
     }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
     if (!payout.ok) {
-      console.error('[PATCH /admin/withdrawals/:id] Paystack payout failed:', payout);
+      console.error('[PATCH /admin/withdrawals/:id] SquadCo payout failed:', payout);
       await pool.query(
         `UPDATE public.withdrawals SET rejection_reason = $1, updated_at = now() WHERE id = $2`,
-        [payout.message || 'Paystack payout failed', withdrawalId]
+        [payout.message || 'SquadCo payout failed', withdrawalId]
       ).catch(() => {});
     }
   }
@@ -1008,7 +1008,7 @@ adminRouter.post('/deposits/:id/verify', requireAdmin('MANAGE_FINANCE'), async (
     return;
   }
 
-  const verified = await verifyPaystackTransaction(dep.reference);
+  const verified = await verifySquadTransaction(dep.reference);
   if (!verified.verified) {
     const psStatus = String(verified.status || 'unknown').toLowerCase();
     const isPending = ['pending', 'ongoing', 'processing', 'queued'].includes(psStatus);
@@ -1021,7 +1021,7 @@ adminRouter.post('/deposits/:id/verify', requireAdmin('MANAGE_FINANCE'), async (
       status: isPending ? 'PENDING' : 'FAILED',
       paystackStatus: psStatus,
       reference: dep.reference,
-      message: isPending ? 'Paystack still shows this deposit as pending.' : `Paystack status: ${psStatus}. Marked as failed.`,
+      message: isPending ? 'SquadCo still shows this deposit as pending.' : `SquadCo status: ${psStatus}. Marked as failed.`,
     });
     return;
   }
@@ -1041,7 +1041,7 @@ adminRouter.post('/deposits/:id/verify', requireAdmin('MANAGE_FINANCE'), async (
       direction: 'CREDIT',
       amountKobo: verified.amountKobo,
       reference: dep.reference,
-      idempotencyKey: `paystack:${dep.reference}`,
+      idempotencyKey: `squad:${dep.reference}`,
     });
     await client.query(
       `INSERT INTO public.notifications (user_id, title, message, type)
@@ -1651,7 +1651,7 @@ adminRouter.post('/creator-wallet/withdraw', async (req, res) => {
     const wdIns = await client.query<{ id: string }>(
       `INSERT INTO public.withdrawals
         (user_id, wallet_id, provider, reference, amount_kobo, fee_kobo, net_kobo, bank_name, account_number, account_name, status, reviewed_by, reviewed_at)
-       VALUES ($1, $2, 'PAYSTACK', $3, $4, 0, $4, $5, $6, $7, 'APPROVED', $1, now())
+       VALUES ($1, $2, 'SQUAD', $3, $4, 0, $4, $5, $6, $7, 'APPROVED', $1, now())
        RETURNING id`,
       [
         req.user!.id,
@@ -1667,7 +1667,7 @@ adminRouter.post('/creator-wallet/withdraw', async (req, res) => {
     return { withdrawalId: wdIns.rows[0].id, balanceAfterKobo };
   });
 
-  const payout = await initiatePaystackBankPayout({
+  const payout = await initiateSquadBankPayout({
     bankName: parsed.data.bankName,
     accountNumber: parsed.data.accountNumber,
     accountName: parsed.data.accountName || 'CampusX Creator',
@@ -1688,16 +1688,16 @@ adminRouter.post('/creator-wallet/withdraw', async (req, res) => {
         reference,
         userId: req.user!.id,
         idempotencyKey: `cw_wd_rel:${reference}`,
-        metadata: { reason: payout.message || 'Paystack payout failed' },
+        metadata: { reason: payout.message || 'SquadCo payout failed' },
       });
       finalBalanceKobo = rel.balanceAfterKobo;
       await client.query(
         `UPDATE public.withdrawals SET status = 'FAILED', rejection_reason = $1, updated_at = now() WHERE id = $2`,
-        [payout.message || 'Paystack payout failed', reserved.withdrawalId]
+        [payout.message || 'SquadCo payout failed', reserved.withdrawalId]
       );
     });
     res.status(502).json({
-      error: payout.message || 'Paystack payout failed; creator wallet balance was restored.',
+      error: payout.message || 'SquadCo payout failed; creator wallet balance was restored.',
       balanceAfterKobo: finalBalanceKobo,
     });
     return;

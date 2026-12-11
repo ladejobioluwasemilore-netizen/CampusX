@@ -10,6 +10,7 @@ const envSchema = z.object({
   SUPABASE_ANON_KEY: z.string().optional().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
   PAYMENTS_MODE: z.enum(['sandbox', 'live']).default('sandbox'),
+  SQUAD_SECRET_KEY: z.string().optional().default(''),
   PAYSTACK_SECRET_KEY: z.string().optional().default(''),
   FLUTTERWAVE_SECRET_KEY: z.string().optional().default(''),
   FLUTTERWAVE_WEBHOOK_HASH: z.string().optional().default(''),
