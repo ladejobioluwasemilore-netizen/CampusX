@@ -8098,14 +8098,25 @@ body.light .modal.money-flow-modal .cx-mf-cta {
 }
 /* Mobile Admin Quick Shortcuts Bar */
 .cx-admin-mobile-bar {
+  position: sticky;
+  top: 6px;
+  z-index: 25;
   display: flex;
   align-items: center;
   gap: 8px;
   overflow-x: auto;
-  padding: 6px 2px 12px;
-  margin-bottom: 12px;
+  padding: 8px 6px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: rgba(11, 27, 21, 0.86);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--cx-border);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+}
+body.light .cx-admin-mobile-bar {
+  background: rgba(247, 251, 244, 0.92);
+  border-color: #d5e6da;
 }
 .cx-admin-mobile-bar::-webkit-scrollbar {
   display: none;
