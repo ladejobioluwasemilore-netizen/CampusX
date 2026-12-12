@@ -1058,6 +1058,7 @@
       </div>
     `;
   }
+  window.__cxInjectWithdrawalCard = injectWithdrawalSettingsCard;
 
   let lastNotifSig = '';
   async function syncNotificationsFromBackend(tokenArg) {
@@ -1719,6 +1720,11 @@
         return;
       }
       let latestBalanceKobo = null;
+      let totalSharesBought = 0;
+      let totalCostKobo = 0;
+      const boughtTitles = [];
+      const boughtSelections = [];
+      const boughtSummarySels = [];
       const ticketGroup = backendPicks.length > 1
         ? 'tkt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)
         : undefined;
@@ -1729,6 +1735,7 @@
         if (!m || !o || !o.id) {
           throw new Error('Market outcome out of sync — refreshing markets...');
         }
+        const sh = Math.max(1, Math.floor(Number(p.shares) || 1));
         const res = await apiCall('/api/trades', {
           method: 'POST',
           headers: { 'Idempotency-Key': 'cx_' + Date.now() + '_' + m.id.slice(0, 6) + '_' + Math.random().toString(36).slice(2, 8) },
@@ -1736,12 +1743,25 @@
             marketId: m.id,
             outcomeId: o.id,
             side: 'BUY',
-            shares: Math.max(1, Math.floor(Number(p.shares) || 1)),
+            shares: sh,
             walletPin,
             ...(ticketGroup ? { ticketGroup } : {})
           })
         }, token);
         if (res?.trade?.balanceAfterKobo != null) latestBalanceKobo = Number(res.trade.balanceAfterKobo);
+        const trShares = Number(res?.trade?.shares || sh);
+        const trCostKobo = Number(res?.trade?.totalCostKobo || res?.trade?.costKobo || Math.round(trShares * Number(o.price || 50) * 100));
+        totalSharesBought += trShares;
+        totalCostKobo += trCostKobo;
+        boughtTitles.push(m.title);
+        boughtSelections.push(o.name || p.selection);
+        boughtSummarySels.push({
+          marketId: m.id,
+          selection: o.name || p.selection,
+          shares: trShares,
+          cost: trCostKobo / 100,
+          potentialPayout: trShares * 100,
+        });
       }
       state.slip = [];
       state.slipOpen = false;
@@ -1755,9 +1775,22 @@
         render();
         window.scrollTo(0, scrollY);
       }
-      showMsg(latestBalanceKobo != null
-        ? 'Trade confirmed · Balance: ₦' + (latestBalanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        : 'Your market share purchase has been recorded.');
+      if (typeof window.openSharesPurchasedPopupCard === 'function') {
+        window.openSharesPurchasedPopupCard({
+          marketId: backendPicks[0]?.marketId,
+          marketTitle: boughtTitles.length === 1 ? boughtTitles[0] : `${boughtTitles.length} markets combined`,
+          selection: boughtSelections.join(' + '),
+          shares: totalSharesBought,
+          invested: totalCostKobo / 100,
+          potential: totalSharesBought * 100,
+          balanceAfter: latestBalanceKobo != null ? latestBalanceKobo / 100 : null,
+          selections: boughtSummarySels,
+        });
+      } else {
+        showMsg(latestBalanceKobo != null
+          ? 'Trade confirmed · Balance: ₦' + (latestBalanceKobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+          : 'Your market share purchase has been recorded.');
+      }
       syncMarketsFromBackend();
       syncLeaderboardFromBackend();
       syncWalletFromBackend(token, true);
@@ -2650,18 +2683,33 @@
 
     const wdModeBtn = e.target.closest('[data-wd-mode]');
     if (wdModeBtn) {
+      e.preventDefault();
+      e.stopPropagation();
       const token = await getToken();
-      if (token) {
-        const mode = wdModeBtn.dataset.wdMode;
-        const dur = Number(document.getElementById('cxAutoDuration')?.value || 60);
-        apiCall('/api/admin/withdrawal-settings', {
+      if (!token) {
+        showMsg('Please sign in again to change withdrawal mode.');
+        return;
+      }
+      const mode = wdModeBtn.dataset.wdMode;
+      const dur = Number(document.getElementById('cxAutoDuration')?.value || 60);
+      const prevText = wdModeBtn.textContent;
+      wdModeBtn.disabled = true;
+      wdModeBtn.textContent = 'Updating…';
+      try {
+        const res = await apiCall('/api/admin/withdrawal-settings', {
           method: 'PUT',
           body: JSON.stringify(mode === 'AUTO' ? { mode: 'AUTO', durationMinutes: dur } : { mode: 'MANUAL' })
-        }, token).then(res => {
-          window.__cxWithdrawalSettings = res;
-          injectWithdrawalSettingsCard();
-          showMsg(mode === 'AUTO' ? `Auto-approval enabled for ${dur} minutes.` : 'Switched back to Manual withdrawal approval.');
-        }).catch(err => showMsg(err.message));
+        }, token);
+        window.__cxWithdrawalSettings = res;
+        const box = document.getElementById('cxWithdrawalModeCard');
+        if (box) box.dataset.sig = '';
+        injectWithdrawalSettingsCard();
+        showMsg(mode === 'AUTO' ? `Auto-approval enabled for ${dur} minutes.` : 'Switched back to Manual withdrawal approval.');
+      } catch (err) {
+        showMsg(err?.message || 'Could not update withdrawal approval mode.');
+      } finally {
+        wdModeBtn.disabled = false;
+        wdModeBtn.textContent = prevText;
       }
       return;
     }

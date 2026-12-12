@@ -1325,9 +1325,37 @@ function openMarketResultPopupCard(pos,remainingCount=0){
   `<div class="cx-success-row"><span>Amount invested</span><strong>${money(stake)}</strong></div>`,
   `<div class="cx-success-row"><span>${isWin?'Credited to wallet':'Result'}</span><strong>${isWin?money(amt):'Settled as Lost'}</strong></div>`
  ].join('');
- modal(`<div class="cx-success-card ${isWin?'is-success':'is-failed'}"><div class="cx-success-emblem ${isWin?'':'is-failed'}">${isWin?trophySvg:lostSvg}</div><span class="cx-tx-status-pill ${isWin?'is-success':'is-failed'}">${isWin?'Market Won':'Market Lost'}</span><div class="eyebrow">CAMPUSX · MARKET SETTLEMENT</div><h2 style="margin:0">${esc(pos.marketTitle||'Market Settled')}</h2><p style="margin:0">${isWin?'Congratulations! Your prediction was right and your payout has been credited to your wallet.':'This market settled against your selection.'}</p><div class="cx-success-amount">${isWin?'+':'−'}${money(amt)}</div><div class="cx-success-details">${rows}</div><div class="cx-success-actions"><button type="button" class="btn secondary" data-action="close-modal" data-page="positions">View Positions</button><button type="button" class="btn" id="cxResultNextBtn">${remainingCount>0?`Next (${remainingCount} more)`:'Done'}</button></div></div>`,'money-flow-modal');
+ modal(`<div class="cx-success-card ${isWin?'is-success':'is-failed'}"><div class="cx-success-emblem ${isWin?'':'is-failed'}">${isWin?trophySvg:lostSvg}</div><span class="cx-tx-status-pill ${isWin?'is-success':'is-failed'}">${isWin?'Market Won':'Market Lost'}</span><div class="eyebrow">CAMPUSX · MARKET SETTLEMENT</div><h2 style="margin:0">${esc(pos.marketTitle||'Market Settled')}</h2><p style="margin:0">${isWin?'Congratulations! Your prediction was right and your payout has been credited to your wallet.':'This market settled against your selection.'}</p><div class="cx-success-amount">${isWin?'+':'−'}${money(amt)}</div><div class="cx-success-details">${rows}</div><div class="cx-success-actions">${isWin?'<button type="button" class="btn secondary" id="cxResultSharePicBtn">📸 Share &amp; save picture</button>':''}<button type="button" class="btn secondary" data-action="close-modal" data-page="positions">View Positions</button><button type="button" class="btn" id="cxResultNextBtn">${remainingCount>0?`Next (${remainingCount} more)`:'Done'}</button></div></div>`,'money-flow-modal');
+ $('#cxResultSharePicBtn')?.addEventListener('click',()=>downloadPositionCardPng(pos));
  $('#cxResultNextBtn')?.addEventListener('click',()=>{closeModal();if(remainingCount>0)setTimeout(maybeShowSettledResultCards,120);});
 }
+function openSharesPurchasedPopupCard(summary){
+ if(!summary)return;
+ const ticketSvg='<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+ const shares=Number(summary.shares||0);
+ const invested=Number(summary.invested||0);
+ const potential=Number(summary.potential||shares*100);
+ const rows=[
+  `<div class="cx-success-row"><span>Selection</span><strong>${esc(summary.selection||'Outcome')}</strong></div>`,
+  `<div class="cx-success-row"><span>Shares bought</span><strong>${shares} share${shares===1?'':'s'}</strong></div>`,
+  `<div class="cx-success-row"><span>Amount invested</span><strong>${money(invested)}</strong></div>`,
+  `<div class="cx-success-row"><span>Potential payout</span><strong class="positive">${money(potential)}</strong></div>`,
+  summary.balanceAfter!=null?`<div class="cx-success-row"><span>Remaining balance</span><strong>${money(summary.balanceAfter)}</strong></div>`:''
+ ].join('');
+ modal(`<div class="cx-success-card is-success"><div class="cx-success-emblem">${ticketSvg}</div><span class="cx-tx-status-pill is-success">Shares Purchased</span><div class="eyebrow">CAMPUSX · TRADE CONFIRMED</div><h2 style="margin:0">${esc(summary.marketTitle||'Market Share Purchase')}</h2><p style="margin:0">Your shares are locked in and now active in your portfolio.</p><div class="cx-success-amount">${money(invested)}</div><div class="cx-success-details">${rows}</div><div class="cx-success-actions"><button type="button" class="btn secondary" id="cxBoughtSharePicBtn">📸 Save pick card</button><button type="button" class="btn secondary" data-action="close-modal" data-page="positions">View Positions</button><button type="button" class="btn" data-action="close-modal">Done</button></div></div>`,'money-flow-modal');
+ $('#cxBoughtSharePicBtn')?.addEventListener('click',()=>{
+  downloadPositionCardPng({
+   marketTitle:summary.marketTitle,
+   selection:summary.selection,
+   shares,
+   stake:invested,
+   potentialReturn:potential,
+   status:'Open',
+   selections:summary.selections||[{marketId:summary.marketId,selection:summary.selection,shares,cost:invested,potentialPayout:potential}]
+  });
+ });
+}
+window.openSharesPurchasedPopupCard=openSharesPurchasedPopupCard;
 function maybeShowSettledResultCards(){
  if(!currentUser||!['overview','positions','markets','wallet'].includes(state.page))return;
  if($('#modalHost .modal')||document.getElementById('cxDashTourHost'))return;
