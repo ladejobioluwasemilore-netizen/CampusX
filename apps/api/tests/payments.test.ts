@@ -66,6 +66,53 @@ describe('Payment Webhook Verification', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('falls back to Paystack account resolution when Squad lookup fails', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, message: 'An error 100464 occurred' }), { status: 500 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: true, data: { account_name: 'JENNY SQUAD' } }), { status: 200 })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const { resolveWithdrawalBankAccount } = await import('../src/services/payments.js');
+
+    await expect(
+      resolveWithdrawalBankAccount({ bankName: 'OPay', accountNumber: '0123456789' })
+    ).resolves.toMatchObject({
+      ok: true,
+      accountName: 'JENNY SQUAD',
+      bankCode: '999992',
+      provider: 'PAYSTACK',
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      'https://api.paystack.co/bank/resolve?account_number=0123456789&bank_code=999992',
+      expect.objectContaining({ headers: { Authorization: 'Bearer sk_test_campusx_secret_123' } })
+    );
+  });
+
+  it('returns both provider failures when no account resolver can verify the account', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: false, message: 'Squad lookup unavailable' }), { status: 502 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: false, message: 'Account not found' }), { status: 422 })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+    const { resolveWithdrawalBankAccount } = await import('../src/services/payments.js');
+
+    await expect(
+      resolveWithdrawalBankAccount({ bankName: 'OPay', accountNumber: '0123456789' })
+    ).resolves.toMatchObject({
+      ok: false,
+      message: 'Squad verification failed: Squad lookup unavailable. Paystack fallback failed: Account not found',
+    });
+  });
+
   it('submits Squad payout with merchant-suffixed reference and preserves pending state', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

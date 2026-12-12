@@ -14,7 +14,7 @@ import {
   initializeSquadCheckout,
   createSquadTransferReference,
   initiateSquadBankPayout,
-  resolveSquadBankAccount,
+  resolveWithdrawalBankAccount,
   verifyFlutterwaveSignature,
   verifyPaystackSignature,
   verifySquadSignature,
@@ -511,12 +511,18 @@ walletRouter.get('/resolve-account', requireAuth, asyncHandler(async (req, res) 
     res.status(400).json({ error: 'Provide a valid bank name and 10-digit account number' });
     return;
   }
-  const resolved = await resolveSquadBankAccount({ bankName, accountNumber });
+  const resolved = await resolveWithdrawalBankAccount({ bankName, accountNumber });
   if (!resolved.ok || !resolved.accountName) {
     res.status(422).json({ error: resolved.message || 'Could not verify bank account name' });
     return;
   }
-  res.json({ ok: true, accountName: resolved.accountName, bankCode: resolved.bankCode, accountNumber });
+  res.json({
+    ok: true,
+    accountName: resolved.accountName,
+    bankCode: resolved.bankCode,
+    accountNumber,
+    verificationProvider: resolved.provider,
+  });
 }));
 
 walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
@@ -543,7 +549,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
   }
 
   const d = parsed.data;
-  const resolvedAccount = await resolveSquadBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber });
+  const resolvedAccount = await resolveWithdrawalBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber });
   const verifiedAccountName = resolvedAccount.accountName;
   if (!resolvedAccount.ok || !verifiedAccountName) {
     res.status(422).json({ error: resolvedAccount.message || 'Could not verify bank account name' });

@@ -398,6 +398,49 @@ export async function resolvePaystackBankAccount(params: {
   return { ok: true, accountName: data.data.account_name, bankCode };
 }
 
+export async function resolveWithdrawalBankAccount(params: {
+  bankName: string;
+  accountNumber: string;
+}): Promise<{
+  ok: boolean;
+  accountName?: string;
+  bankCode?: string;
+  provider?: 'SQUAD' | 'PAYSTACK';
+  message?: string;
+}> {
+  let squadResult: Awaited<ReturnType<typeof resolveSquadBankAccount>>;
+  try {
+    squadResult = await resolveSquadBankAccount(params);
+  } catch (err) {
+    squadResult = {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Squad account lookup failed',
+    };
+  }
+  if (squadResult.ok && squadResult.accountName) {
+    return { ...squadResult, provider: 'SQUAD' };
+  }
+
+  if (!env.PAYSTACK_SECRET_KEY) return squadResult;
+
+  try {
+    const paystackResult = await resolvePaystackBankAccount(params);
+    if (paystackResult.ok && paystackResult.accountName) {
+      return { ...paystackResult, provider: 'PAYSTACK' };
+    }
+    return {
+      ok: false,
+      message: `Squad verification failed: ${squadResult.message || 'unknown provider error'}. Paystack fallback failed: ${paystackResult.message || 'could not verify account'}`,
+    };
+  } catch (err) {
+    const fallbackMessage = err instanceof Error ? err.message : 'Paystack account lookup failed';
+    return {
+      ok: false,
+      message: `Squad verification failed: ${squadResult.message || 'unknown provider error'}. Paystack fallback failed: ${fallbackMessage}`,
+    };
+  }
+}
+
 export async function initiatePaystackBankPayout(params: {
   bankName: string;
   accountNumber: string;
