@@ -398,6 +398,43 @@ walletRouter.post('/webhooks/squad', express.raw({ type: 'application/json' }), 
   const bodyData = payload?.Body || payload?.data || payload || {};
   const reference = String(bodyData?.transaction_ref || bodyData?.reference || '');
   const eventId = String(bodyData?.id || reference || Date.now());
+  const transactionType = String(bodyData?.transaction_type || '').toLowerCase();
+
+  if (
+    eventType === 'charge_successful' &&
+    transactionType === 'transfer' &&
+    String(bodyData?.transaction_status || '').toLowerCase() === 'success' &&
+    reference
+  ) {
+    await withTransaction(async (client) => {
+      const evtIns = await client.query(
+        `INSERT INTO public.payment_events (provider, event_type, external_event_id, reference, signature_valid, payload, processed)
+         VALUES ('SQUAD', $1, $2, $3, true, $4, true)
+         ON CONFLICT (provider, external_event_id) DO NOTHING RETURNING id`,
+        [eventType, `${eventType}:${eventId}`, reference, JSON.stringify(payload)]
+      );
+      if (!evtIns.rowCount) return;
+
+      const wdRes = await client.query<{ id: string; user_id: string; status: string }>(
+        `SELECT id, user_id, status FROM public.withdrawals WHERE reference = $1 FOR UPDATE`,
+        [reference]
+      );
+      if (!wdRes.rowCount || ['COMPLETED', 'REJECTED', 'FAILED'].includes(wdRes.rows[0].status)) return;
+
+      await client.query(
+        `UPDATE public.withdrawals SET status = 'COMPLETED', rejection_reason = NULL, updated_at = now() WHERE id = $1`,
+        [wdRes.rows[0].id]
+      );
+      await client.query(
+        `INSERT INTO public.notifications (user_id, title, message, type) VALUES ($1, 'Withdrawal Completed', $2, 'WITHDRAWAL')`,
+        [wdRes.rows[0].user_id, `Your withdrawal ${reference} has been sent to your bank account.`]
+      );
+    });
+    broadcastGlobalSync('WALLET_UPDATED');
+    broadcastGlobalSync('WITHDRAWAL_UPDATED');
+    res.status(200).json({ received: true });
+    return;
+  }
 
   if (eventType !== 'charge_successful' || !reference) {
     res.status(200).json({ received: true });
@@ -462,7 +499,7 @@ walletRouter.get('/resolve-account', requireAuth, asyncHandler(async (req, res) 
   }
   const resolved = await resolveSquadBankAccount({ bankName, accountNumber });
   if (!resolved.ok || !resolved.accountName) {
-    res.status(400).json({ error: resolved.message || 'Could not verify bank account name' });
+    res.status(422).json({ error: resolved.message || 'Could not verify bank account name' });
     return;
   }
   res.json({ ok: true, accountName: resolved.accountName, bankCode: resolved.bankCode, accountNumber });
@@ -492,6 +529,12 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
   }
 
   const d = parsed.data;
+  const resolvedAccount = await resolveSquadBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber });
+  const verifiedAccountName = resolvedAccount.accountName;
+  if (!resolvedAccount.ok || !verifiedAccountName) {
+    res.status(422).json({ error: resolvedAccount.message || 'Could not verify bank account name' });
+    return;
+  }
   const amountKobo = Math.round(d.amountNgn * 100);
   const feeKobo = Math.round(amountKobo * 0.08);
   const netKobo = Math.max(0, amountKobo - feeKobo);
@@ -521,10 +564,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
         );
       }
 
-      const resolvedAcc = !d.accountName
-        ? await resolveSquadBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber }).catch(() => ({ ok: false as const, accountName: undefined }))
-        : null;
-      const resolvedAccountName = d.accountName || resolvedAcc?.accountName || req.user!.fullName || 'CampusX Member';
+      const resolvedAccountName = verifiedAccountName;
 
       const ledger = await postLedgerEntry({
         client,
@@ -555,7 +595,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       }
       const isAutoActive =
         wCfg?.mode === 'AUTO' && (!wCfg.autoUntil || new Date(wCfg.autoUntil) > new Date());
-      const wStatus = isAutoActive ? 'APPROVED' : 'PENDING';
+      const wStatus = isAutoActive ? 'PROCESSING' : 'PENDING';
       const provider = env.PAYMENTS_MODE === 'live' ? 'SQUAD' : 'SANDBOX';
       const maskedAcc = d.accountNumber.length >= 4 ? `******${d.accountNumber.slice(-4)}` : d.accountNumber;
       const accName = resolvedAccountName;
@@ -570,7 +610,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
     });
 
     const body: Record<string, unknown> = { ok: true, ...result };
-    if (result.status === 'APPROVED') {
+    if (result.status === 'PROCESSING') {
       const payout = await initiateSquadBankPayout({
         bankName: d.bankName,
         accountNumber: d.accountNumber,
@@ -583,11 +623,17 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       if (!payout.ok) {
         console.error('[POST /wallet/withdrawals] SquadCo payout failed:', payout);
         await pool.query(
-          `UPDATE public.withdrawals SET status = 'PENDING', rejection_reason = $1, updated_at = now() WHERE reference = $2`,
+          `UPDATE public.withdrawals SET status = 'PENDING', rejection_reason = $1, updated_at = now() WHERE reference = $2 AND status = 'PROCESSING'`,
           [payout.message || 'SquadCo payout requires manual review', ref]
-        ).catch(() => {});
+        );
         body.status = 'PENDING';
         body.payoutError = payout.message || 'SquadCo transfer could not be completed automatically.';
+      } else {
+        await pool.query(
+          `UPDATE public.withdrawals SET status = 'APPROVED', rejection_reason = NULL, updated_at = now() WHERE reference = $1 AND status = 'PROCESSING'`,
+          [ref]
+        );
+        body.status = 'APPROVED';
       }
     }
     broadcastGlobalSync('WALLET_UPDATED');

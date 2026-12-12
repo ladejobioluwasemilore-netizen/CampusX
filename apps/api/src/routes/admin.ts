@@ -894,23 +894,11 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
     if (w.status !== 'PENDING') {
       throw Object.assign(new Error(`Withdrawal is already ${w.status}`), { status: 409 });
     }
-    const nextStatus = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+    const nextStatus = decision === 'APPROVE' ? 'PROCESSING' : 'REJECTED';
     await client.query(
       `UPDATE public.withdrawals SET status = $1, reviewed_by = $2, reviewed_at = now(), rejection_reason = $3, updated_at = now() WHERE id = $4`,
-      [nextStatus, req.user!.id, reason ?? null, w.id]
+      [nextStatus, req.user!.id, decision === 'REJECT' ? reason ?? null : null, w.id]
     );
-    if (decision === 'APPROVE' && Number(w.fee_kobo || 0) > 0) {
-      await postCreatorWalletEntry({
-        client,
-        sourceType: 'WITHDRAWAL_FEE',
-        direction: 'CREDIT',
-        amountKobo: Number(w.fee_kobo),
-        reference: w.reference,
-        userId: w.user_id,
-        idempotencyKey: `cw_wdfee:${w.id}`,
-        metadata: { withdrawalId: w.id },
-      });
-    }
     if (decision === 'REJECT') {
       await postLedgerEntry({
         client,
@@ -923,21 +911,18 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
         metadata: { reason: reason ?? 'Admin rejected withdrawal' },
       });
     }
-    await client.query(
-      `INSERT INTO public.notifications (user_id, title, message, type)
-       VALUES ($1, $2, $3, 'WITHDRAWAL')`,
-      [
-        w.user_id,
-        decision === 'APPROVE' ? 'Withdrawal Approved' : 'Withdrawal Rejected & Refunded',
-        decision === 'APPROVE'
-          ? `Your withdrawal ${w.reference} has been approved.`
-          : `Your withdrawal ${w.reference} was rejected and refunded to your wallet.`,
-      ]
-    );
+    if (decision === 'REJECT') {
+      await client.query(
+        `INSERT INTO public.notifications (user_id, title, message, type)
+         VALUES ($1, 'Withdrawal Rejected & Refunded', $2, 'WITHDRAWAL')`,
+        [w.user_id, `Your withdrawal ${w.reference} was rejected and refunded to your wallet.`]
+      );
+    }
     return w;
   });
 
   let payout: { ok: boolean; transferCode?: string; status: string; message?: string } | undefined;
+  let finalStatus: string = decision === 'REJECT' ? 'REJECTED' : 'PROCESSING';
   if (decision === 'APPROVE') {
     payout = await initiateSquadBankPayout({
       bankName: updated.bank_name,
@@ -947,12 +932,61 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       reference: updated.reference,
       reason: `CampusX withdrawal ${updated.reference}`,
     }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
-    if (!payout.ok) {
+    if (payout.ok) {
+      finalStatus = await withTransaction(async (client) => {
+        const statusRes = await client.query<{ status: string }>(
+          `UPDATE public.withdrawals
+           SET status = CASE WHEN status = 'PROCESSING' THEN 'APPROVED' ELSE status END,
+               rejection_reason = NULL, updated_at = now()
+           WHERE id = $1 AND status IN ('PROCESSING', 'APPROVED', 'COMPLETED')
+           RETURNING status`,
+          [updated.id]
+        );
+        if (!statusRes.rowCount) throw new Error('Withdrawal state changed before payout could be finalized');
+        if (Number(updated.fee_kobo || 0) > 0) {
+          await postCreatorWalletEntry({
+            client,
+            sourceType: 'WITHDRAWAL_FEE',
+            direction: 'CREDIT',
+            amountKobo: Number(updated.fee_kobo),
+            reference: updated.reference,
+            userId: updated.user_id,
+            idempotencyKey: `cw_wdfee:${updated.id}`,
+            metadata: { withdrawalId: updated.id },
+          });
+        }
+        if (statusRes.rows[0].status === 'APPROVED') {
+          await client.query(
+            `INSERT INTO public.notifications (user_id, title, message, type)
+             VALUES ($1, 'Withdrawal Approved', $2, 'WITHDRAWAL')`,
+            [updated.user_id, `Your withdrawal ${updated.reference} has been approved and sent for bank processing.`]
+          );
+        }
+        return statusRes.rows[0].status;
+      });
+    } else {
       console.error('[PATCH /admin/withdrawals/:id] SquadCo payout failed:', payout);
-      await pool.query(
-        `UPDATE public.withdrawals SET rejection_reason = $1, updated_at = now() WHERE id = $2`,
-        [payout.message || 'SquadCo payout failed', withdrawalId]
-      ).catch(() => {});
+      const pendingRes = await pool.query<{ status: string }>(
+        `UPDATE public.withdrawals
+         SET status = 'PENDING', rejection_reason = $1, updated_at = now()
+         WHERE id = $2 AND status = 'PROCESSING'
+         RETURNING status`,
+        [payout.message || 'SquadCo payout failed', updated.id]
+      );
+      if (pendingRes.rowCount) {
+        finalStatus = 'PENDING';
+        await pool.query(
+          `INSERT INTO public.notifications (user_id, title, message, type)
+           VALUES ($1, 'Withdrawal Pending Review', $2, 'WITHDRAWAL')`,
+          [updated.user_id, `We could not dispatch withdrawal ${updated.reference}. It remains pending for review.`]
+        );
+      } else {
+        const stateRes = await pool.query<{ status: string }>(
+          `SELECT status FROM public.withdrawals WHERE id = $1`,
+          [updated.id]
+        );
+        finalStatus = stateRes.rows[0]?.status || 'PROCESSING';
+      }
     }
   }
 
@@ -967,6 +1001,11 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
   });
 
   broadcastGlobalSync('WITHDRAWAL_UPDATED');
+  const emailStatus = decision === 'REJECT'
+    ? 'REJECTED'
+    : finalStatus === 'PENDING'
+      ? 'PENDING'
+      : 'APPROVED';
   pool.query<{ email: string; full_name: string }>(`SELECT email, full_name FROM public.profiles WHERE id = $1 LIMIT 1`, [updated.user_id])
     .then((u) => {
       if (u.rows[0]?.email) {
@@ -974,19 +1013,19 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
           userId: updated.user_id,
           to: u.rows[0].email,
           fullName: u.rows[0].full_name || 'Member',
-          status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+          status: emailStatus,
           amountKobo: Number(updated.amount_kobo),
           feeKobo: Number(updated.fee_kobo || 0),
           netKobo: Number(updated.net_kobo || updated.amount_kobo),
           bankName: updated.bank_name,
           accountNumber: updated.account_number,
           reference: updated.reference,
-          reason,
+          reason: decision === 'APPROVE' && !payout?.ok ? payout?.message : reason,
         });
       }
     })
     .catch(() => {});
-  res.json({ ok: true, withdrawal: { id: updated.id, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' }, payout });
+  res.json({ ok: true, withdrawal: { id: updated.id, status: finalStatus }, payout });
 });
 
 adminRouter.post('/deposits/:id/verify', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
