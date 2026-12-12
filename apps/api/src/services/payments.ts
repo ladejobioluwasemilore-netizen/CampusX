@@ -355,26 +355,37 @@ export async function verifyPaystackTransaction(reference: string): Promise<{
 const NIGERIAN_BANK_CODES: Record<string, string> = {
   'access bank': '044',
   'citibank nigeria': '023',
+  'citibank': '023',
   'ecobank nigeria': '050',
+  'ecobank': '050',
   'fidelity bank': '070',
   'first bank of nigeria': '011',
+  'first bank': '011',
+  'firstbank': '011',
   'fcmb': '214',
   'globus bank': '00103',
   'gtbank': '058',
+  'gtb': '058',
+  'guaranty trust bank': '058',
   'keystone bank': '082',
   'kuda bank': '50211',
+  'kuda': '50211',
   'moniepoint mfb': '50515',
+  'moniepoint': '50515',
   'opay': '999992',
   'palmpay': '999991',
   'polaris bank': '076',
   'providus bank': '101',
   'stanbic ibtc bank': '221',
+  'stanbic ibtc': '221',
   'standard chartered bank': '068',
   'sterling bank': '232',
   'uba': '033',
+  'united bank for africa': '033',
   'union bank': '032',
   'unity bank': '215',
   'wema bank': '035',
+  'alat by wema': '035',
   'zenith bank': '057',
 };
 
@@ -430,6 +441,29 @@ export async function resolvePaystackBankAccount(params: {
     return { ok: false, message: data.message || 'Could not verify bank account name' };
   }
   return { ok: true, accountName: data.data.account_name, bankCode };
+}
+
+/**
+ * Hybrid account name verification: prefers Paystack bank/resolve when PAYSTACK_SECRET_KEY
+ * is configured, falling back to SquadCo account lookup otherwise.
+ */
+export async function resolveBankAccountHybrid(params: {
+  bankName: string;
+  accountNumber: string;
+}): Promise<{ ok: boolean; accountName?: string; bankCode?: string; message?: string }> {
+  if (env.PAYSTACK_SECRET_KEY) {
+    const paystackRes = await resolvePaystackBankAccount(params).catch(() => ({
+      ok: false as const,
+      message: 'Paystack verification failed',
+    }));
+    if (paystackRes.ok && paystackRes.accountName) {
+      return paystackRes;
+    }
+    if (!env.SQUAD_SECRET_KEY) {
+      return paystackRes;
+    }
+  }
+  return resolveSquadBankAccount(params);
 }
 
 export async function initiatePaystackBankPayout(params: {

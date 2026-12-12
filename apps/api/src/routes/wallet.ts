@@ -12,7 +12,7 @@ import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializeSquadCheckout,
   initiateSquadBankPayout,
-  resolveSquadBankAccount,
+  resolveBankAccountHybrid,
   verifyFlutterwaveSignature,
   verifyPaystackSignature,
   verifySquadSignature,
@@ -468,7 +468,7 @@ walletRouter.get('/resolve-account', requireAuth, asyncHandler(async (req, res) 
     res.status(400).json({ error: 'Provide a valid bank name and 10-digit account number' });
     return;
   }
-  const resolved = await resolveSquadBankAccount({ bankName, accountNumber });
+  const resolved = await resolveBankAccountHybrid({ bankName, accountNumber });
   if (!resolved.ok || !resolved.accountName) {
     res.status(400).json({ error: resolved.message || 'Could not verify bank account name' });
     return;
@@ -530,7 +530,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       }
 
       const resolvedAcc = !d.accountName
-        ? await resolveSquadBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber }).catch(() => ({ ok: false as const, accountName: undefined }))
+        ? await resolveBankAccountHybrid({ bankName: d.bankName, accountNumber: d.accountNumber }).catch(() => ({ ok: false as const, accountName: undefined }))
         : null;
       const resolvedAccountName = d.accountName || resolvedAcc?.accountName || req.user!.fullName || 'CampusX Member';
 
