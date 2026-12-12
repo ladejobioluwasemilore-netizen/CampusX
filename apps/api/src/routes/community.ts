@@ -424,12 +424,26 @@ communityRouter.post('/referrals/claim', requireAuth, asyncHandler(async (req, r
     return;
   }
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawCode);
-  const refUser = await pool.query<{ id: string; username: string | null }>(
+  let ambassadorCodeUsed: string | null = null;
+  let refUser = await pool.query<{ id: string; username: string | null }>(
     isUuid
       ? `SELECT id, username FROM public.profiles WHERE (id = $1 OR lower(username) = $2) AND id <> $3 LIMIT 1`
       : `SELECT id, username FROM public.profiles WHERE lower(username) = $1 AND id <> $2 LIMIT 1`,
     isUuid ? [rawCode, code, req.user!.id] : [code, req.user!.id]
   );
+  if (!refUser.rowCount) {
+    const amb = await pool.query<{ code: string; owner_user_id: string | null }>(
+      `SELECT code, owner_user_id FROM public.ambassador_codes WHERE lower(code) = $1 AND is_active = true LIMIT 1`,
+      [code]
+    ).catch(() => ({ rowCount: 0, rows: [] as Array<{ code: string; owner_user_id: string | null }> }));
+    if (amb.rowCount && amb.rows[0].owner_user_id && amb.rows[0].owner_user_id !== req.user!.id) {
+      ambassadorCodeUsed = amb.rows[0].code;
+      refUser = await pool.query<{ id: string; username: string | null }>(
+        `SELECT id, username FROM public.profiles WHERE id = $1 LIMIT 1`,
+        [amb.rows[0].owner_user_id]
+      );
+    }
+  }
   if (!refUser.rowCount) {
     res.status(404).json({ error: 'Referrer not found for that code or user ID' });
     return;
@@ -493,8 +507,8 @@ communityRouter.post('/referrals/claim', requireAuth, asyncHandler(async (req, r
       );
     }
     await client.query(
-      `UPDATE public.profiles SET referred_by = COALESCE(referred_by, $1) WHERE id = $2`,
-      [referrerId, req.user!.id]
+      `UPDATE public.profiles SET referred_by = COALESCE(referred_by, $1), ambassador_code = COALESCE(ambassador_code, $3) WHERE id = $2`,
+      [referrerId, req.user!.id, ambassadorCodeUsed]
     ).catch(() => {});
     await client.query('COMMIT');
   } catch (err) {

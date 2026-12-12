@@ -1809,3 +1809,85 @@ adminRouter.post('/creator-wallet/withdraw', async (req, res) => {
     payout,
   });
 });
+
+// ----------------------------------------------------------------------------
+// CAMPUS AMBASSADOR CODES & REVENUE ANALYTICS
+// ----------------------------------------------------------------------------
+adminRouter.get('/ambassadors', requireAdmin('MANAGE_USERS'), async (_req, res) => {
+  const q = await pool.query(
+    `SELECT a.code, a.label, a.commission_bps, a.is_active, a.created_at,
+            p.email AS owner_email, p.full_name AS owner_name,
+            (SELECT COUNT(*)::int FROM public.profiles pr WHERE lower(COALESCE(pr.ambassador_code, '')) = lower(a.code)) AS signups_count
+     FROM public.ambassador_codes a
+     LEFT JOIN public.profiles p ON p.id = a.owner_user_id
+     ORDER BY a.created_at DESC`
+  ).catch(() => ({ rows: [] }));
+  res.json({ ambassadors: q.rows });
+});
+
+adminRouter.post('/ambassadors', requireAdmin('MANAGE_USERS'), async (req, res) => {
+  const schema = z.object({
+    code: z.string().trim().min(3).max(24).regex(/^[a-zA-Z0-9_-]+$/),
+    ownerEmail: z.string().email(),
+    label: z.string().trim().max(80).default('Campus Ambassador'),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Provide a valid alphanumeric code (3-24 chars) and owner email' });
+    return;
+  }
+  const uRes = await pool.query<{ id: string }>(`SELECT id FROM public.profiles WHERE lower(email) = $1 LIMIT 1`, [
+    parsed.data.ownerEmail.toLowerCase(),
+  ]);
+  if (!uRes.rowCount) {
+    res.status(404).json({ error: 'User account not found for that email' });
+    return;
+  }
+  const codeUpper = parsed.data.code.toUpperCase();
+  const ins = await pool.query(
+    `INSERT INTO public.ambassador_codes (code, owner_user_id, label)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (code) DO UPDATE SET owner_user_id = excluded.owner_user_id, label = excluded.label, is_active = true
+     RETURNING *`,
+    [codeUpper, uRes.rows[0].id, parsed.data.label]
+  );
+  res.status(201).json({ ok: true, ambassador: ins.rows[0] });
+});
+
+adminRouter.get('/revenue-analytics', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
+  const [totalsRes, dailyRes] = await Promise.all([
+    pool.query<{ trading_fees_kobo: string; withdrawal_fees_kobo: string; trades_count: number; payouts_count: number }>(
+      `SELECT
+         COALESCE((SELECT SUM(fee_kobo) FROM public.trades), 0)::bigint AS trading_fees_kobo,
+         COALESCE((SELECT SUM(fee_kobo) FROM public.withdrawals WHERE status = 'APPROVED'), 0)::bigint AS withdrawal_fees_kobo,
+         COALESCE((SELECT COUNT(*) FROM public.trades), 0)::int AS trades_count,
+         COALESCE((SELECT COUNT(*) FROM public.withdrawals WHERE status = 'APPROVED'), 0)::int AS payouts_count`
+    ),
+    pool.query<{ day: string; trading_fees_kobo: string; withdrawal_fees_kobo: string }>(
+      `WITH days AS (
+         SELECT generate_series(CURRENT_DATE - 13, CURRENT_DATE, interval '1 day')::date AS d
+       )
+       SELECT to_char(days.d, 'YYYY-MM-DD') AS day,
+              COALESCE((SELECT SUM(fee_kobo) FROM public.trades t WHERE t.created_at::date = days.d), 0)::bigint AS trading_fees_kobo,
+              COALESCE((SELECT SUM(fee_kobo) FROM public.withdrawals w WHERE w.status = 'APPROVED' AND w.created_at::date = days.d), 0)::bigint AS withdrawal_fees_kobo
+       FROM days
+       ORDER BY days.d ASC`
+    ),
+  ]);
+  const t = totalsRes.rows[0];
+  const tradingFeesKobo = Number(t?.trading_fees_kobo || 0);
+  const withdrawalFeesKobo = Number(t?.withdrawal_fees_kobo || 0);
+  res.json({
+    totalTradingFeesKobo: tradingFeesKobo,
+    totalWithdrawalFeesKobo: withdrawalFeesKobo,
+    totalRevenueKobo: tradingFeesKobo + withdrawalFeesKobo,
+    tradesCount: Number(t?.trades_count || 0),
+    payoutsCount: Number(t?.payouts_count || 0),
+    dailySeries: dailyRes.rows.map((r) => ({
+      day: r.day,
+      tradingFeesKobo: Number(r.trading_fees_kobo || 0),
+      withdrawalFeesKobo: Number(r.withdrawal_fees_kobo || 0),
+      totalKobo: Number(r.trading_fees_kobo || 0) + Number(r.withdrawal_fees_kobo || 0),
+    })),
+  });
+});

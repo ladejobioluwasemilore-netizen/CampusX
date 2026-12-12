@@ -66,6 +66,66 @@ export async function initializeSquadCheckout(params: {
 }
 
 /**
+ * Initialize a SquadCo Dynamic Virtual Account for instant in-app bank transfers.
+ */
+export async function initiateSquadDynamicVirtualAccount(params: {
+  email: string;
+  amountKobo: number;
+  reference: string;
+  durationSeconds?: number;
+}): Promise<{
+  ok: boolean;
+  accountNumber?: string;
+  accountName?: string;
+  bankName?: string;
+  reference?: string;
+  expiresAt?: string;
+  message?: string;
+}> {
+  if (!env.SQUAD_SECRET_KEY) {
+    return { ok: false, message: 'SQUAD_SECRET_KEY is not configured' };
+  }
+  const duration = params.durationSeconds ?? 1800;
+  const res = await fetch(`${SQUAD_BASE}/virtual-account/initiate-dynamic-virtual-account`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.SQUAD_SECRET_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      email: params.email,
+      amount: params.amountKobo,
+      duration,
+      transaction_ref: params.reference,
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    message?: string;
+    data?: {
+      account_number?: string;
+      account_name?: string;
+      bank?: string;
+      bank_name?: string;
+      transaction_ref?: string;
+      expires_at?: string;
+    };
+  };
+  if (!res.ok || !data.success || !data.data?.account_number) {
+    console.warn('[SquadCo DVA failed]', res.status, data);
+    return { ok: false, message: data.message || `Virtual account unavailable (HTTP ${res.status})` };
+  }
+  return {
+    ok: true,
+    accountNumber: data.data.account_number,
+    accountName: data.data.account_name || 'CampusX Squad Transfer',
+    bankName: data.data.bank_name || data.data.bank || 'GTBank / Squad',
+    reference: data.data.transaction_ref || params.reference,
+    expiresAt: data.data.expires_at || new Date(Date.now() + duration * 1000).toISOString(),
+  };
+}
+
+/**
  * Independently verify a SquadCo transaction before crediting wallet.
  */
 export async function verifySquadTransaction(reference: string): Promise<{

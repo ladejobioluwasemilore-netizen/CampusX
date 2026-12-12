@@ -258,7 +258,18 @@ async function ensureSchemaReady() {
     ALTER TABLE public.profiles
       ADD COLUMN IF NOT EXISTS welcome_email_sent_at timestamptz,
       ADD COLUMN IF NOT EXISTS streak_days integer NOT NULL DEFAULT 0,
-      ADD COLUMN IF NOT EXISTS last_checkin_date date;
+      ADD COLUMN IF NOT EXISTS last_checkin_date date,
+      ADD COLUMN IF NOT EXISTS ambassador_code text;
+  `);
+  await runSafe('ambassador_codes.table', `
+    CREATE TABLE IF NOT EXISTS public.ambassador_codes (
+      code text PRIMARY KEY,
+      owner_user_id uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+      label text NOT NULL DEFAULT '',
+      commission_bps integer NOT NULL DEFAULT 500,
+      is_active boolean NOT NULL DEFAULT true,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
   `);
   await runSafe('email_logs.table', `
     CREATE TABLE IF NOT EXISTS public.email_logs (

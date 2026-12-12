@@ -12,6 +12,7 @@ import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializeSquadCheckout,
   initiateSquadBankPayout,
+  initiateSquadDynamicVirtualAccount,
   resolveBankAccountHybrid,
   verifyFlutterwaveSignature,
   verifyPaystackSignature,
@@ -146,6 +147,58 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
 
   const body = { ok: true, reference, authorizationUrl: session.authorizationUrl };
   broadcastGlobalSync('WALLET_UPDATED');
+  await saveIdempotencyResponse(req, res, 201, body);
+  res.status(201).json(body);
+}));
+
+walletRouter.post('/deposits/virtual-account', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
+  const schema = z.object({
+    amountNgn: z.number().min(200).max(1_000_000),
+    walletPin: z.string().regex(/^\d{4}$/).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid virtual account deposit request' });
+    return;
+  }
+  await verifyUserWalletPin(req.user!.id, parsed.data.walletPin);
+
+  if (env.PAYMENTS_MODE !== 'live' || !env.SQUAD_SECRET_KEY) {
+    res.status(503).json({ error: 'Real-money deposits are disabled until SquadCo keys are active.' });
+    return;
+  }
+
+  const amountKobo = Math.round(parsed.data.amountNgn * 100);
+  const reference = `dva_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const dva = await initiateSquadDynamicVirtualAccount({
+    email: req.user!.email,
+    amountKobo,
+    reference,
+    durationSeconds: 1800,
+  });
+  if (!dva.ok || !dva.accountNumber) {
+    res.status(400).json({ error: dva.message || 'Dynamic virtual account unavailable' });
+    return;
+  }
+
+  const wRes = await pool.query<{ id: string }>(`SELECT id FROM public.wallets WHERE user_id = $1`, [req.user!.id]);
+  if (wRes.rowCount) {
+    await pool.query(
+      `INSERT INTO public.deposits (user_id, wallet_id, provider, reference, amount_kobo, status, is_sandbox)
+       VALUES ($1, $2, 'SQUAD', $3, $4, 'PENDING', false)`,
+      [req.user!.id, wRes.rows[0].id, reference, amountKobo]
+    );
+  }
+
+  const body = {
+    ok: true,
+    reference,
+    amountNgn: parsed.data.amountNgn,
+    accountNumber: dva.accountNumber,
+    accountName: dva.accountName,
+    bankName: dva.bankName,
+    expiresAt: dva.expiresAt,
+  };
   await saveIdempotencyResponse(req, res, 201, body);
   res.status(201).json(body);
 }));
