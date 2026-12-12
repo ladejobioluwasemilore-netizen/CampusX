@@ -75,7 +75,7 @@
       card.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div>
-            <b style="font-size:14px">🔥 Daily Streak Bonus</b>
+            <b style="font-size:14px;display:inline-flex;align-items:center;gap:6px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c.5 3.5-2 5.5-2 8.5a4 4 0 0 0 8 0c0-2.5-1.5-4.5-3-6.5"/></svg> Daily Streak Bonus</b>
             <div id="cxStreakSub" style="font-size:12px;opacity:.8">Check in daily for free trading points (₦10–₦50)</div>
           </div>
           <button type="button" class="btn" id="cxStreakClaimBtn" style="padding:8px 14px;font-size:12px">Claim daily bonus</button>
@@ -118,9 +118,9 @@
             <strong style="font-size:15px">Platform Fee Analytics &amp; Quick Tools</strong>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn secondary" data-cx-bulk="debate" style="padding:7px 11px;font-size:12px">🎙️ Launch Debate Pack</button>
-            <button type="button" class="btn secondary" data-cx-bulk="football" style="padding:7px 11px;font-size:12px">⚽ Football Pack</button>
-            <button type="button" class="btn secondary" data-cx-bulk="sug" style="padding:7px 11px;font-size:12px">🗳️ SUG Pack</button>
+            <button type="button" class="btn secondary" data-cx-bulk="debate" style="padding:7px 11px;font-size:12px">Launch Debate Pack</button>
+            <button type="button" class="btn secondary" data-cx-bulk="football" style="padding:7px 11px;font-size:12px">Football Pack</button>
+            <button type="button" class="btn secondary" data-cx-bulk="sug" style="padding:7px 11px;font-size:12px">SUG Pack</button>
           </div>
         </div>
         <div id="cxAdminRevSummary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
