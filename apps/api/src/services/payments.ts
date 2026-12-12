@@ -177,6 +177,31 @@ export async function resolveSquadBankAccount(params: {
   return { ok: true, accountName: data.data.account_name, bankCode };
 }
 
+let cachedSquadMerchantId = '';
+
+async function getSquadMerchantId(): Promise<string> {
+  if (env.SQUAD_MERCHANT_ID.trim()) return env.SQUAD_MERCHANT_ID.trim();
+  if (cachedSquadMerchantId) return cachedSquadMerchantId;
+  if (!env.SQUAD_SECRET_KEY) return '';
+  try {
+    const res = await fetch(`${SQUAD_BASE}/merchant/balance?currency_id=NGN`, {
+      headers: { Authorization: `Bearer ${env.SQUAD_SECRET_KEY}` },
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      success?: boolean;
+      data?: { merchant_id?: string };
+    };
+    const mid = String(data?.data?.merchant_id || '').trim();
+    if (mid) {
+      cachedSquadMerchantId = mid;
+      console.log('[SquadCo] Auto-detected merchant_id:', mid);
+    }
+    return mid;
+  } catch {
+    return '';
+  }
+}
+
 export async function initiateSquadBankPayout(params: {
   bankName: string;
   accountNumber: string;
@@ -192,7 +217,7 @@ export async function initiateSquadBankPayout(params: {
   if (!bankCode) {
     return { ok: false, status: 'MANUAL_REQUIRED', message: `Unsupported bank code for ${params.bankName}` };
   }
-  const merchantPrefix = env.SQUAD_MERCHANT_ID.trim();
+  const merchantPrefix = await getSquadMerchantId();
   const txRef = merchantPrefix && !params.reference.startsWith(`${merchantPrefix}_`)
     ? `${merchantPrefix}_${params.reference}`
     : params.reference;
