@@ -443,27 +443,55 @@ export async function resolvePaystackBankAccount(params: {
   return { ok: true, accountName: data.data.account_name, bankCode };
 }
 
+const resolvedAccountCache = new Map<string, { accountName: string; bankCode: string; cachedAt: number }>();
+
 /**
  * Hybrid account name verification: prefers Paystack bank/resolve when PAYSTACK_SECRET_KEY
- * is configured, falling back to SquadCo account lookup otherwise.
+ * is configured, caches successful lookups for 24h, and surfaces clear errors.
  */
 export async function resolveBankAccountHybrid(params: {
   bankName: string;
   accountNumber: string;
 }): Promise<{ ok: boolean; accountName?: string; bankCode?: string; message?: string }> {
+  const cacheKey = `${params.bankName.trim().toLowerCase()}:${params.accountNumber.trim()}`;
+  const cached = resolvedAccountCache.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < 86_400_000) {
+    return { ok: true, accountName: cached.accountName, bankCode: cached.bankCode };
+  }
+
+  let paystackErr = '';
   if (env.PAYSTACK_SECRET_KEY) {
-    const paystackRes = await resolvePaystackBankAccount(params).catch(() => ({
+    const paystackRes = await resolvePaystackBankAccount(params).catch((err: Error) => ({
       ok: false as const,
-      message: 'Paystack verification failed',
+      message: err.message || 'Paystack verification failed',
     }));
-    if (paystackRes.ok && paystackRes.accountName) {
+    if (paystackRes.ok && paystackRes.accountName && paystackRes.bankCode) {
+      resolvedAccountCache.set(cacheKey, {
+        accountName: paystackRes.accountName,
+        bankCode: paystackRes.bankCode,
+        cachedAt: Date.now(),
+      });
       return paystackRes;
     }
+    paystackErr = paystackRes.message || 'Paystack verification failed';
+    console.warn('[Paystack account lookup failed]', paystackErr);
     if (!env.SQUAD_SECRET_KEY) {
       return paystackRes;
     }
   }
-  return resolveSquadBankAccount(params);
+  const squadRes = await resolveSquadBankAccount(params);
+  if (squadRes.ok && squadRes.accountName && squadRes.bankCode) {
+    resolvedAccountCache.set(cacheKey, {
+      accountName: squadRes.accountName,
+      bankCode: squadRes.bankCode,
+      cachedAt: Date.now(),
+    });
+    return squadRes;
+  }
+  return {
+    ok: false,
+    message: paystackErr ? `${paystackErr} (fallback: ${squadRes.message || 'failed'})` : squadRes.message,
+  };
 }
 
 export async function initiatePaystackBankPayout(params: {
