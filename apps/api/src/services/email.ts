@@ -430,7 +430,7 @@ export async function sendWithdrawalEmail(params: {
   userId: string;
   to: string;
   fullName: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING' | 'APPROVED' | 'COMPLETED' | 'REJECTED';
   amountKobo: number;
   feeKobo: number;
   netKobo: number;
@@ -442,13 +442,15 @@ export async function sendWithdrawalEmail(params: {
   const safeName = escapeHtml(params.fullName || 'Member');
   const titleMap = {
     PENDING: 'Withdrawal Submitted',
-    APPROVED: 'Withdrawal Successful',
+    APPROVED: 'Withdrawal Processing',
+    COMPLETED: 'Withdrawal Successful',
     REJECTED: 'Withdrawal Rejected & Refunded',
   };
   const subject = `CampusX ${titleMap[params.status]}: ${formatNgnFromKobo(params.amountKobo)}`;
   const introMap = {
     PENDING: 'Your bank withdrawal request has been received and is queued for processing.',
-    APPROVED: 'Your withdrawal has been approved and dispatched to your bank account.',
+    APPROVED: 'Your withdrawal has been approved and submitted to the bank for processing. We will update you when the bank confirms delivery.',
+    COMPLETED: 'Squad confirmed that your withdrawal was sent to your bank account.',
     REJECTED: `Your withdrawal request could not be completed and ${formatNgnFromKobo(params.amountKobo)} has been refunded to your wallet.`,
   };
   const html = renderEmailShell(

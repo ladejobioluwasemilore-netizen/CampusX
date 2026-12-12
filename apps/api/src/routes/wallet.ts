@@ -6,13 +6,15 @@ import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
 import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
+import { postCreatorWalletEntry } from '../services/creatorWallet.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendWalletSecurityPinEmail, sendDepositEmail, sendWithdrawalEmail } from '../services/email.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializeSquadCheckout,
+  createSquadTransferReference,
   initiateSquadBankPayout,
-  resolveSquadBankAccount,
+  resolveWithdrawalBankAccount,
   verifyFlutterwaveSignature,
   verifyPaystackSignature,
   verifySquadSignature,
@@ -398,6 +400,55 @@ walletRouter.post('/webhooks/squad', express.raw({ type: 'application/json' }), 
   const bodyData = payload?.Body || payload?.data || payload || {};
   const reference = String(bodyData?.transaction_ref || bodyData?.reference || '');
   const eventId = String(bodyData?.id || reference || Date.now());
+  const transactionType = String(bodyData?.transaction_type || '').toLowerCase();
+
+  if (
+    eventType === 'charge_successful' &&
+    transactionType === 'transfer' &&
+    String(bodyData?.transaction_status || '').toLowerCase() === 'success' &&
+    reference
+  ) {
+    await withTransaction(async (client) => {
+      const evtIns = await client.query(
+        `INSERT INTO public.payment_events (provider, event_type, external_event_id, reference, signature_valid, payload, processed)
+         VALUES ('SQUAD', $1, $2, $3, true, $4, true)
+         ON CONFLICT (provider, external_event_id) DO NOTHING RETURNING id`,
+        [eventType, `${eventType}:${eventId}`, reference, JSON.stringify(payload)]
+      );
+      if (!evtIns.rowCount) return;
+
+      const wdRes = await client.query<{ id: string; user_id: string; fee_kobo: string; status: string }>(
+        `SELECT id, user_id, fee_kobo, status FROM public.withdrawals WHERE provider_reference = $1 OR reference = $1 FOR UPDATE`,
+        [reference]
+      );
+      if (!wdRes.rowCount || ['COMPLETED', 'REJECTED', 'FAILED'].includes(wdRes.rows[0].status)) return;
+
+      await client.query(
+        `UPDATE public.withdrawals SET status = 'COMPLETED', rejection_reason = NULL, updated_at = now() WHERE id = $1`,
+        [wdRes.rows[0].id]
+      );
+      if (Number(wdRes.rows[0].fee_kobo || 0) > 0) {
+        await postCreatorWalletEntry({
+          client,
+          sourceType: 'WITHDRAWAL_FEE',
+          direction: 'CREDIT',
+          amountKobo: Number(wdRes.rows[0].fee_kobo),
+          reference,
+          userId: wdRes.rows[0].user_id,
+          idempotencyKey: `cw_wdfee:${wdRes.rows[0].id}`,
+          metadata: { withdrawalId: wdRes.rows[0].id },
+        });
+      }
+      await client.query(
+        `INSERT INTO public.notifications (user_id, title, message, type) VALUES ($1, 'Withdrawal Completed', $2, 'WITHDRAWAL')`,
+        [wdRes.rows[0].user_id, `Your withdrawal ${reference} has been sent to your bank account.`]
+      );
+    });
+    broadcastGlobalSync('WALLET_UPDATED');
+    broadcastGlobalSync('WITHDRAWAL_UPDATED');
+    res.status(200).json({ received: true });
+    return;
+  }
 
   if (eventType !== 'charge_successful' || !reference) {
     res.status(200).json({ received: true });
@@ -460,12 +511,18 @@ walletRouter.get('/resolve-account', requireAuth, asyncHandler(async (req, res) 
     res.status(400).json({ error: 'Provide a valid bank name and 10-digit account number' });
     return;
   }
-  const resolved = await resolveSquadBankAccount({ bankName, accountNumber });
+  const resolved = await resolveWithdrawalBankAccount({ bankName, accountNumber });
   if (!resolved.ok || !resolved.accountName) {
-    res.status(400).json({ error: resolved.message || 'Could not verify bank account name' });
+    res.status(422).json({ error: resolved.message || 'Could not verify bank account name' });
     return;
   }
-  res.json({ ok: true, accountName: resolved.accountName, bankCode: resolved.bankCode, accountNumber });
+  res.json({
+    ok: true,
+    accountName: resolved.accountName,
+    bankCode: resolved.bankCode,
+    accountNumber,
+    verificationProvider: resolved.provider,
+  });
 }));
 
 walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(async (req, res) => {
@@ -492,6 +549,12 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
   }
 
   const d = parsed.data;
+  const resolvedAccount = await resolveWithdrawalBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber });
+  const verifiedAccountName = resolvedAccount.accountName;
+  if (!resolvedAccount.ok || !verifiedAccountName) {
+    res.status(422).json({ error: resolvedAccount.message || 'Could not verify bank account name' });
+    return;
+  }
   const amountKobo = Math.round(d.amountNgn * 100);
   const feeKobo = Math.round(amountKobo * 0.08);
   const netKobo = Math.max(0, amountKobo - feeKobo);
@@ -521,10 +584,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
         );
       }
 
-      const resolvedAcc = !d.accountName
-        ? await resolveSquadBankAccount({ bankName: d.bankName, accountNumber: d.accountNumber }).catch(() => ({ ok: false as const, accountName: undefined }))
-        : null;
-      const resolvedAccountName = d.accountName || resolvedAcc?.accountName || req.user!.fullName || 'CampusX Member';
+      const resolvedAccountName = verifiedAccountName;
 
       const ledger = await postLedgerEntry({
         client,
@@ -555,7 +615,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       }
       const isAutoActive =
         wCfg?.mode === 'AUTO' && (!wCfg.autoUntil || new Date(wCfg.autoUntil) > new Date());
-      const wStatus = isAutoActive ? 'APPROVED' : 'PENDING';
+      const wStatus = isAutoActive ? 'PROCESSING' : 'PENDING';
       const provider = env.PAYMENTS_MODE === 'live' ? 'SQUAD' : 'SANDBOX';
       const maskedAcc = d.accountNumber.length >= 4 ? `******${d.accountNumber.slice(-4)}` : d.accountNumber;
       const accName = resolvedAccountName;
@@ -570,24 +630,68 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
     });
 
     const body: Record<string, unknown> = { ok: true, ...result };
-    if (result.status === 'APPROVED') {
-      const payout = await initiateSquadBankPayout({
+    if (result.status === 'PROCESSING') {
+      const transferReference = createSquadTransferReference(result.reference);
+      if (transferReference) {
+        await pool.query(
+          `UPDATE public.withdrawals SET provider_reference = $1 WHERE reference = $2 AND status = 'PROCESSING'`,
+          [transferReference, result.reference]
+        );
+      }
+      const payout: Awaited<ReturnType<typeof initiateSquadBankPayout>> = await initiateSquadBankPayout({
         bankName: d.bankName,
         accountNumber: d.accountNumber,
         accountName: result.accountName,
         netKobo,
         reference: ref,
+        transferReference: transferReference || undefined,
         reason: `CampusX withdrawal ${ref}`,
-      }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
+      }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_UNKNOWN', message: err.message }));
       Object.assign(body, { payout });
       if (!payout.ok) {
         console.error('[POST /wallet/withdrawals] SquadCo payout failed:', payout);
-        await pool.query(
-          `UPDATE public.withdrawals SET status = 'PENDING', rejection_reason = $1, updated_at = now() WHERE reference = $2`,
-          [payout.message || 'SquadCo payout requires manual review', ref]
-        ).catch(() => {});
-        body.status = 'PENDING';
+        if (payout.status === 'TRANSFER_UNKNOWN') {
+          await pool.query(
+            `UPDATE public.withdrawals SET rejection_reason = $1, updated_at = now() WHERE reference = $2 AND status = 'PROCESSING'`,
+            [payout.message || 'SquadCo transfer status is unknown; reconcile with Squad before retrying.', ref]
+          );
+          body.status = 'PROCESSING';
+        } else {
+          await pool.query(
+            `UPDATE public.withdrawals SET status = 'PENDING', provider_reference = NULL, rejection_reason = $1, updated_at = now() WHERE reference = $2 AND status = 'PROCESSING'`,
+            [payout.message || 'SquadCo payout requires manual review', ref]
+          );
+          body.status = 'PENDING';
+        }
         body.payoutError = payout.message || 'SquadCo transfer could not be completed automatically.';
+      } else {
+        const finalStatus = await withTransaction(async (client) => {
+          const statusRes = await client.query<{ id: string; user_id: string; fee_kobo: string; status: string }>(
+            `UPDATE public.withdrawals
+             SET status = CASE WHEN status = 'COMPLETED' OR $2 = 'COMPLETED' THEN 'COMPLETED' ELSE 'PROCESSING' END,
+                 provider_reference = COALESCE($3, provider_reference),
+                 rejection_reason = NULL, updated_at = now()
+             WHERE reference = $1 AND status IN ('PROCESSING', 'COMPLETED')
+             RETURNING id, user_id, fee_kobo, status`,
+            [ref, payout.status.toUpperCase(), payout.transferCode || transferReference]
+          );
+          if (!statusRes.rowCount) throw new Error('Withdrawal state changed before payout could be finalized');
+          const withdrawal = statusRes.rows[0];
+          if (withdrawal.status === 'COMPLETED' && Number(withdrawal.fee_kobo || 0) > 0) {
+            await postCreatorWalletEntry({
+              client,
+              sourceType: 'WITHDRAWAL_FEE',
+              direction: 'CREDIT',
+              amountKobo: Number(withdrawal.fee_kobo),
+              reference: ref,
+              userId: withdrawal.user_id,
+              idempotencyKey: `cw_wdfee:${withdrawal.id}`,
+              metadata: { withdrawalId: withdrawal.id },
+            });
+          }
+          return withdrawal.status;
+        });
+        body.status = finalStatus;
       }
     }
     broadcastGlobalSync('WALLET_UPDATED');
@@ -596,7 +700,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
         userId: req.user.id,
         to: req.user.email,
         fullName: req.user.fullName || 'Member',
-        status: body.status === 'APPROVED' ? 'APPROVED' : 'PENDING',
+        status: body.status === 'COMPLETED' ? 'COMPLETED' : body.status === 'PROCESSING' ? 'APPROVED' : 'PENDING',
         amountKobo,
         feeKobo,
         netKobo,

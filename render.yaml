@@ -21,6 +21,12 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: SQUAD_SECRET_KEY
+        sync: false
+      - key: SQUAD_MERCHANT_ID
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
       - key: SUPER_ADMIN_EMAILS
         sync: false
       - key: RESEND_API_KEY

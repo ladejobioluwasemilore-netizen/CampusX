@@ -774,8 +774,10 @@
         });
         (data.withdrawals || []).forEach(w => {
           const wStat = String(w.status || 'PENDING').toUpperCase();
-          const mappedWdStatus = (wStat === 'APPROVED' || wStat === 'COMPLETED')
+          const mappedWdStatus = wStat === 'COMPLETED'
             ? 'Successful withdrawal'
+            : (wStat === 'APPROVED' || wStat === 'PROCESSING')
+              ? 'Processing withdrawal'
             : (wStat === 'REJECTED' || wStat === 'FAILED')
               ? 'Failed'
               : 'Pending';
@@ -1677,7 +1679,7 @@
           type: 'Withdrawal',
           amount: Number(payload.amountNgn || 0),
           fee: Number(res.feeKobo || 0) / 100,
-          status: res.status === 'APPROVED' && !res.payoutError ? 'Completed' : 'Pending',
+          status: res.status === 'COMPLETED' ? 'Completed' : (res.status === 'APPROVED' || res.status === 'PROCESSING') ? 'Processing withdrawal' : 'Pending',
           method: `${payload.bankName || 'Bank'}${payload.accountNumber ? ' · ' + payload.accountNumber : ''}`,
           bank: payload.bankName || '',
           accountNumber: payload.accountNumber || '',
@@ -1691,17 +1693,17 @@
       if (typeof persist === 'function') persist();
       if (typeof render === 'function') render();
       const balAfter = Number(res.balanceAfterKobo || 0) / 100;
-      const isInstantApproved = res.status === 'APPROVED' && !res.payoutError;
+      const isInstantApproved = res.status === 'COMPLETED';
       if (typeof openMoneySuccessCard === 'function') {
         openMoneySuccessCard({
           type: 'withdrawal',
           status: isInstantApproved ? 'success' : 'pending',
-          title: isInstantApproved ? 'Withdrawal Successful' : (res.payoutError ? 'Withdrawal Pending Review' : 'Withdrawal Pending'),
-          subtitle: res.payoutError || (isInstantApproved ? 'Your bank payout has been approved and sent.' : 'Your payout request is queued for admin approval.'),
+          title: isInstantApproved ? 'Withdrawal Successful' : (res.payoutError ? 'Withdrawal Pending Review' : (res.status === 'APPROVED' || res.status === 'PROCESSING' ? 'Withdrawal Processing' : 'Withdrawal Pending')),
+          subtitle: res.payoutError || (isInstantApproved ? 'Your bank confirmed receipt of the payout.' : (res.status === 'APPROVED' || res.status === 'PROCESSING' ? 'Your payout was submitted and is being processed by the bank.' : 'Your payout request is queued for admin approval.')),
           amount: Number(payload.amountNgn || 0),
           reference: res.reference || '',
           destination: `${payload.bankName || 'Bank'} · ${payload.accountNumber || ''}${res.accountName ? ' (' + res.accountName + ')' : ''}`,
-          statusLabel: isInstantApproved ? 'Successful withdrawal' : 'Pending approval',
+          statusLabel: isInstantApproved ? 'Successful withdrawal' : (res.status === 'APPROVED' || res.status === 'PROCESSING' ? 'Processing withdrawal' : 'Pending approval'),
           balanceAfter: balAfter
         });
       } else {
@@ -2487,7 +2489,7 @@
                 type: 'Withdrawal',
                 method: `${w.bank_name || 'Bank'} · ${w.account_number || ''}`,
                 amount: Number(w.amount_kobo || 0) / 100,
-                status: (wStat === 'APPROVED' || wStat === 'COMPLETED') ? 'Successful withdrawal' : (wStat === 'REJECTED' || wStat === 'FAILED' ? 'Failed' : 'Pending'),
+                status: wStat === 'COMPLETED' ? 'Successful withdrawal' : (wStat === 'APPROVED' || wStat === 'PROCESSING') ? 'Processing withdrawal' : (wStat === 'REJECTED' || wStat === 'FAILED' ? 'Failed' : 'Pending'),
                 createdAt: w.created_at
               });
             });
@@ -2683,14 +2685,14 @@
           if (typeof closeModal === 'function') closeModal();
           if (typeof transactions !== 'undefined') {
             const localTx = transactions.find(t => t.id === txIdMatch[0] || t.rawId === txIdMatch[0]);
-            if (localTx) localTx.status = decision === 'APPROVE' ? 'Successful withdrawal' : 'Failed';
+            if (localTx) localTx.status = decision === 'APPROVE' ? (res.withdrawal?.status === 'COMPLETED' ? 'Successful withdrawal' : (res.withdrawal?.status === 'APPROVED' ? 'Processing withdrawal' : 'Pending')) : 'Failed';
           }
           if (typeof render === 'function') render();
           syncAdminUsersFromBackend(token);
           syncAdminActivityFromBackend(token, true);
           syncWalletFromBackend(token, true);
           if (decision === 'APPROVE') {
-            showMsg(res?.payout?.ok ? 'Withdrawal approved — marked Successful withdrawal!' : ('Successful withdrawal · Paystack: ' + (res?.payout?.message || 'queued')));
+            showMsg(res?.payout?.ok ? 'Withdrawal approved and sent for bank processing.' : ('Payout could not be dispatched; withdrawal remains pending. ' + (res?.payout?.message || '')));
           } else {
             showMsg('Withdrawal rejected & refunded to wallet.');
           }
@@ -2717,14 +2719,14 @@
         }, token).then(res => {
           if (typeof transactions !== 'undefined') {
             const localTx = transactions.find(t => t.id === wdId || t.rawId === wdId);
-            if (localTx) localTx.status = decision === 'APPROVE' ? 'Successful withdrawal' : 'Failed';
+            if (localTx) localTx.status = decision === 'APPROVE' ? (res.withdrawal?.status === 'COMPLETED' ? 'Successful withdrawal' : (res.withdrawal?.status === 'APPROVED' ? 'Processing withdrawal' : 'Pending')) : 'Failed';
           }
           if (typeof render === 'function') render();
           syncAdminActivityFromBackend(token, true);
           syncAdminUsersFromBackend(token);
           syncWalletFromBackend(token, true);
           showMsg(decision === 'APPROVE'
-            ? (res?.payout?.ok ? 'Approved! Status updated to Successful withdrawal.' : 'Approved! Marked as Successful withdrawal.')
+            ? (res?.payout?.ok ? 'Withdrawal approved and sent for bank processing.' : ('Payout could not be dispatched; withdrawal remains pending. ' + (res?.payout?.message || '')))
             : 'Withdrawal rejected & refunded to wallet.');
         }).catch(err => {
           quickWdBtn.disabled = false;
