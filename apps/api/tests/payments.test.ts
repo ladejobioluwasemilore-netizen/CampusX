@@ -8,6 +8,7 @@ describe('Payment Webhook Verification', () => {
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_campusx_secret_123';
     process.env.FLUTTERWAVE_WEBHOOK_HASH = 'flw_test_hash_456';
     process.env.SQUAD_SECRET_KEY = 'sk_test_squad_secret_789';
+    process.env.SQUAD_MERCHANT_ID = 'merchant123';
     process.env.PAYMENTS_MODE = 'live';
   });
 
@@ -63,5 +64,104 @@ describe('Payment Webhook Verification', () => {
       message: 'Unsupported bank: Other',
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('submits Squad payout with merchant-suffixed reference and preserves pending state', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { transaction_reference: 'wd_123_attempt_merchant123', response_code: '001', response_description: 'Processing' },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { initiateSquadBankPayout } = await import('../src/services/payments.js');
+
+    await expect(
+      initiateSquadBankPayout({
+        bankName: 'GTBank',
+        accountNumber: '0123456789',
+        accountName: 'JENNY SQUAD',
+        netKobo: 18400,
+        reference: 'wd_123',
+        transferReference: 'wd_123_attempt_merchant123',
+        reason: 'CampusX withdrawal wd_123',
+      })
+    ).resolves.toEqual({
+      ok: true,
+      transferCode: 'wd_123_attempt_merchant123',
+      status: 'pending',
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api-d.squadco.com/payout/transfer',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          amount: '18400',
+          bank_code: '000013',
+          account_number: '0123456789',
+          account_name: 'JENNY SQUAD',
+          currency_id: 'NGN',
+          remark: 'CampusX withdrawal wd_123',
+          transaction_reference: 'wd_123_attempt_merchant123',
+        }),
+      })
+    );
+  });
+
+  it('reports a completed Squad payout only for a successful transfer response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { transaction_reference: 'wd_456_attempt_merchant123', response_code: '000', response_description: 'Transaction Success' },
+        }),
+        { status: 200 }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { initiateSquadBankPayout } = await import('../src/services/payments.js');
+
+    await expect(
+      initiateSquadBankPayout({
+        bankName: 'GTBank',
+        accountNumber: '0123456789',
+        accountName: 'JENNY SQUAD',
+        netKobo: 18400,
+        reference: 'wd_456',
+        transferReference: 'wd_456_attempt_merchant123',
+        reason: 'CampusX withdrawal wd_456',
+      })
+    ).resolves.toMatchObject({
+      ok: true,
+      transferCode: 'wd_456_attempt_merchant123',
+      status: 'completed',
+    });
+  });
+
+  it('keeps an ambiguous Squad server error out of completed state', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ success: false, message: 'Temporary provider error' }), { status: 500 })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { initiateSquadBankPayout } = await import('../src/services/payments.js');
+
+    await expect(
+      initiateSquadBankPayout({
+        bankName: 'GTBank',
+        accountNumber: '0123456789',
+        accountName: 'JENNY SQUAD',
+        netKobo: 18400,
+        reference: 'wd_789',
+        transferReference: 'wd_789_attempt_merchant123',
+        reason: 'CampusX withdrawal wd_789',
+      })
+    ).resolves.toMatchObject({
+      ok: false,
+      status: 'TRANSFER_UNKNOWN',
+      message: 'Temporary provider error',
+    });
   });
 });

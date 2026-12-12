@@ -202,6 +202,13 @@ async function ensureSchemaReady() {
       ADD CONSTRAINT withdrawals_provider_check
       CHECK (provider IN ('PAYSTACK', 'SQUAD', 'FLUTTERWAVE', 'BANK_TRANSFER', 'SANDBOX'));
   `);
+  await runSafe('withdrawals.squad_transfer_reference', `
+      ALTER TABLE public.withdrawals
+        ADD COLUMN IF NOT EXISTS provider_reference text;
+      CREATE UNIQUE INDEX IF NOT EXISTS withdrawals_provider_reference_key
+        ON public.withdrawals (provider_reference)
+        WHERE provider_reference IS NOT NULL;
+  `);
   await runSafe('wallets.pin_security_columns', `
     ALTER TABLE public.wallets
       ADD COLUMN IF NOT EXISTS wallet_pin_failed_attempts integer NOT NULL DEFAULT 0,

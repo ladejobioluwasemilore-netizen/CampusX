@@ -155,16 +155,27 @@ export async function resolveSquadBankAccount(params: {
   return { ok: true, accountName: data.data.account_name, bankCode };
 }
 
+export function createSquadTransferReference(reference: string): string | null {
+  const merchantId = env.SQUAD_MERCHANT_ID.trim();
+  if (!merchantId) return null;
+  return `${reference}_${crypto.randomUUID().replace(/-/g, '')}_${merchantId}`;
+}
+
 export async function initiateSquadBankPayout(params: {
   bankName: string;
   accountNumber: string;
   accountName: string;
   netKobo: number;
   reference: string;
+  transferReference?: string;
   reason: string;
 }): Promise<{ ok: boolean; transferCode?: string; status: string; message?: string }> {
   if (!env.SQUAD_SECRET_KEY) {
     return { ok: false, status: 'SKIPPED', message: 'SQUAD_SECRET_KEY not configured' };
+  }
+  const transferReference = params.transferReference || createSquadTransferReference(params.reference);
+  if (!transferReference) {
+    return { ok: false, status: 'SKIPPED', message: 'SQUAD_MERCHANT_ID not configured' };
   }
   const bankCode = SQUAD_BANK_CODES[params.bankName.trim().toLowerCase()];
   if (!bankCode) {
@@ -183,7 +194,7 @@ export async function initiateSquadBankPayout(params: {
       account_name: params.accountName,
       currency_id: 'NGN',
       remark: params.reason,
-      transaction_reference: params.reference,
+      transaction_reference: transferReference,
     }),
   });
   const data = (await res.json()) as {
@@ -191,13 +202,22 @@ export async function initiateSquadBankPayout(params: {
     message?: string;
     data?: { transaction_reference?: string; response_code?: string };
   };
-  if (!res.ok || !data.success) {
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status >= 500 ? 'TRANSFER_UNKNOWN' : 'TRANSFER_FAILED',
+      message: data.message || 'SquadCo transfer initiation failed',
+    };
+  }
+  if (!data.success) {
     return { ok: false, status: 'TRANSFER_FAILED', message: data.message || 'SquadCo transfer initiation failed' };
   }
+  const responseCode = String(data.data?.response_code || '').trim();
+  const completed = responseCode === '000';
   return {
     ok: true,
-    transferCode: data.data?.transaction_reference || params.reference,
-    status: 'pending',
+    transferCode: data.data?.transaction_reference || transferReference,
+    status: completed ? 'completed' : 'pending',
   };
 }
 

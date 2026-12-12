@@ -9,7 +9,8 @@ import { postLedgerEntry } from '../services/ledger.js';
 import { postCreatorWalletEntry } from '../services/creatorWallet.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendDepositEmail, sendWithdrawalEmail, sendSupportUpdateEmail } from '../services/email.js';
-import { initiateSquadBankPayout, verifySquadTransaction } from '../services/payments.js';
+import { env } from '../config/env.js';
+import { createSquadTransferReference, initiateSquadBankPayout, verifySquadTransaction } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -871,6 +872,10 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
   }
   const withdrawalId = String(req.params.id);
   const { decision, reason } = parsed.data;
+  if (decision === 'APPROVE' && (!env.SQUAD_SECRET_KEY || !env.SQUAD_MERCHANT_ID.trim())) {
+    res.status(503).json({ error: 'Squad payouts are not configured. Set SQUAD_SECRET_KEY and SQUAD_MERCHANT_ID.' });
+    return;
+  }
 
   const updated = await withTransaction(async (client) => {
     const wRes = await client.query<{
@@ -883,9 +888,10 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       account_number: string;
       account_name: string;
       reference: string;
+      provider_reference: string | null;
       status: string;
     }>(
-      `SELECT id, user_id, amount_kobo, fee_kobo, net_kobo, bank_name, account_number, account_name, reference, status
+      `SELECT id, user_id, amount_kobo, fee_kobo, net_kobo, bank_name, account_number, account_name, reference, provider_reference, status
        FROM public.withdrawals WHERE id::text = $1 OR reference = $1 FOR UPDATE`,
       [withdrawalId]
     );
@@ -894,10 +900,17 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
     if (w.status !== 'PENDING') {
       throw Object.assign(new Error(`Withdrawal is already ${w.status}`), { status: 409 });
     }
+    const transferReference = decision === 'APPROVE' ? createSquadTransferReference(w.reference) : null;
+    if (decision === 'APPROVE' && !transferReference) {
+      throw Object.assign(new Error('SQUAD_MERCHANT_ID not configured'), { status: 503 });
+    }
     const nextStatus = decision === 'APPROVE' ? 'PROCESSING' : 'REJECTED';
     await client.query(
-      `UPDATE public.withdrawals SET status = $1, reviewed_by = $2, reviewed_at = now(), rejection_reason = $3, updated_at = now() WHERE id = $4`,
-      [nextStatus, req.user!.id, decision === 'REJECT' ? reason ?? null : null, w.id]
+      `UPDATE public.withdrawals
+       SET status = $1, provider_reference = COALESCE($5, provider_reference),
+           reviewed_by = $2, reviewed_at = now(), rejection_reason = $3, updated_at = now()
+       WHERE id = $4`,
+      [nextStatus, req.user!.id, decision === 'REJECT' ? reason ?? null : null, w.id, transferReference]
     );
     if (decision === 'REJECT') {
       await postLedgerEntry({
@@ -918,32 +931,38 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
         [w.user_id, `Your withdrawal ${w.reference} was rejected and refunded to your wallet.`]
       );
     }
-    return w;
+    return { ...w, transferReference };
   });
 
-  let payout: { ok: boolean; transferCode?: string; status: string; message?: string } | undefined;
+  let payout: { ok: boolean; transferCode?: string; transferReference?: string; status: string; message?: string } | undefined;
   let finalStatus: string = decision === 'REJECT' ? 'REJECTED' : 'PROCESSING';
   if (decision === 'APPROVE') {
-    payout = await initiateSquadBankPayout({
+    const payoutResult: Awaited<ReturnType<typeof initiateSquadBankPayout>> = await initiateSquadBankPayout({
       bankName: updated.bank_name,
       accountNumber: updated.account_number,
       accountName: updated.account_name || 'CampusX User',
       netKobo: Number(updated.net_kobo || updated.amount_kobo),
       reference: updated.reference,
+      transferReference: updated.transferReference || undefined,
       reason: `CampusX withdrawal ${updated.reference}`,
-    }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
-    if (payout.ok) {
+    }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_UNKNOWN', message: err.message }));
+    payout = payoutResult;
+    if (payoutResult.ok) {
       finalStatus = await withTransaction(async (client) => {
         const statusRes = await client.query<{ status: string }>(
           `UPDATE public.withdrawals
-           SET status = CASE WHEN status = 'PROCESSING' THEN 'APPROVED' ELSE status END,
+           SET status = CASE
+                 WHEN status = 'COMPLETED' OR $2 = 'COMPLETED' THEN 'COMPLETED'
+                 ELSE 'PROCESSING'
+               END,
+               provider_reference = COALESCE($3, provider_reference),
                rejection_reason = NULL, updated_at = now()
            WHERE id = $1 AND status IN ('PROCESSING', 'APPROVED', 'COMPLETED')
            RETURNING status`,
-          [updated.id]
+          [updated.id, payoutResult.status.toUpperCase(), payoutResult.transferCode || updated.transferReference]
         );
         if (!statusRes.rowCount) throw new Error('Withdrawal state changed before payout could be finalized');
-        if (Number(updated.fee_kobo || 0) > 0) {
+        if (statusRes.rows[0].status === 'COMPLETED' && Number(updated.fee_kobo || 0) > 0) {
           await postCreatorWalletEntry({
             client,
             sourceType: 'WITHDRAWAL_FEE',
@@ -955,39 +974,61 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
             metadata: { withdrawalId: updated.id },
           });
         }
-        if (statusRes.rows[0].status === 'APPROVED') {
+        if (statusRes.rows[0].status === 'COMPLETED') {
           await client.query(
             `INSERT INTO public.notifications (user_id, title, message, type)
-             VALUES ($1, 'Withdrawal Approved', $2, 'WITHDRAWAL')`,
-            [updated.user_id, `Your withdrawal ${updated.reference} has been approved and sent for bank processing.`]
+             VALUES ($1, 'Withdrawal Completed', $2, 'WITHDRAWAL')`,
+            [updated.user_id, `Your withdrawal ${updated.reference} was confirmed by Squad and sent to your bank.`]
+          );
+        } else {
+          await client.query(
+            `INSERT INTO public.notifications (user_id, title, message, type)
+             VALUES ($1, 'Withdrawal Processing', $2, 'WITHDRAWAL')`,
+            [updated.user_id, `Squad accepted withdrawal ${updated.reference}; it is processing with the bank.`]
           );
         }
         return statusRes.rows[0].status;
       });
     } else {
-      console.error('[PATCH /admin/withdrawals/:id] SquadCo payout failed:', payout);
-      const pendingRes = await pool.query<{ status: string }>(
-        `UPDATE public.withdrawals
-         SET status = 'PENDING', rejection_reason = $1, updated_at = now()
-         WHERE id = $2 AND status = 'PROCESSING'
-         RETURNING status`,
-        [payout.message || 'SquadCo payout failed', updated.id]
-      );
-      if (pendingRes.rowCount) {
-        finalStatus = 'PENDING';
+      console.error('[PATCH /admin/withdrawals/:id] SquadCo payout failed:', payoutResult);
+      if (payoutResult.status === 'TRANSFER_UNKNOWN') {
+        await pool.query(
+          `UPDATE public.withdrawals SET rejection_reason = $1, updated_at = now() WHERE id = $2 AND status = 'PROCESSING'`,
+          [payoutResult.message || 'SquadCo transfer status is unknown; reconcile with Squad before retrying.', updated.id]
+        );
+        finalStatus = 'PROCESSING';
         await pool.query(
           `INSERT INTO public.notifications (user_id, title, message, type)
-           VALUES ($1, 'Withdrawal Pending Review', $2, 'WITHDRAWAL')`,
-          [updated.user_id, `We could not dispatch withdrawal ${updated.reference}. It remains pending for review.`]
+           VALUES ($1, 'Withdrawal Status Being Checked', $2, 'WITHDRAWAL')`,
+          [updated.user_id, `Squad has not confirmed the status of withdrawal ${updated.reference}. We are checking before retrying.`]
         );
       } else {
-        const stateRes = await pool.query<{ status: string }>(
-          `SELECT status FROM public.withdrawals WHERE id = $1`,
-          [updated.id]
+        const pendingRes = await pool.query<{ status: string }>(
+          `UPDATE public.withdrawals
+           SET status = 'PENDING', provider_reference = NULL, rejection_reason = $1, updated_at = now()
+           WHERE id = $2 AND status = 'PROCESSING'
+           RETURNING status`,
+          [payoutResult.message || 'SquadCo payout failed', updated.id]
         );
-        finalStatus = stateRes.rows[0]?.status || 'PROCESSING';
+        if (pendingRes.rowCount) {
+          finalStatus = 'PENDING';
+          await pool.query(
+            `INSERT INTO public.notifications (user_id, title, message, type)
+             VALUES ($1, 'Withdrawal Pending Review', $2, 'WITHDRAWAL')`,
+            [updated.user_id, `Squad rejected withdrawal ${updated.reference}. It remains pending for review.`]
+          );
+        } else {
+          const stateRes = await pool.query<{ status: string }>(
+            `SELECT status FROM public.withdrawals WHERE id = $1`,
+            [updated.id]
+          );
+          finalStatus = stateRes.rows[0]?.status || 'PROCESSING';
+        }
       }
     }
+  }
+  if (decision === 'APPROVE' && payout) {
+    payout.transferReference = payout.transferCode || updated.transferReference || undefined;
   }
 
   await logAudit({
@@ -1005,7 +1046,9 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
     ? 'REJECTED'
     : finalStatus === 'PENDING'
       ? 'PENDING'
-      : 'APPROVED';
+      : finalStatus === 'COMPLETED'
+        ? 'COMPLETED'
+        : 'APPROVED';
   pool.query<{ email: string; full_name: string }>(`SELECT email, full_name FROM public.profiles WHERE id = $1 LIMIT 1`, [updated.user_id])
     .then((u) => {
       if (u.rows[0]?.email) {
