@@ -461,6 +461,7 @@ async function lookupPaystackBankCode(bankName: string): Promise<string | null> 
     try {
       const res = await fetch('https://api.paystack.co/bank?country=nigeria&perPage=200', {
         headers: { Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` },
+        signal: AbortSignal.timeout(5000),
       });
       const json = (await res.json()) as { status?: boolean; data?: Array<{ name: string; code: string }> };
       if (res.ok && json.status && Array.isArray(json.data)) {
@@ -480,34 +481,37 @@ async function lookupPaystackBankCode(bankName: string): Promise<string | null> 
 export async function resolvePaystackBankAccount(params: {
   bankName: string;
   accountNumber: string;
-}): Promise<{ ok: boolean; accountName?: string; bankCode?: string; message?: string }> {
+}): Promise<{ ok: boolean; accountName?: string; bankCode?: string; message?: string; httpStatus?: number }> {
   if (!env.PAYSTACK_SECRET_KEY) {
     return { ok: false, message: 'PAYSTACK_SECRET_KEY is not configured' };
   }
   const bankCode = await lookupPaystackBankCode(params.bankName);
   if (!bankCode) {
-    return { ok: false, message: `Unsupported bank: ${params.bankName}` };
+    return { ok: false, message: `Unsupported bank: ${params.bankName}`, httpStatus: 400 };
   }
   const res = await fetch(
     `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(params.accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
-    { headers: { Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` } }
+    {
+      headers: { Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}` },
+      signal: AbortSignal.timeout(6000),
+    }
   );
-  const data = (await res.json()) as {
+  const data = (await res.json().catch(() => ({}))) as {
     status: boolean;
     message?: string;
     data?: { account_name?: string; account_number?: string };
   };
   if (!res.ok || !data.status || !data.data?.account_name) {
-    return { ok: false, message: data.message || 'Could not verify bank account name' };
+    return { ok: false, message: data.message || 'Could not verify bank account name', httpStatus: res.status };
   }
-  return { ok: true, accountName: data.data.account_name, bankCode };
+  return { ok: true, accountName: data.data.account_name, bankCode, httpStatus: res.status };
 }
 
 const resolvedAccountCache = new Map<string, { accountName: string; bankCode: string; cachedAt: number }>();
 
 /**
  * Hybrid account name verification: prefers Paystack bank/resolve when PAYSTACK_SECRET_KEY
- * is configured, caches successful lookups for 24h, and surfaces clear errors.
+ * is configured, caches successful lookups for 24h, and avoids slow fallback on 4xx responses.
  */
 export async function resolveBankAccountHybrid(params: {
   bankName: string;
@@ -524,6 +528,7 @@ export async function resolveBankAccountHybrid(params: {
     const paystackRes = await resolvePaystackBankAccount(params).catch((err: Error) => ({
       ok: false as const,
       message: err.message || 'Paystack verification failed',
+      httpStatus: 504,
     }));
     if (paystackRes.ok && paystackRes.accountName && paystackRes.bankCode) {
       resolvedAccountCache.set(cacheKey, {
@@ -534,9 +539,10 @@ export async function resolveBankAccountHybrid(params: {
       return paystackRes;
     }
     paystackErr = paystackRes.message || 'Paystack verification failed';
-    console.warn('[Paystack account lookup failed]', paystackErr);
-    if (!env.SQUAD_SECRET_KEY) {
-      return paystackRes;
+    console.warn('[Paystack account lookup failed]', paystackRes.httpStatus, paystackErr);
+    // Return immediately on definitive 4xx responses instead of waiting on a second gateway
+    if (!env.SQUAD_SECRET_KEY || (paystackRes.httpStatus && paystackRes.httpStatus >= 400 && paystackRes.httpStatus < 500)) {
+      return { ok: false, message: paystackErr };
     }
   }
   const squadRes = await resolveSquadBankAccount(params);
