@@ -1031,8 +1031,8 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
     if (!payout.ok) {
       console.error('[PATCH /admin/withdrawals/:id] SquadCo payout failed:', payout);
       await pool.query(
-        `UPDATE public.withdrawals SET rejection_reason = $1, updated_at = now() WHERE id = $2`,
-        [payout.message || 'SquadCo payout failed', withdrawalId]
+        `UPDATE public.withdrawals SET status = 'PENDING', rejection_reason = $1, updated_at = now() WHERE id = $2`,
+        [payout.message || 'SquadCo payout failed', updated.id]
       ).catch(() => {});
     }
   }
@@ -1067,7 +1067,13 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
       }
     })
     .catch(() => {});
-  res.json({ ok: true, withdrawal: { id: updated.id, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED' }, payout });
+  const finalStatus = decision === 'APPROVE' ? (payout?.ok === false ? 'PENDING' : 'APPROVED') : 'REJECTED';
+  res.json({
+    ok: true,
+    withdrawal: { id: updated.id, status: finalStatus },
+    payout,
+    payoutError: payout?.ok === false ? payout.message : undefined,
+  });
 });
 
 adminRouter.post('/deposits/:id/verify', requireAdmin('MANAGE_FINANCE'), async (req, res) => {

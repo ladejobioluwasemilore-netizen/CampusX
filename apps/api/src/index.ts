@@ -229,6 +229,31 @@ async function ensureSchemaReady() {
       END IF;
     END $$;
   `);
+  await runSafe('admin.keep_only_super_admin_v1', `
+    DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM public.system_settings WHERE key = 'keep_only_super_admin_v1') THEN
+        DELETE FROM public.admin_permissions
+        WHERE admin_role_id IN (
+          SELECT ar.id
+          FROM public.admin_roles ar
+          LEFT JOIN public.profiles p ON p.id = ar.user_id
+          WHERE ar.role_code <> 'SUPER_ADMIN'
+            AND lower(COALESCE(p.email, '')) <> 'progjossytech@gmail.com'
+        );
+        DELETE FROM public.admin_roles ar
+        WHERE ar.role_code <> 'SUPER_ADMIN'
+          AND NOT EXISTS (
+            SELECT 1 FROM public.profiles p
+            WHERE p.id = ar.user_id AND lower(p.email) = 'progjossytech@gmail.com'
+          );
+        INSERT INTO public.system_settings (key, value)
+        VALUES ('keep_only_super_admin_v1', jsonb_build_object('done', true, 'at', now()))
+        ON CONFLICT (key) DO NOTHING;
+      END IF;
+    END $$;
+  `);
+
   await runSafe('profiles.welcome_email_sent_at', `
     ALTER TABLE public.profiles
       ADD COLUMN IF NOT EXISTS welcome_email_sent_at timestamptz,
