@@ -25,6 +25,34 @@ marketsRouter.get('/colleges', wrap(async (_req, res) => {
   res.json({ colleges: q.rows });
 }));
 
+marketsRouter.get('/ticker/recent', wrap(async (_req, res) => {
+  const q = await pool.query(
+    `SELECT t.id, t.market_id, m.title AS market_title, m.college_code,
+            o.code AS outcome_code, o.label AS outcome_label,
+            t.side, t.total_kobo, t.shares, t.created_at
+     FROM public.trades t
+     JOIN public.markets m ON m.id = t.market_id
+     JOIN public.market_outcomes o ON o.id = t.outcome_id
+     WHERE m.status <> 'DRAFT'
+     ORDER BY t.created_at DESC
+     LIMIT 20`
+  );
+  res.json({
+    ticker: q.rows.map((r) => ({
+      id: r.id,
+      marketId: r.market_id,
+      marketTitle: r.market_title,
+      collegeCode: r.college_code || 'Campus',
+      outcomeCode: r.outcome_code,
+      outcomeLabel: r.outcome_label,
+      side: r.side,
+      amountNgn: Math.round(Number(r.total_kobo || 0) / 100),
+      shares: Number(r.shares || 0),
+      createdAt: r.created_at,
+    })),
+  });
+}));
+
 marketsRouter.get('/', wrap(async (req, res) => {
   const category = typeof req.query.category === 'string' ? req.query.category : null;
   const status = typeof req.query.status === 'string' ? req.query.status : null;

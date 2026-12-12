@@ -104,6 +104,7 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
     amountNgn: z.number().min(200).max(1_000_000),
     callbackUrl: z.string().url(),
     walletPin: z.string().regex(/^\d{4}$/).optional(),
+    paymentMethod: z.enum(['all', 'transfer', 'card', 'ussd']).optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -121,12 +122,19 @@ walletRouter.post('/deposits/init', requireAuth, checkIdempotency, asyncHandler(
 
   const amountKobo = Math.round(parsed.data.amountNgn * 100);
   const reference = `dep_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const channelMap: Record<string, string[]> = {
+    all: ['card', 'bank', 'ussd', 'transfer'],
+    transfer: ['transfer', 'bank'],
+    card: ['card'],
+    ussd: ['ussd'],
+  };
 
   const session = await initializeSquadCheckout({
     email: req.user!.email,
     amountKobo,
     reference,
     callbackUrl: parsed.data.callbackUrl,
+    paymentChannels: channelMap[parsed.data.paymentMethod || 'all'],
   });
 
   const wRes = await pool.query<{ id: string }>(`SELECT id FROM public.wallets WHERE user_id = $1`, [req.user!.id]);
@@ -590,6 +598,15 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
         body.payoutError = payout.message || 'SquadCo transfer could not be completed automatically.';
       }
     }
+    // Auto-save verified beneficiary for 1-tap future withdrawals
+    await pool.query(
+      `INSERT INTO public.user_beneficiaries (user_id, bank_name, account_number, account_name)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, bank_name, account_number)
+       DO UPDATE SET account_name = excluded.account_name`,
+      [req.user!.id, d.bankName, d.accountNumber, result.accountName]
+    ).catch(() => {});
+
     broadcastGlobalSync('WALLET_UPDATED');
     if (req.user?.email) {
       void sendWithdrawalEmail({

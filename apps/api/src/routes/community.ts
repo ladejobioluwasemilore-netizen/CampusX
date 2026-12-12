@@ -217,9 +217,13 @@ communityRouter.post('/posts', requireAuth, asyncHandler(async (req, res) => {
 communityRouter.get('/leaderboard', asyncHandler(async (_req, res) => {
   const q = await pool.query(
     `SELECT p.id, p.full_name AS name, p.username,
+            COALESCE(p.streak_days, 0)::int AS streak_days,
             COALESCE(tr.trades_count, 0)::int AS trades_count,
+            COALESCE(tr.volume_kobo, 0)::bigint AS volume_kobo,
             COALESCE(pos.positions_count, 0)::int AS positions_count,
             COALESCE(st.won_count, 0)::int AS won,
+            COALESCE(st.payout_kobo, 0)::bigint AS payout_kobo,
+            (COALESCE(st.payout_kobo, 0) - COALESCE(pos.settled_cost_kobo, 0))::bigint AS profit_kobo,
             COALESCE(pos.settled_count, 0)::int AS settled,
             CASE
               WHEN COALESCE(pos.settled_count, 0) > 0
@@ -228,29 +232,31 @@ communityRouter.get('/leaderboard', asyncHandler(async (_req, res) => {
             END AS hit_rate
      FROM public.profiles p
      LEFT JOIN (
-       SELECT user_id, COUNT(*)::int AS trades_count
+       SELECT user_id, COUNT(*)::int AS trades_count, COALESCE(SUM(total_kobo), 0)::bigint AS volume_kobo
        FROM public.trades
        GROUP BY user_id
      ) tr ON tr.user_id = p.id
      LEFT JOIN (
        SELECT user_id,
               COUNT(*)::int AS positions_count,
-              COUNT(*) FILTER (WHERE status = 'SETTLED')::int AS settled_count
+              COUNT(*) FILTER (WHERE status = 'SETTLED')::int AS settled_count,
+              COALESCE(SUM(total_cost_kobo) FILTER (WHERE status = 'SETTLED'), 0)::bigint AS settled_cost_kobo
        FROM public.market_positions
        GROUP BY user_id
      ) pos ON pos.user_id = p.id
      LEFT JOIN (
-       SELECT user_id, COUNT(DISTINCT position_id)::int AS won_count
+       SELECT user_id, COUNT(DISTINCT position_id)::int AS won_count,
+              COALESCE(SUM(payout_kobo), 0)::bigint AS payout_kobo
        FROM public.settlements
        WHERE settlement_type = 'WIN_PAYOUT' AND payout_kobo > 0
        GROUP BY user_id
      ) st ON st.user_id = p.id
      WHERE p.status <> 'CLOSED'
-     ORDER BY (COALESCE(tr.trades_count, 0) + COALESCE(pos.positions_count, 0)) DESC,
+     ORDER BY (COALESCE(st.payout_kobo, 0) - COALESCE(pos.settled_cost_kobo, 0)) DESC,
+              (COALESCE(tr.trades_count, 0) + COALESCE(pos.positions_count, 0)) DESC,
               COALESCE(st.won_count, 0) DESC,
-              COALESCE(pos.settled_count, 0) DESC,
               p.created_at ASC
-     LIMIT 10`
+     LIMIT 15`
   );
   res.json({ leaderboard: q.rows });
 }));
@@ -497,4 +503,98 @@ communityRouter.post('/referrals/claim', requireAuth, asyncHandler(async (req, r
     client.release();
   }
   res.json({ ok: true, status: 'REWARDED', rewardKobo: newlyAwarded ? rewardKobo : 0 });
+}));
+
+const STREAK_REWARDS_NGN = [10, 15, 20, 25, 30, 40, 50];
+
+communityRouter.get('/streak', requireAuth, asyncHandler(async (req, res) => {
+  const q = await pool.query<{ streak_days: number; last_checkin_date: string | null; today: string; yesterday: string }>(
+    `SELECT COALESCE(streak_days, 0)::int AS streak_days,
+            to_char(last_checkin_date, 'YYYY-MM-DD') AS last_checkin_date,
+            to_char(CURRENT_DATE, 'YYYY-MM-DD') AS today,
+            to_char(CURRENT_DATE - 1, 'YYYY-MM-DD') AS yesterday
+     FROM public.profiles WHERE id = $1 LIMIT 1`,
+    [req.user!.id]
+  );
+  const row = q.rows[0];
+  const checkedInToday = row?.last_checkin_date === row?.today;
+  const activeStreak = checkedInToday || row?.last_checkin_date === row?.yesterday ? Number(row?.streak_days || 0) : 0;
+  const nextDayIdx = Math.min(STREAK_REWARDS_NGN.length - 1, activeStreak);
+  res.json({
+    streakDays: activeStreak,
+    checkedInToday,
+    lastCheckinDate: row?.last_checkin_date || null,
+    nextRewardNgn: STREAK_REWARDS_NGN[nextDayIdx],
+    rewardsScheduleNgn: STREAK_REWARDS_NGN,
+  });
+}));
+
+communityRouter.post('/streak/checkin', requireAuth, asyncHandler(async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const pRes = await client.query<{ streak_days: number; last_checkin_date: string | null; today: string; yesterday: string }>(
+      `SELECT COALESCE(streak_days, 0)::int AS streak_days,
+              to_char(last_checkin_date, 'YYYY-MM-DD') AS last_checkin_date,
+              to_char(CURRENT_DATE, 'YYYY-MM-DD') AS today,
+              to_char(CURRENT_DATE - 1, 'YYYY-MM-DD') AS yesterday
+       FROM public.profiles WHERE id = $1 FOR UPDATE`,
+      [req.user!.id]
+    );
+    const row = pRes.rows[0];
+    if (!row) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Profile not found' });
+      return;
+    }
+    if (row.last_checkin_date === row.today) {
+      await client.query('ROLLBACK');
+      res.json({ ok: true, alreadyCheckedIn: true, streakDays: row.streak_days, rewardNgn: 0 });
+      return;
+    }
+
+    const nextStreak = row.last_checkin_date === row.yesterday ? Number(row.streak_days || 0) + 1 : 1;
+    const rewardNgn = STREAK_REWARDS_NGN[Math.min(STREAK_REWARDS_NGN.length - 1, nextStreak - 1)];
+    const rewardKobo = rewardNgn * 100;
+
+    await client.query(
+      `UPDATE public.profiles SET streak_days = $1, last_checkin_date = CURRENT_DATE WHERE id = $2`,
+      [nextStreak, req.user!.id]
+    );
+
+    const wRes = await client.query<{ id: string }>(`SELECT id FROM public.wallets WHERE user_id = $1 FOR UPDATE`, [req.user!.id]);
+    if (wRes.rowCount) {
+      await postLedgerEntry({
+        client,
+        userId: req.user!.id,
+        entryType: 'ADMIN_ADJUSTMENT',
+        direction: 'CREDIT',
+        amountKobo: rewardKobo,
+        reference: `streak:${req.user!.id}:${row.today}`,
+        idempotencyKey: `streak_checkin:${req.user!.id}:${row.today}`,
+        metadata: { streakBonus: true, streakDays: nextStreak },
+      });
+      await client.query(
+        `UPDATE public.wallets SET referral_points_kobo = COALESCE(referral_points_kobo, 0) + $1 WHERE user_id = $2`,
+        [rewardKobo, req.user!.id]
+      );
+      await client.query(
+        `INSERT INTO public.notifications (user_id, title, message, type)
+         VALUES ($1, $2, $3, 'SYSTEM')`,
+        [
+          req.user!.id,
+          `Day ${nextStreak} Streak Bonus: +₦${rewardNgn}`,
+          `You claimed ₦${rewardNgn} in trading points for your Day ${nextStreak} check-in!`,
+        ]
+      );
+    }
+
+    await client.query('COMMIT');
+    res.json({ ok: true, alreadyCheckedIn: false, streakDays: nextStreak, rewardNgn });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }));

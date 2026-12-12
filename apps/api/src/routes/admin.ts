@@ -606,6 +606,87 @@ adminRouter.post('/markets', requireAdmin('MANAGE_MARKETS'), async (req, res) =>
   res.status(201).json({ market });
 });
 
+adminRouter.post('/markets/bulk', requireAdmin('MANAGE_MARKETS'), async (req, res) => {
+  const bulkSchema = z.object({
+    markets: z.array(createMarketSchema).min(1).max(15),
+  });
+  const parsed = bulkSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid bulk market configuration', details: parsed.error.flatten() });
+    return;
+  }
+  const now = new Date();
+  for (const m of parsed.data.markets) {
+    if (new Date(m.closesAt) <= now) {
+      res.status(400).json({ error: `Closing time must be in the future for "${m.title}"` });
+      return;
+    }
+  }
+
+  const createdMarkets = await withTransaction(async (client) => {
+    const out: Array<Record<string, unknown>> = [];
+    for (const d of parsed.data.markets) {
+      const probs = d.outcomes.map((o) => o.initialProbability);
+      const initialQs = seedQuantitiesFromProbabilities(probs, d.liquidityB);
+      const actualPrices = lmsrPrices(initialQs, d.liquidityB);
+      const mIns = await client.query<{ id: string }>(
+        `INSERT INTO public.markets
+          (category_slug, market_type, title, description, status, liquidity_b, fee_bps,
+           settlement_value_kobo, max_position_shares, max_exposure_kobo, closes_at, resolution_deadline,
+           resolution_criteria, resolution_source, metadata, created_by)
+         VALUES ($1, $2, $3, $4, 'OPEN', $5, $6, 10000, $7, $8, $9, $10, $11, $12, $13, $14)
+         RETURNING *`,
+        [
+          d.categorySlug,
+          d.marketType,
+          d.title,
+          d.description,
+          d.liquidityB,
+          d.feeBps,
+          d.maxPositionShares,
+          d.maxExposureKobo,
+          d.closesAt,
+          d.resolutionDeadline ?? null,
+          d.resolutionCriteria,
+          d.resolutionSource,
+          JSON.stringify(d.metadata ?? {}),
+          req.user!.id,
+        ]
+      );
+      const created = mIns.rows[0];
+      for (let i = 0; i < d.outcomes.length; i++) {
+        const o = d.outcomes[i];
+        const oIns = await client.query<{ id: string }>(
+          `INSERT INTO public.market_outcomes (market_id, outcome_index, code, label, image_url, net_shares, initial_q)
+           VALUES ($1, $2, $3, $4, $5, $6, $6) RETURNING id`,
+          [created.id, i, o.code.toUpperCase(), o.label, o.imageUrl ?? null, initialQs[i]]
+        );
+        const odds = calculateOutcomeOdds(actualPrices[i], 100);
+        await client.query(
+          `INSERT INTO public.market_prices (market_id, outcome_id, price, probability, decimal_odds)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [created.id, oIns.rows[0].id, actualPrices[i], actualPrices[i], odds.decimalOdds]
+        );
+      }
+      out.push(created);
+    }
+    return out;
+  });
+
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'CREATE_MARKETS_BULK',
+    entityType: 'MARKET',
+    entityId: String(createdMarkets[0]?.id || 'bulk'),
+    afterState: { count: createdMarkets.length },
+    ip: req.ip,
+  });
+
+  broadcastGlobalSync('MARKET_CREATED');
+  res.status(201).json({ markets: createdMarkets, count: createdMarkets.length });
+});
+
 adminRouter.patch('/markets/:id/status', requireAdmin('MANAGE_MARKETS'), async (req, res) => {
   const schema = z.object({
     status: z.enum(['OPEN', 'SUSPENDED', 'CLOSED', 'PENDING_RESOLUTION']),

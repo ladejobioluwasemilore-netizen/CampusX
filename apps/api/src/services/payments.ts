@@ -27,10 +27,12 @@ export async function initializeSquadCheckout(params: {
   amountKobo: number;
   reference: string;
   callbackUrl: string;
+  paymentChannels?: string[];
 }): Promise<{ authorizationUrl: string; accessCode: string; reference: string }> {
   if (!env.SQUAD_SECRET_KEY) {
     throw new Error('SQUAD_SECRET_KEY is not configured');
   }
+  const channels = params.paymentChannels?.length ? params.paymentChannels : ['card', 'bank', 'ussd', 'transfer'];
   const res = await fetch(`${SQUAD_BASE}/transaction/initiate`, {
     method: 'POST',
     headers: {
@@ -44,6 +46,7 @@ export async function initializeSquadCheckout(params: {
       initiate_type: 'inline',
       transaction_ref: params.reference,
       callback_url: params.callbackUrl,
+      payment_channels: channels,
     }),
   });
   const data = (await res.json()) as {

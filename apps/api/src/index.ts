@@ -231,7 +231,9 @@ async function ensureSchemaReady() {
   `);
   await runSafe('profiles.welcome_email_sent_at', `
     ALTER TABLE public.profiles
-      ADD COLUMN IF NOT EXISTS welcome_email_sent_at timestamptz;
+      ADD COLUMN IF NOT EXISTS welcome_email_sent_at timestamptz,
+      ADD COLUMN IF NOT EXISTS streak_days integer NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS last_checkin_date date;
   `);
   await runSafe('email_logs.table', `
     CREATE TABLE IF NOT EXISTS public.email_logs (
@@ -543,11 +545,39 @@ async function ensureSchemaReady() {
   }
 }
 
+async function runMarketAutoLockSweep() {
+  if (!env.DATABASE_URL) return;
+  try {
+    const locked = await pool.query<{ id: string }>(
+      `UPDATE public.markets
+       SET status = 'PAUSED',
+           metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{auto_locked}', 'true'::jsonb),
+           updated_at = now()
+       WHERE status = 'OPEN'
+         AND closes_at IS NOT NULL
+         AND closes_at <= now()
+       RETURNING id`
+    );
+    if (locked.rowCount && locked.rowCount > 0) {
+      const { broadcastGlobalSync } = await import('./ws/liveMarkets.js');
+      for (const row of locked.rows) {
+        broadcastGlobalSync('MARKET_UPDATED', row.id);
+      }
+      console.log(`[AutoLock] Locked ${locked.rowCount} market(s) past closes_at.`);
+    }
+  } catch (err) {
+    console.warn('[AutoLock]', (err as Error).message);
+  }
+}
+
 if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   process.on('unhandledRejection', (reason) => console.error('Unhandled rejection:', reason));
   const server = http.createServer(app);
   initLiveMarketWs(server);
   ensureSchemaReady().finally(() => {
+    void runMarketAutoLockSweep();
+    const autoLockTimer = setInterval(() => void runMarketAutoLockSweep(), 60_000);
+    autoLockTimer.unref?.();
     server.listen(env.PORT, () => {
       console.log(`CampusX 2.0 API listening on port ${env.PORT} (paymentsMode=${env.PAYMENTS_MODE})`);
     });
