@@ -1023,11 +1023,8 @@
     if (typeof state === 'undefined' || state.page !== 'admin') return;
     const host = document.querySelector('.cx-admin-hero') || document.querySelector('.page-heading');
     if (!host) return;
-    const cfg = window.__cxWithdrawalSettings || { mode: 'MANUAL', autoUntil: null };
-    const isAuto = cfg.mode === 'AUTO' && (!cfg.autoUntil || new Date(cfg.autoUntil) > new Date());
-    const nextBoxSig = `${isAuto}:${cfg.autoUntil || ''}`;
     let box = document.getElementById('cxWithdrawalModeCard');
-    if (box && box.dataset.sig === nextBoxSig) return;
+    if (box && box.dataset.sig === 'MANUAL_ONLY') return;
     if (!box) {
       box = document.createElement('section');
       box.id = 'cxWithdrawalModeCard';
@@ -1035,26 +1032,17 @@
       box.style.marginBottom = '16px';
       host.insertAdjacentElement('afterend', box);
     }
-    box.dataset.sig = nextBoxSig;
+    box.dataset.sig = 'MANUAL_ONLY';
     box.innerHTML = `
       <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
         <div>
           <div class="eyebrow">PAYOUT GOVERNANCE</div>
-          <strong style="font-size:15px">Withdrawal Approval: ${isAuto ? 'Automatic' : 'Manual Admin Approval'}</strong>
+          <strong style="font-size:15px">Withdrawal Mode: Semi-Automatic Manual Bank Transfer</strong>
           <div style="font-size:12px;color:var(--muted);margin-top:2px">
-            ${isAuto && cfg.autoUntil ? 'Auto-approving until ' + new Date(cfg.autoUntil).toLocaleString() : 'Every withdrawal requires admin approval before payout.'}
+            1. User requests &amp; funds reserve → 2. Admin approves → 3. Transfer from business bank → 4. Enter bank ref &amp; confirm payment.
           </div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-          <select id="cxAutoDuration" style="padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font-size:12px">
-            <option value="30">Auto for 30 mins</option>
-            <option value="60">Auto for 1 hour</option>
-            <option value="360">Auto for 6 hours</option>
-            <option value="1440">Auto for 24 hours</option>
-          </select>
-          <button type="button" class="btn secondary" data-wd-mode="AUTO" style="padding:8px 12px;font-size:12px">Enable Auto</button>
-          <button type="button" class="btn" data-wd-mode="MANUAL" style="padding:8px 12px;font-size:12px">Switch to Manual</button>
-        </div>
+        <span class="pill" style="background:rgba(16,185,129,.14);color:#10b981;font-weight:700">Manual Bank Settlement Active</span>
       </div>
     `;
   }
@@ -2681,39 +2669,6 @@
       }
     }
 
-    const wdModeBtn = e.target.closest('[data-wd-mode]');
-    if (wdModeBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const token = await getToken();
-      if (!token) {
-        showMsg('Please sign in again to change withdrawal mode.');
-        return;
-      }
-      const mode = wdModeBtn.dataset.wdMode;
-      const dur = Number(document.getElementById('cxAutoDuration')?.value || 60);
-      const prevText = wdModeBtn.textContent;
-      wdModeBtn.disabled = true;
-      wdModeBtn.textContent = 'Updating…';
-      try {
-        const res = await apiCall('/api/admin/withdrawal-settings', {
-          method: 'PUT',
-          body: JSON.stringify(mode === 'AUTO' ? { mode: 'AUTO', durationMinutes: dur } : { mode: 'MANUAL' })
-        }, token);
-        window.__cxWithdrawalSettings = res;
-        const box = document.getElementById('cxWithdrawalModeCard');
-        if (box) box.dataset.sig = '';
-        injectWithdrawalSettingsCard();
-        showMsg(mode === 'AUTO' ? `Auto-approval enabled for ${dur} minutes.` : 'Switched back to Manual withdrawal approval.');
-      } catch (err) {
-        showMsg(err?.message || 'Could not update withdrawal approval mode.');
-      } finally {
-        wdModeBtn.disabled = false;
-        wdModeBtn.textContent = prevText;
-      }
-      return;
-    }
-
     const wdDecisionBtn = e.target.closest('[data-withdrawal-decision]');
     if (wdDecisionBtn) {
       const txEl = document.querySelector('#modalHost .eyebrow');
@@ -2722,23 +2677,42 @@
       if (token && txIdMatch) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        const decision = wdDecisionBtn.dataset.withdrawalDecision === 'approve' ? 'APPROVE' : 'REJECT';
+        const act = wdDecisionBtn.dataset.withdrawalDecision;
+        const decision = act === 'complete' ? 'COMPLETE' : act === 'approve' ? 'APPROVE' : 'REJECT';
+        const bankTransferReference = String(document.getElementById('cxBankTransferRef')?.value || '').trim();
+        const notes = String(document.getElementById('cxAdminWdNotes')?.value || '').trim();
+        if (decision === 'COMPLETE' && bankTransferReference.length < 3) {
+          showMsg('Enter the bank transaction reference (at least 3 characters) first.');
+          return;
+        }
         wdDecisionBtn.disabled = true;
-        apiCall('/api/admin/withdrawals/' + txIdMatch[0], {
-          method: 'PATCH',
-          body: JSON.stringify({ decision })
-        }, token).then(res => {
+        const endpoint = decision === 'COMPLETE'
+          ? '/api/admin/withdrawals/' + txIdMatch[0] + '/confirm-payment'
+          : '/api/admin/withdrawals/' + txIdMatch[0];
+        apiCall(endpoint, {
+          method: decision === 'COMPLETE' ? 'POST' : 'PATCH',
+          body: JSON.stringify(
+            decision === 'COMPLETE'
+              ? { bankTransferReference, notes: notes || undefined }
+              : { decision, notes: notes || undefined }
+          )
+        }, token).then(() => {
           if (typeof closeModal === 'function') closeModal();
           if (typeof transactions !== 'undefined') {
             const localTx = transactions.find(t => t.id === txIdMatch[0] || t.rawId === txIdMatch[0]);
-            if (localTx) localTx.status = decision === 'APPROVE' ? 'Successful withdrawal' : 'Failed';
+            if (localTx) {
+              localTx.status = decision === 'COMPLETE' ? 'Completed' : decision === 'APPROVE' ? 'Approved' : 'Rejected';
+              if (bankTransferReference) localTx.bankTransferReference = bankTransferReference;
+            }
           }
           if (typeof render === 'function') render();
           syncAdminUsersFromBackend(token);
           syncAdminActivityFromBackend(token, true);
           syncWalletFromBackend(token, true);
-          if (decision === 'APPROVE') {
-            showMsg(res?.payout?.ok ? 'Withdrawal approved — marked Successful withdrawal!' : ('Successful withdrawal · Paystack: ' + (res?.payout?.message || 'queued')));
+          if (decision === 'COMPLETE') {
+            showMsg(`Payment confirmed (Ref: ${bankTransferReference}) — withdrawal marked Completed!`);
+          } else if (decision === 'APPROVE') {
+            showMsg('Withdrawal approved — transfer from business bank account, then confirm with Bank Ref.');
           } else {
             showMsg('Withdrawal rejected & refunded to wallet.');
           }
@@ -2762,17 +2736,17 @@
         apiCall('/api/admin/withdrawals/' + encodeURIComponent(wdId), {
           method: 'PATCH',
           body: JSON.stringify({ decision, reason: decision === 'REJECT' ? 'Rejected by admin from Pending Transactions' : undefined })
-        }, token).then(res => {
+        }, token).then(() => {
           if (typeof transactions !== 'undefined') {
             const localTx = transactions.find(t => t.id === wdId || t.rawId === wdId);
-            if (localTx) localTx.status = decision === 'APPROVE' ? 'Successful withdrawal' : 'Failed';
+            if (localTx) localTx.status = decision === 'APPROVE' ? 'Approved' : 'Rejected';
           }
           if (typeof render === 'function') render();
           syncAdminActivityFromBackend(token, true);
           syncAdminUsersFromBackend(token);
           syncWalletFromBackend(token, true);
           showMsg(decision === 'APPROVE'
-            ? (res?.payout?.ok ? 'Approved! Status updated to Successful withdrawal.' : 'Approved! Marked as Successful withdrawal.')
+            ? 'Approved! Transfer from your business bank account, then open the item to enter Bank Ref & confirm.'
             : 'Withdrawal rejected & refunded to wallet.');
         }).catch(err => {
           quickWdBtn.disabled = false;

@@ -254,6 +254,14 @@ async function ensureSchemaReady() {
     END $$;
   `);
 
+  await runSafe('withdrawals.manual_payout_columns', `
+    ALTER TABLE public.withdrawals
+      ADD COLUMN IF NOT EXISTS bank_transfer_reference text,
+      ADD COLUMN IF NOT EXISTS payment_confirmed_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+      ADD COLUMN IF NOT EXISTS payment_confirmed_at timestamptz,
+      ADD COLUMN IF NOT EXISTS admin_notes text;
+  `);
+
   await runSafe('profiles.welcome_email_sent_at', `
     ALTER TABLE public.profiles
       ADD COLUMN IF NOT EXISTS welcome_email_sent_at timestamptz,

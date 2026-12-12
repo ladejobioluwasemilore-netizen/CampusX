@@ -510,8 +510,8 @@ export async function resolvePaystackBankAccount(params: {
 const resolvedAccountCache = new Map<string, { accountName: string; bankCode: string; cachedAt: number }>();
 
 /**
- * Hybrid account name verification: prefers Paystack bank/resolve when PAYSTACK_SECRET_KEY
- * is configured, caches successful lookups for 24h, and avoids slow fallback on 4xx responses.
+ * Independent bank account name verification via Paystack (/bank/resolve).
+ * Completely decoupled from SquadCo payout/transfer services.
  */
 export async function resolveBankAccountHybrid(params: {
   bankName: string;
@@ -523,41 +523,21 @@ export async function resolveBankAccountHybrid(params: {
     return { ok: true, accountName: cached.accountName, bankCode: cached.bankCode };
   }
 
-  let paystackErr = '';
-  if (env.PAYSTACK_SECRET_KEY) {
-    const paystackRes = await resolvePaystackBankAccount(params).catch((err: Error) => ({
-      ok: false as const,
-      message: err.message || 'Paystack verification failed',
-      httpStatus: 504,
-    }));
-    if (paystackRes.ok && paystackRes.accountName && paystackRes.bankCode) {
-      resolvedAccountCache.set(cacheKey, {
-        accountName: paystackRes.accountName,
-        bankCode: paystackRes.bankCode,
-        cachedAt: Date.now(),
-      });
-      return paystackRes;
-    }
-    paystackErr = paystackRes.message || 'Paystack verification failed';
-    console.warn('[Paystack account lookup failed]', paystackRes.httpStatus, paystackErr);
-    // Return immediately on definitive 4xx responses instead of waiting on a second gateway
-    if (!env.SQUAD_SECRET_KEY || (paystackRes.httpStatus && paystackRes.httpStatus >= 400 && paystackRes.httpStatus < 500)) {
-      return { ok: false, message: paystackErr };
-    }
-  }
-  const squadRes = await resolveSquadBankAccount(params);
-  if (squadRes.ok && squadRes.accountName && squadRes.bankCode) {
+  const paystackRes = await resolvePaystackBankAccount(params).catch((err: Error) => ({
+    ok: false as const,
+    message: err.message || 'Bank verification failed',
+    httpStatus: 504,
+  }));
+  if (paystackRes.ok && paystackRes.accountName && paystackRes.bankCode) {
     resolvedAccountCache.set(cacheKey, {
-      accountName: squadRes.accountName,
-      bankCode: squadRes.bankCode,
+      accountName: paystackRes.accountName,
+      bankCode: paystackRes.bankCode,
       cachedAt: Date.now(),
     });
-    return squadRes;
+    return paystackRes;
   }
-  return {
-    ok: false,
-    message: paystackErr ? `${paystackErr} (fallback: ${squadRes.message || 'failed'})` : squadRes.message,
-  };
+  console.warn('[Paystack account lookup failed]', paystackRes.httpStatus, paystackRes.message);
+  return { ok: false, message: paystackRes.message || 'Could not verify bank account name' };
 }
 
 export async function initiatePaystackBankPayout(params: {

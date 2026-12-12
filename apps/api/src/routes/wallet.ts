@@ -11,7 +11,6 @@ import { sendWalletSecurityPinEmail, sendDepositEmail, sendWithdrawalEmail } fro
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializeSquadCheckout,
-  initiateSquadBankPayout,
   initiateSquadDynamicVirtualAccount,
   resolveBankAccountHybrid,
   verifyFlutterwaveSignature,
@@ -598,26 +597,8 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
         metadata: { bankName: d.bankName, accountNumber: d.accountNumber, accountName: resolvedAccountName, feeKobo, netKobo },
       });
 
-      let wCfg: { mode?: string; autoUntil?: string | null } | undefined;
-      await client.query(`SAVEPOINT sp_wd_settings`);
-      try {
-        const wSettingsRes = await client.query<{ value: { mode?: string; autoUntil?: string | null } }>(
-          `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
-        );
-        wCfg = wSettingsRes.rows[0]?.value;
-        if (wCfg?.mode === 'AUTO' && wCfg.autoUntil && new Date(wCfg.autoUntil) <= new Date()) {
-          await client.query(
-            `UPDATE public.system_settings SET value = '{"mode":"MANUAL","autoUntil":null}'::jsonb, updated_at = now() WHERE key = 'withdrawal_approval_mode'`
-          );
-        }
-        await client.query(`RELEASE SAVEPOINT sp_wd_settings`);
-      } catch {
-        await client.query(`ROLLBACK TO SAVEPOINT sp_wd_settings`);
-      }
-      const isAutoActive =
-        wCfg?.mode === 'AUTO' && (!wCfg.autoUntil || new Date(wCfg.autoUntil) > new Date());
-      const wStatus = isAutoActive ? 'APPROVED' : 'PENDING';
-      const provider = env.PAYMENTS_MODE === 'live' ? 'SQUAD' : 'SANDBOX';
+      const wStatus = 'PENDING';
+      const provider = 'BANK_TRANSFER';
       const maskedAcc = d.accountNumber.length >= 4 ? `******${d.accountNumber.slice(-4)}` : d.accountNumber;
       const accName = resolvedAccountName;
 
@@ -627,30 +608,16 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
         [req.user!.id, w.id, provider, d.bankName, d.accountNumber, maskedAcc, accName, amountKobo, feeKobo, netKobo, ref, wStatus]
       );
 
+      await client.query(
+        `INSERT INTO public.notifications (user_id, title, message, type)
+         VALUES ($1, 'Withdrawal Request Submitted', $2, 'WITHDRAWAL')`,
+        [req.user!.id, `Your withdrawal request (${ref}) for ₦${(netKobo / 100).toLocaleString('en-NG')} is pending admin review.`]
+      );
+
       return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo, status: wStatus, accountName: accName };
     });
 
     const body: Record<string, unknown> = { ok: true, ...result };
-    if (result.status === 'APPROVED') {
-      const payout = await initiateSquadBankPayout({
-        bankName: d.bankName,
-        accountNumber: d.accountNumber,
-        accountName: result.accountName,
-        netKobo,
-        reference: ref,
-        reason: `CampusX withdrawal ${ref}`,
-      }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
-      Object.assign(body, { payout });
-      if (!payout.ok) {
-        console.error('[POST /wallet/withdrawals] SquadCo payout failed:', payout);
-        await pool.query(
-          `UPDATE public.withdrawals SET status = 'PENDING', rejection_reason = $1, updated_at = now() WHERE reference = $2`,
-          [payout.message || 'SquadCo payout requires manual review', ref]
-        ).catch(() => {});
-        body.status = 'PENDING';
-        body.payoutError = payout.message || 'SquadCo transfer could not be completed automatically.';
-      }
-    }
     // Auto-save verified beneficiary for 1-tap future withdrawals
     await pool.query(
       `INSERT INTO public.user_beneficiaries (user_id, bank_name, account_number, account_name)

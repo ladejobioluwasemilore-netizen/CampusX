@@ -9,7 +9,7 @@ import { postLedgerEntry } from '../services/ledger.js';
 import { postCreatorWalletEntry } from '../services/creatorWallet.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendDepositEmail, sendWithdrawalEmail, sendSupportUpdateEmail } from '../services/email.js';
-import { initiateSquadBankPayout, verifySquadTransaction } from '../services/payments.js';
+import { verifySquadTransaction } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
@@ -882,50 +882,17 @@ adminRouter.post('/notifications', requireAdmin('MANAGE_ANNOUNCEMENTS'), async (
 // WITHDRAWAL APPROVAL & AUTO-APPROVAL WINDOW SETTINGS
 // ----------------------------------------------------------------------------
 adminRouter.get('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
-  const q = await pool.query<{ value: { mode: string; autoUntil: string | null } }>(
-    `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
-  );
-  const val = q.rows[0]?.value ?? { mode: 'MANUAL', autoUntil: null };
-  if (val.mode === 'AUTO' && val.autoUntil && new Date(val.autoUntil) <= new Date()) {
-    await pool.query(
-      `UPDATE public.system_settings SET value = '{"mode":"MANUAL","autoUntil":null}'::jsonb, updated_at = now() WHERE key = 'withdrawal_approval_mode'`
-    );
-    res.json({ mode: 'MANUAL', autoUntil: null });
-    return;
-  }
-  res.json(val);
+  res.json({ mode: 'MANUAL', autoUntil: null, manualOnly: true });
 });
 
-adminRouter.put('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
-  const schema = z.object({
-    mode: z.enum(['MANUAL', 'AUTO']),
-    durationMinutes: z.number().int().min(5).max(10080).optional(),
-  });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid withdrawal approval settings' });
-    return;
-  }
-  const autoUntil =
-    parsed.data.mode === 'AUTO' && parsed.data.durationMinutes
-      ? new Date(Date.now() + parsed.data.durationMinutes * 60_000).toISOString()
-      : null;
-  const payload = { mode: parsed.data.mode, autoUntil };
+adminRouter.put('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
+  const payload = { mode: 'MANUAL', autoUntil: null, manualOnly: true };
   await pool.query(
     `INSERT INTO public.system_settings (key, value, updated_by, updated_at)
      VALUES ('withdrawal_approval_mode', $1::jsonb, $2, now())
      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
-    [JSON.stringify(payload), req.user!.id]
-  );
-  await logAudit({
-    actorId: req.user!.id,
-    actorRoles: req.user!.roles,
-    action: `WITHDRAWAL_MODE_${parsed.data.mode}`,
-    entityType: 'SYSTEM_SETTINGS',
-    afterState: payload,
-    ip: req.ip,
-  });
-  broadcastGlobalSync('WITHDRAWAL_SETTINGS_UPDATED');
+    [JSON.stringify({ mode: 'MANUAL', autoUntil: null }), _req.user!.id]
+  ).catch(() => {});
   res.json(payload);
 });
 
@@ -940,18 +907,21 @@ adminRouter.get('/withdrawals', requireAdmin('MANAGE_FINANCE'), async (_req, res
   res.json({ withdrawals: q.rows });
 });
 
-adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
-  const schema = z.object({
-    decision: z.enum(['APPROVE', 'REJECT']),
-    reason: z.string().max(400).optional(),
-  });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Invalid withdrawal decision' });
-    return;
+async function processAdminWithdrawalDecision(params: {
+  withdrawalId: string;
+  decision: 'APPROVE' | 'REJECT' | 'COMPLETE';
+  reason?: string;
+  bankTransferReference?: string;
+  notes?: string;
+  actorId: string;
+  actorRoles: string[];
+  ip?: string;
+}) {
+  const { withdrawalId, decision, reason, bankTransferReference, notes, actorId, actorRoles, ip } = params;
+  const trimmedRef = String(bankTransferReference || '').trim();
+  if (decision === 'COMPLETE' && trimmedRef.length < 3) {
+    throw Object.assign(new Error('Enter a valid bank transaction reference (at least 3 characters) to confirm payment.'), { status: 400 });
   }
-  const withdrawalId = String(req.params.id);
-  const { decision, reason } = parsed.data;
 
   const updated = await withTransaction(async (client) => {
     const wRes = await client.query<{
@@ -972,26 +942,53 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
     );
     if (!wRes.rowCount) throw Object.assign(new Error('Withdrawal not found'), { status: 404 });
     const w = wRes.rows[0];
-    if (w.status !== 'PENDING') {
+
+    if (decision === 'APPROVE' && w.status !== 'PENDING') {
       throw Object.assign(new Error(`Withdrawal is already ${w.status}`), { status: 409 });
     }
-    const nextStatus = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
-    await client.query(
-      `UPDATE public.withdrawals SET status = $1, reviewed_by = $2, reviewed_at = now(), rejection_reason = $3, updated_at = now() WHERE id = $4`,
-      [nextStatus, req.user!.id, reason ?? null, w.id]
-    );
-    if (decision === 'APPROVE' && Number(w.fee_kobo || 0) > 0) {
-      await postCreatorWalletEntry({
-        client,
-        sourceType: 'WITHDRAWAL_FEE',
-        direction: 'CREDIT',
-        amountKobo: Number(w.fee_kobo),
-        reference: w.reference,
-        userId: w.user_id,
-        idempotencyKey: `cw_wdfee:${w.id}`,
-        metadata: { withdrawalId: w.id },
-      });
+    if (decision === 'COMPLETE' && !['PENDING', 'APPROVED'].includes(w.status)) {
+      throw Object.assign(new Error(`Withdrawal is already ${w.status}`), { status: 409 });
     }
+    if (decision === 'REJECT' && !['PENDING', 'APPROVED'].includes(w.status)) {
+      throw Object.assign(new Error(`Withdrawal is already ${w.status}`), { status: 409 });
+    }
+
+    const nextStatus = decision === 'APPROVE' ? 'APPROVED' : decision === 'COMPLETE' ? 'COMPLETED' : 'REJECTED';
+    if (decision === 'COMPLETE') {
+      await client.query(
+        `UPDATE public.withdrawals
+         SET status = 'COMPLETED',
+             reviewed_by = COALESCE(reviewed_by, $1),
+             reviewed_at = COALESCE(reviewed_at, now()),
+             bank_transfer_reference = $2,
+             payment_confirmed_by = $1,
+             payment_confirmed_at = now(),
+             admin_notes = COALESCE($3, admin_notes),
+             updated_at = now()
+         WHERE id = $4`,
+        [actorId, trimmedRef, notes ?? null, w.id]
+      );
+      if (Number(w.fee_kobo || 0) > 0) {
+        await postCreatorWalletEntry({
+          client,
+          sourceType: 'WITHDRAWAL_FEE',
+          direction: 'CREDIT',
+          amountKobo: Number(w.fee_kobo),
+          reference: w.reference,
+          userId: w.user_id,
+          idempotencyKey: `cw_wdfee:${w.id}`,
+          metadata: { withdrawalId: w.id, bankTransferReference: trimmedRef },
+        });
+      }
+    } else {
+      await client.query(
+        `UPDATE public.withdrawals
+         SET status = $1, reviewed_by = $2, reviewed_at = now(), rejection_reason = $3, admin_notes = COALESCE($4, admin_notes), updated_at = now()
+         WHERE id = $5`,
+        [nextStatus, actorId, reason ?? null, notes ?? null, w.id]
+      );
+    }
+
     if (decision === 'REJECT') {
       await postLedgerEntry({
         client,
@@ -1004,47 +1001,36 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
         metadata: { reason: reason ?? 'Admin rejected withdrawal' },
       });
     }
+
+    const notifTitle =
+      decision === 'COMPLETE'
+        ? 'Withdrawal Completed'
+        : decision === 'APPROVE'
+          ? 'Withdrawal Approved'
+          : 'Withdrawal Rejected & Refunded';
+    const notifMsg =
+      decision === 'COMPLETE'
+        ? `Your bank transfer of ₦${(Number(w.net_kobo || w.amount_kobo) / 100).toLocaleString('en-NG')} has been sent (Bank Ref: ${trimmedRef}).`
+        : decision === 'APPROVE'
+          ? `Your withdrawal ${w.reference} has been approved and is queued for manual bank transfer.`
+          : `Your withdrawal ${w.reference} was rejected and ₦${(Number(w.amount_kobo) / 100).toLocaleString('en-NG')} was refunded to your wallet.`;
+
     await client.query(
       `INSERT INTO public.notifications (user_id, title, message, type)
        VALUES ($1, $2, $3, 'WITHDRAWAL')`,
-      [
-        w.user_id,
-        decision === 'APPROVE' ? 'Withdrawal Approved' : 'Withdrawal Rejected & Refunded',
-        decision === 'APPROVE'
-          ? `Your withdrawal ${w.reference} has been approved.`
-          : `Your withdrawal ${w.reference} was rejected and refunded to your wallet.`,
-      ]
+      [w.user_id, notifTitle, notifMsg]
     );
-    return w;
+    return { ...w, nextStatus };
   });
 
-  let payout: { ok: boolean; transferCode?: string; status: string; message?: string } | undefined;
-  if (decision === 'APPROVE') {
-    payout = await initiateSquadBankPayout({
-      bankName: updated.bank_name,
-      accountNumber: updated.account_number,
-      accountName: updated.account_name || 'CampusX User',
-      netKobo: Number(updated.net_kobo || updated.amount_kobo),
-      reference: updated.reference,
-      reason: `CampusX withdrawal ${updated.reference}`,
-    }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
-    if (!payout.ok) {
-      console.error('[PATCH /admin/withdrawals/:id] SquadCo payout failed:', payout);
-      await pool.query(
-        `UPDATE public.withdrawals SET status = 'PENDING', rejection_reason = $1, updated_at = now() WHERE id = $2`,
-        [payout.message || 'SquadCo payout failed', updated.id]
-      ).catch(() => {});
-    }
-  }
-
   await logAudit({
-    actorId: req.user!.id,
-    actorRoles: req.user!.roles,
+    actorId,
+    actorRoles,
     action: `WITHDRAWAL_${decision}`,
     entityType: 'WITHDRAWAL',
     entityId: withdrawalId,
-    afterState: { decision, reason, payout },
-    ip: req.ip,
+    afterState: { decision, reason, bankTransferReference: trimmedRef || undefined, notes },
+    ip,
   });
 
   broadcastGlobalSync('WITHDRAWAL_UPDATED');
@@ -1055,25 +1041,74 @@ adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req
           userId: updated.user_id,
           to: u.rows[0].email,
           fullName: u.rows[0].full_name || 'Member',
-          status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+          status: updated.nextStatus === 'REJECTED' ? 'REJECTED' : 'APPROVED',
           amountKobo: Number(updated.amount_kobo),
           feeKobo: Number(updated.fee_kobo || 0),
           netKobo: Number(updated.net_kobo || updated.amount_kobo),
           bankName: updated.bank_name,
           accountNumber: updated.account_number,
-          reference: updated.reference,
+          reference: trimmedRef || updated.reference,
           reason,
         });
       }
     })
     .catch(() => {});
-  const finalStatus = decision === 'APPROVE' ? (payout?.ok === false ? 'PENDING' : 'APPROVED') : 'REJECTED';
-  res.json({
+
+  return {
     ok: true,
-    withdrawal: { id: updated.id, status: finalStatus },
-    payout,
-    payoutError: payout?.ok === false ? payout.message : undefined,
+    withdrawal: {
+      id: updated.id,
+      status: updated.nextStatus,
+      bankTransferReference: trimmedRef || undefined,
+    },
+  };
+}
+
+adminRouter.patch('/withdrawals/:id', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const schema = z.object({
+    decision: z.enum(['APPROVE', 'REJECT', 'COMPLETE']),
+    reason: z.string().max(400).optional(),
+    bankTransferReference: z.string().trim().max(120).optional(),
+    notes: z.string().trim().max(400).optional(),
   });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid withdrawal decision' });
+    return;
+  }
+  const out = await processAdminWithdrawalDecision({
+    withdrawalId: String(req.params.id),
+    decision: parsed.data.decision,
+    reason: parsed.data.reason,
+    bankTransferReference: parsed.data.bankTransferReference,
+    notes: parsed.data.notes,
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    ip: req.ip,
+  });
+  res.json(out);
+});
+
+adminRouter.post('/withdrawals/:id/confirm-payment', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const schema = z.object({
+    bankTransferReference: z.string().trim().min(3).max(120),
+    notes: z.string().trim().max(400).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Enter a valid bank transaction reference (at least 3 characters)' });
+    return;
+  }
+  const out = await processAdminWithdrawalDecision({
+    withdrawalId: String(req.params.id),
+    decision: 'COMPLETE',
+    bankTransferReference: parsed.data.bankTransferReference,
+    notes: parsed.data.notes,
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    ip: req.ip,
+  });
+  res.json(out);
 });
 
 adminRouter.post('/deposits/:id/verify', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
@@ -1738,7 +1773,7 @@ adminRouter.post('/creator-wallet/withdraw', async (req, res) => {
     const wdIns = await client.query<{ id: string }>(
       `INSERT INTO public.withdrawals
         (user_id, wallet_id, provider, reference, amount_kobo, fee_kobo, net_kobo, bank_name, account_number, account_name, status, reviewed_by, reviewed_at)
-       VALUES ($1, $2, 'SQUAD', $3, $4, 0, $4, $5, $6, $7, 'APPROVED', $1, now())
+       VALUES ($1, $2, 'BANK_TRANSFER', $3, $4, 0, $4, $5, $6, $7, 'PENDING', $1, now())
        RETURNING id`,
       [
         req.user!.id,
@@ -1754,49 +1789,13 @@ adminRouter.post('/creator-wallet/withdraw', async (req, res) => {
     return { withdrawalId: wdIns.rows[0].id, balanceAfterKobo };
   });
 
-  const payout = await initiateSquadBankPayout({
-    bankName: parsed.data.bankName,
-    accountNumber: parsed.data.accountNumber,
-    accountName: parsed.data.accountName || 'CampusX Creator',
-    netKobo: amountKobo,
-    reference,
-    reason: `CampusX Creator Treasury payout ${reference}`,
-  }).catch((err: Error) => ({ ok: false, status: 'TRANSFER_ERROR', message: err.message }));
-
-  let finalBalanceKobo = reserved.balanceAfterKobo;
-  if (!payout.ok) {
-    // Release funds back to creator wallet so no balance is lost on gateway failure
-    await withTransaction(async (client) => {
-      const rel = await postCreatorWalletEntry({
-        client,
-        sourceType: 'WITHDRAWAL_RELEASE',
-        direction: 'CREDIT',
-        amountKobo,
-        reference,
-        userId: req.user!.id,
-        idempotencyKey: `cw_wd_rel:${reference}`,
-        metadata: { reason: payout.message || 'SquadCo payout failed' },
-      });
-      finalBalanceKobo = rel.balanceAfterKobo;
-      await client.query(
-        `UPDATE public.withdrawals SET status = 'FAILED', rejection_reason = $1, updated_at = now() WHERE id = $2`,
-        [payout.message || 'SquadCo payout failed', reserved.withdrawalId]
-      );
-    });
-    res.status(502).json({
-      error: payout.message || 'SquadCo payout failed; creator wallet balance was restored.',
-      balanceAfterKobo: finalBalanceKobo,
-    });
-    return;
-  }
-
   await logAudit({
     actorId: req.user.id,
     actorRoles: req.user.roles,
     action: 'CREATOR_WALLET_WITHDRAWAL',
     entityType: 'CREATOR_WALLET',
     entityId: reserved.withdrawalId,
-    afterState: { reference, amountKobo, payout },
+    afterState: { reference, amountKobo, mode: 'MANUAL_BANK_TRANSFER' },
     ip: req.ip,
   });
   broadcastGlobalSync('WALLET_UPDATED');
@@ -1805,8 +1804,8 @@ adminRouter.post('/creator-wallet/withdraw', async (req, res) => {
     reference,
     withdrawalId: reserved.withdrawalId,
     amountKobo,
-    balanceAfterKobo: finalBalanceKobo,
-    payout,
+    balanceAfterKobo: reserved.balanceAfterKobo,
+    status: 'PENDING',
   });
 });
 
