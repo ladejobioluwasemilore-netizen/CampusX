@@ -98,32 +98,49 @@ export async function verifySquadTransaction(reference: string): Promise<{
   };
 }
 
-// SquadCo 6-digit NIP bank codes
+// SquadCo 6-digit NIP bank codes (including common display aliases)
 const SQUAD_BANK_CODES: Record<string, string> = {
   'access bank': '000014',
   'citibank nigeria': '000009',
+  'citibank': '000009',
   'ecobank nigeria': '000010',
+  'ecobank': '000010',
   'fidelity bank': '000007',
   'first bank of nigeria': '000016',
+  'first bank': '000016',
+  'firstbank': '000016',
   'fcmb': '000003',
   'globus bank': '000027',
   'gtbank': '000013',
+  'gtb': '000013',
+  'guaranty trust bank': '000013',
   'keystone bank': '000002',
   'kuda bank': '090267',
+  'kuda': '090267',
   'moniepoint mfb': '090405',
+  'moniepoint': '090405',
   'opay': '100004',
   'palmpay': '100033',
   'polaris bank': '000008',
   'providus bank': '000023',
   'stanbic ibtc bank': '000012',
+  'stanbic ibtc': '000012',
   'standard chartered bank': '000021',
   'sterling bank': '000001',
   'uba': '000004',
+  'united bank for africa': '000004',
   'union bank': '000018',
   'unity bank': '000011',
   'wema bank': '000017',
+  'alat by wema': '000017',
   'zenith bank': '000015',
 };
+
+function resolveSquadBankCode(bankNameOrCode: string): string | undefined {
+  const clean = bankNameOrCode.trim();
+  if (/^\d{6}$/.test(clean)) return clean;
+  return SQUAD_BANK_CODES[clean.toLowerCase()];
+}
 
 export async function resolveSquadBankAccount(params: {
   bankName: string;
@@ -132,7 +149,7 @@ export async function resolveSquadBankAccount(params: {
   if (!env.SQUAD_SECRET_KEY) {
     return { ok: false, message: 'SQUAD_SECRET_KEY is not configured' };
   }
-  const bankCode = SQUAD_BANK_CODES[params.bankName.trim().toLowerCase()];
+  const bankCode = resolveSquadBankCode(params.bankName);
   if (!bankCode) {
     return { ok: false, message: `Unsupported bank: ${params.bankName}` };
   }
@@ -147,13 +164,15 @@ export async function resolveSquadBankAccount(params: {
       account_number: params.accountNumber,
     }),
   });
-  const data = (await res.json()) as {
+  const data = (await res.json().catch(() => ({}))) as {
+    status?: number;
     success?: boolean;
     message?: string;
     data?: { account_name?: string; account_number?: string };
   };
   if (!res.ok || !data.success || !data.data?.account_name) {
-    return { ok: false, message: data.message || 'Could not verify bank account name' };
+    console.warn('[SquadCo account lookup failed]', res.status, bankCode, data);
+    return { ok: false, message: data.message || `Could not verify bank account name (HTTP ${res.status})` };
   }
   return { ok: true, accountName: data.data.account_name, bankCode };
 }
@@ -169,10 +188,15 @@ export async function initiateSquadBankPayout(params: {
   if (!env.SQUAD_SECRET_KEY) {
     return { ok: false, status: 'SKIPPED', message: 'SQUAD_SECRET_KEY not configured' };
   }
-  const bankCode = SQUAD_BANK_CODES[params.bankName.trim().toLowerCase()];
+  const bankCode = resolveSquadBankCode(params.bankName);
   if (!bankCode) {
     return { ok: false, status: 'MANUAL_REQUIRED', message: `Unsupported bank code for ${params.bankName}` };
   }
+  const merchantPrefix = env.SQUAD_MERCHANT_ID.trim();
+  const txRef = merchantPrefix && !params.reference.startsWith(`${merchantPrefix}_`)
+    ? `${merchantPrefix}_${params.reference}`
+    : params.reference;
+
   const res = await fetch(`${SQUAD_BASE}/payout/transfer`, {
     method: 'POST',
     headers: {
@@ -186,20 +210,22 @@ export async function initiateSquadBankPayout(params: {
       account_name: params.accountName,
       currency_id: 'NGN',
       remark: params.reason,
-      transaction_reference: params.reference,
+      transaction_reference: txRef,
     }),
   });
-  const data = (await res.json()) as {
+  const data = (await res.json().catch(() => ({}))) as {
+    status?: number;
     success?: boolean;
     message?: string;
     data?: { transaction_reference?: string; response_code?: string };
   };
   if (!res.ok || !data.success) {
-    return { ok: false, status: 'TRANSFER_FAILED', message: data.message || 'SquadCo transfer initiation failed' };
+    console.warn('[SquadCo payout transfer failed]', res.status, txRef, data);
+    return { ok: false, status: 'TRANSFER_FAILED', message: data.message || `SquadCo transfer initiation failed (HTTP ${res.status})` };
   }
   return {
     ok: true,
-    transferCode: data.data?.transaction_reference || params.reference,
+    transferCode: data.data?.transaction_reference || txRef,
     status: 'pending',
   };
 }

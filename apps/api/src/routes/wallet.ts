@@ -482,7 +482,7 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
     bankName: z.string().min(2).max(120),
     accountNumber: z.string().regex(/^\d{10}$/),
     accountName: z.string().min(2).max(120).optional(),
-    walletPin: z.string().regex(/^\d{4}$/),
+    walletPin: z.string().regex(/^\d{4}$/).optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
