@@ -1600,7 +1600,13 @@
     };
     if ('serviceWorker' in navigator && 'Notification' in window && Notification.permission === 'granted') {
       navigator.serviceWorker.ready.then(r => r.pushManager?.getSubscription()).then(s => {
-        if (s) window.__cxAdminPushActive = true;
+        if (s) {
+          window.__cxAdminPushActive = true;
+          document.querySelectorAll('[data-enable-admin-push]').forEach(btn => {
+            btn.classList.add('is-active');
+            btn.innerHTML = (typeof icon === 'function' ? icon('check', 14) : '✓') + ' Device Alerts On';
+          });
+        }
       }).catch(() => {});
     }
     window.__cxQuoteMarket = async function ({ marketId, outcomeId, side, shares }) {

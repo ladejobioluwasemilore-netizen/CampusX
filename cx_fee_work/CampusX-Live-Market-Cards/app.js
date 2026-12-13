@@ -872,7 +872,7 @@ function adminPage(){
   <button type="button" class="cx-admin-shortcut" data-admin-jump="cxAdminWithdrawalsSec">${icon('arrowUpRight',14)} Withdrawals${pendingWithdrawals.length?` <b>${pendingWithdrawals.length}</b>`:''}</button>
   <button type="button" class="cx-admin-shortcut" data-admin-jump="cxAdminMarketsSec">${icon('chart',14)} Markets</button>
   <button type="button" class="cx-admin-shortcut" data-admin-jump="cxAdminUsersSec">${icon('users',14)} Users</button>
-  <button type="button" class="cx-admin-shortcut" data-enable-admin-push>${icon('bell',14)} ${window.__cxAdminPushActive?'Device Alerts On':'Enable Device Alerts'}</button>
+  <button type="button" class="cx-admin-shortcut ${window.__cxAdminPushActive?'is-active':''}" data-enable-admin-push>${window.__cxAdminPushActive?`${icon('check',14)} Device Alerts On`:`${icon('bell',14)} Enable Device Alerts`}</button>
   ${isSuperAdmin()?'<button type="button" class="cx-admin-shortcut" data-admin-jump="cxAdminTreasurySec">Treasury</button>':''}
  </nav>
  <section class="cx-admin-hero"><div class="cx-admin-hero-copy"><div class="cx-admin-live"><i></i> ${isSuperAdmin() ? 'SUPER ADMIN ACCESS ACTIVE' : 'ADMIN ACCESS ACTIVE'}</div><h2>Market operations,<br><span>under your control.</span></h2><p>Manage the full market lifecycle: create listings, adjust share prices, monitor demand and publish verified outcomes.</p><div class="cx-admin-hero-meta"><span>${icon('shield',14)} ${isSuperAdmin()?esc(CREATOR_EMAIL):'Approved administrator'}</span><span>${icon('activity',14)} Local operations workspace</span></div></div><div class="cx-admin-orb"><img src="assets/campusx.svg" alt="CampusX logo"></div></section>
