@@ -11,6 +11,7 @@ import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendDepositEmail, sendWithdrawalEmail, sendSupportUpdateEmail } from '../services/email.js';
 import { verifySquadTransaction } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
+import { getVapidPublicKey } from '../services/webPush.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const adminRouter = Router();
@@ -1970,13 +1971,51 @@ adminRouter.post('/markets/bulk-status', requireAdmin('MANAGE_MARKETS'), async (
      RETURNING id`,
     [status, marketIds]
   );
-  await auditLog({
+  await logAudit({
     actorId: req.user!.id,
+    actorRoles: req.user!.roles || ['ADMIN'],
     action: `BULK_MARKETS_${status}`,
     entityType: 'market',
     entityId: `${q.rowCount} markets`,
-    metadata: { marketIds, status },
+    afterState: { marketIds, status },
   });
   broadcastGlobalSync('MARKET_STATUS');
   res.json({ ok: true, updatedCount: q.rowCount ?? 0, status });
+});
+
+adminRouter.get('/push-vapid-key', async (_req, res) => {
+  const publicKey = await getVapidPublicKey();
+  res.json({ publicKey });
+});
+
+adminRouter.post('/push-subscribe', async (req, res) => {
+  const schema = z.object({
+    endpoint: z.string().url().max(2000),
+    keys: z.object({
+      p256dh: z.string().min(10).max(500),
+      auth: z.string().min(5).max(300),
+    }),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid push subscription payload' });
+    return;
+  }
+  const { endpoint, keys } = parsed.data;
+  await pool.query(
+    `INSERT INTO public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (endpoint)
+     DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent, updated_at = now()`,
+    [req.user!.id, endpoint, keys.p256dh, keys.auth, String(req.headers['user-agent'] || '').slice(0, 300)]
+  );
+  res.status(201).json({ ok: true });
+});
+
+adminRouter.delete('/push-subscribe', async (req, res) => {
+  const endpoint = String((req.body as any)?.endpoint || '').trim();
+  if (endpoint) {
+    await pool.query(`DELETE FROM public.push_subscriptions WHERE endpoint = $1 AND user_id = $2`, [endpoint, req.user!.id]);
+  }
+  res.json({ ok: true });
 });

@@ -279,6 +279,19 @@ async function ensureSchemaReady() {
       created_at timestamptz NOT NULL DEFAULT now()
     );
   `);
+  await runSafe('push_subscriptions.table', `
+    CREATE TABLE IF NOT EXISTS public.push_subscriptions (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+      endpoint text NOT NULL UNIQUE,
+      p256dh text NOT NULL,
+      auth text NOT NULL,
+      user_agent text NOT NULL DEFAULT '',
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user_id ON public.push_subscriptions(user_id);
+  `);
   await runSafe('email_logs.table', `
     CREATE TABLE IF NOT EXISTS public.email_logs (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'campusx-shell-v2';
+const CACHE_NAME = 'campusx-shell-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -41,5 +41,44 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() => caches.match(req))
+  );
+});
+
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: 'CampusX Alert', body: event.data ? event.data.text() : 'New admin update' };
+  }
+  const title = data.title || 'CampusX Admin Alert';
+  const options = {
+    body: data.body || 'Tap to open CampusX Admin Console.',
+    icon: './assets/campusx.svg',
+    badge: './assets/campusx.svg',
+    tag: data.tag || 'campusx-admin-push',
+    renotify: true,
+    data: { url: data.url || '/?page=admin' }
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/?page=admin';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsArr) => {
+      for (const client of clientsArr) {
+        if ('focus' in client) {
+          client.focus();
+          if ('navigate' in client) client.navigate(targetUrl).catch(() => undefined);
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
   );
 });

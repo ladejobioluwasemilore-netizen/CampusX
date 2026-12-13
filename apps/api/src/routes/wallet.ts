@@ -8,6 +8,7 @@ import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempot
 import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendWalletSecurityPinEmail, sendDepositEmail, sendWithdrawalEmail } from '../services/email.js';
+import { sendAdminWithdrawalPush } from '../services/webPush.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializeSquadCheckout,
@@ -628,6 +629,12 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
     ).catch(() => {});
 
     broadcastGlobalSync('WALLET_UPDATED');
+    void sendAdminWithdrawalPush({
+      amountNgn: amountKobo / 100,
+      username: req.user?.fullName || req.user?.email || 'CampusX member',
+      reference: ref,
+      bankName: d.bankName,
+    });
     if (req.user?.email) {
       void sendWithdrawalEmail({
         userId: req.user.id,

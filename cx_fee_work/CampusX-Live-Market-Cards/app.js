@@ -872,6 +872,7 @@ function adminPage(){
   <button type="button" class="cx-admin-shortcut" data-admin-jump="cxAdminWithdrawalsSec">${icon('arrowUpRight',14)} Withdrawals${pendingWithdrawals.length?` <b>${pendingWithdrawals.length}</b>`:''}</button>
   <button type="button" class="cx-admin-shortcut" data-admin-jump="cxAdminMarketsSec">${icon('chart',14)} Markets</button>
   <button type="button" class="cx-admin-shortcut" data-admin-jump="cxAdminUsersSec">${icon('users',14)} Users</button>
+  <button type="button" class="cx-admin-shortcut" data-enable-admin-push>${icon('bell',14)} ${window.__cxAdminPushActive?'Device Alerts On':'Enable Device Alerts'}</button>
   ${isSuperAdmin()?'<button type="button" class="cx-admin-shortcut" data-admin-jump="cxAdminTreasurySec">Treasury</button>':''}
  </nav>
  <section class="cx-admin-hero"><div class="cx-admin-hero-copy"><div class="cx-admin-live"><i></i> ${isSuperAdmin() ? 'SUPER ADMIN ACCESS ACTIVE' : 'ADMIN ACCESS ACTIVE'}</div><h2>Market operations,<br><span>under your control.</span></h2><p>Manage the full market lifecycle: create listings, adjust share prices, monitor demand and publish verified outcomes.</p><div class="cx-admin-hero-meta"><span>${icon('shield',14)} ${isSuperAdmin()?esc(CREATOR_EMAIL):'Approved administrator'}</span><span>${icon('activity',14)} Local operations workspace</span></div></div><div class="cx-admin-orb"><img src="assets/campusx.svg" alt="CampusX logo"></div></section>
@@ -2150,6 +2151,15 @@ render();
   document.addEventListener('touchend',e=>{const w=e.target.closest?.('[data-cx-chart]');if(w)hideChartScrub(w);},{passive:true});
 
   document.addEventListener('click',async e=>{
+    const pushBtn=e.target.closest?.('[data-enable-admin-push]');
+    if(pushBtn&&isAdmin()){
+      if(typeof window.__cxEnableAdminPush==='function'){
+        pushBtn.disabled=true;
+        try{await window.__cxEnableAdminPush();toast('Device push alerts enabled for withdrawal requests!');render();}
+        catch(err){toast(err.message||'Could not enable device alerts.');pushBtn.disabled=false;}
+      }
+      return;
+    }
     const modeBtn=e.target.closest?.('[data-chart-mode]');
     if(modeBtn){state.chartMode=modeBtn.dataset.chartMode;render();return;}
     const bulkBtn=e.target.closest?.('[data-bulk-market-status]');
