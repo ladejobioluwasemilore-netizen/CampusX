@@ -1578,7 +1578,16 @@
       }
       const token = await getToken();
       if (!token) throw new Error('Please sign in again.');
-      const keyRes = await apiCall('/api/admin/push-vapid-key', { method: 'GET' }, token);
+      let keyRes;
+      try {
+        keyRes = await apiCall('/api/admin/push-vapid-key', { method: 'GET', timeoutMs: 25000 }, token);
+      } catch (firstErr) {
+        if (String(firstErr?.message || '').toLowerCase().includes('too long')) {
+          keyRes = await apiCall('/api/admin/push-vapid-key', { method: 'GET', timeoutMs: 25000 }, token);
+        } else {
+          throw firstErr;
+        }
+      }
       const pubKey = String(keyRes?.publicKey || '');
       if (!pubKey) throw new Error('Could not load push notification key.');
       const pad = '='.repeat((4 - (pubKey.length % 4)) % 4);
@@ -1586,13 +1595,17 @@
       const raw = atob(b64);
       const appKey = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) appKey[i] = raw.charCodeAt(i);
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready)
+      ]);
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {
         sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
       }
       await apiCall('/api/admin/push-subscribe', {
         method: 'POST',
+        timeoutMs: 25000,
         body: JSON.stringify(sub.toJSON())
       }, token);
       window.__cxAdminPushActive = true;
