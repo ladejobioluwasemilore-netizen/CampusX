@@ -8158,6 +8158,136 @@ body.light .cx-admin-shortcut.is-primary {
   border-color: #059669;
   color: #ffffff;
 }
+/* CampusX Logo Loader & Skeleton Shimmers */
+.cx-logo-loader {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  padding: 28px 16px;
+  text-align: center;
+}
+.cx-logo-ring {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(16, 185, 129, 0.12);
+}
+.cx-logo-ring::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(16, 185, 129, 0.2);
+  border-top-color: #10b981;
+  animation: cxLogoSpin 0.9s linear infinite;
+}
+.cx-logo-ring img {
+  width: 30px;
+  height: 30px;
+  animation: cxLogoPulse 1.6s ease-in-out infinite;
+}
+@keyframes cxLogoSpin { to { transform: rotate(360deg); } }
+@keyframes cxLogoPulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.08); opacity: 1; } }
+.cx-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgba(148, 163, 184, 0.14);
+}
+.cx-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  animation: cxShimmer 1.4s infinite;
+}
+@keyframes cxShimmer { 100% { transform: translateX(100%); } }
+/* Wallet Breakdown Strip */
+.cx-wl-breakdown-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.cx-wl-breakdown-strip > span {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.cx-wl-breakdown-strip small {
+  font-size: 10px;
+  opacity: 0.78;
+}
+.cx-wl-breakdown-strip b {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+/* Notification Filter Tabs */
+.cx-notif-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  scrollbar-width: none;
+}
+.cx-notif-tab {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--cx-border);
+  background: var(--cx-surface-2);
+  color: var(--cx-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cx-notif-tab.active {
+  background: #10b981;
+  border-color: #10b981;
+  color: #062116;
+}
+.cx-notify-item.is-unread {
+  border-left: 3px solid #10b981;
+}
+/* Smooth Mobile Bottom-Sheet Modals */
+@media (max-width: 640px) {
+  .modal-backdrop {
+    align-items: flex-end !important;
+    padding: 0 !important;
+  }
+  .modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-radius: 24px 24px 0 0 !important;
+    max-height: 90dvh !important;
+    padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+    animation: cxSheetUp 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .modal::before {
+    content: "";
+    display: block;
+    width: 42px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.38);
+    margin: -6px auto 14px;
+  }
+  .main-area .content {
+    padding-bottom: 92px !important;
+  }
+}
+@keyframes cxSheetUp {
+  from { transform: translateY(28px); opacity: 0.7; }
+  to { transform: translateY(0); opacity: 1; }
+}
 .cx-mf-hero .money-flow-head {
   padding: 0 26px 12px 0;
 }
