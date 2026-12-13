@@ -97,3 +97,55 @@ export async function sendAdminWithdrawalPush(params: {
     console.warn('[webPush] Failed to send admin withdrawal push:', (err as Error).message);
   }
 }
+
+export async function sendUserPushNotification(
+  userIds: string[],
+  payloadObj: { title: string; body: string; tag?: string; url?: string }
+): Promise<number> {
+  if (!userIds.length) return 0;
+  try {
+    await ensureVapidKeys();
+    const subs = await pool.query<{ id: string; endpoint: string; p256dh: string; auth: string }>(
+      `SELECT id, endpoint, p256dh, auth
+       FROM public.push_subscriptions
+       WHERE user_id = ANY($1::uuid[])`,
+      [userIds]
+    );
+    if (!subs.rowCount) return 0;
+    const payload = JSON.stringify({
+      title: payloadObj.title,
+      body: payloadObj.body,
+      tag: payloadObj.tag || 'campusx-user-push',
+      url: payloadObj.url || '/?page=transactions',
+    });
+    let sent = 0;
+    await Promise.allSettled(
+      subs.rows.map(async (sub) => {
+        try {
+          await webpush.sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            payload
+          );
+          sent += 1;
+        } catch (err: any) {
+          if (err?.statusCode === 404 || err?.statusCode === 410) {
+            await pool.query(`DELETE FROM public.push_subscriptions WHERE id = $1`, [sub.id]).catch(() => {});
+          }
+        }
+      })
+    );
+    return sent;
+  } catch (err) {
+    console.warn('[webPush] Failed to send user push:', (err as Error).message);
+    return 0;
+  }
+}
+
+export async function sendTestPushToUser(userId: string): Promise<number> {
+  return sendUserPushNotification([userId], {
+    title: 'CampusX Device Alerts Active',
+    body: 'Test notification delivered! You will receive real-time withdrawal alerts here.',
+    tag: 'campusx-test-push',
+    url: '/?page=admin#cxAdminWithdrawalsSec',
+  });
+}

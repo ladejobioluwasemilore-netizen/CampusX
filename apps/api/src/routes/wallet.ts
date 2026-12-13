@@ -8,7 +8,7 @@ import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempot
 import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendWalletSecurityPinEmail, sendDepositEmail, sendWithdrawalEmail } from '../services/email.js';
-import { sendAdminWithdrawalPush } from '../services/webPush.js';
+import { getVapidPublicKey, sendAdminWithdrawalPush } from '../services/webPush.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializeSquadCheckout,
@@ -833,4 +833,33 @@ walletRouter.post('/beneficiaries', requireAuth, asyncHandler(async (req, res) =
 walletRouter.delete('/beneficiaries/:id', requireAuth, asyncHandler(async (req, res) => {
   await pool.query(`DELETE FROM public.user_beneficiaries WHERE id = $1 AND user_id = $2`, [req.params.id, req.user!.id]);
   res.json({ ok: true });
+}));
+
+walletRouter.get('/push-vapid-key', requireAuth, asyncHandler(async (_req, res) => {
+  const publicKey = await getVapidPublicKey();
+  res.json({ publicKey });
+}));
+
+walletRouter.post('/push-subscribe', requireAuth, asyncHandler(async (req, res) => {
+  const schema = z.object({
+    endpoint: z.string().url().max(2000),
+    keys: z.object({
+      p256dh: z.string().min(10).max(500),
+      auth: z.string().min(5).max(300),
+    }),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid push subscription payload' });
+    return;
+  }
+  const { endpoint, keys } = parsed.data;
+  await pool.query(
+    `INSERT INTO public.push_subscriptions (user_id, endpoint, p256dh, auth, user_agent)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (endpoint)
+     DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, user_agent = excluded.user_agent, updated_at = now()`,
+    [req.user!.id, endpoint, keys.p256dh, keys.auth, String(req.headers['user-agent'] || '').slice(0, 300)]
+  );
+  res.status(201).json({ ok: true });
 }));

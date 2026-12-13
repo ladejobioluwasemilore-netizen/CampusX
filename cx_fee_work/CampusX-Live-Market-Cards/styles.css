@@ -10099,3 +10099,10 @@ body.light .cx-ft-prog-wrap b{color:#0f172a}
 @keyframes cxLogoBreath{0%,100%{transform:scale(1);box-shadow:0 10px 28px rgba(16,185,129,.24)}50%{transform:scale(1.03);box-shadow:0 14px 38px rgba(16,185,129,.42)}}
 @keyframes cxSheenSweep{0%,45%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
 @keyframes cxEqPulse{0%,100%{height:4px;opacity:.45}50%{height:13px;opacity:1}}
+[data-enable-user-push].is-active{background:rgba(16,185,129,.18)!important;color:#10b981!important;border-color:rgba(16,185,129,.42)!important}
+@media(max-width:390px){
+  .cx-admin-head-actions{gap:6px}
+  .cx-admin-shortcut{padding:6px 9px;font-size:11px}
+  .cx-chart-mode-btn{padding:4px 7px;font-size:10px}
+  .cx-tx-item{padding:11px 10px;gap:8px}
+}

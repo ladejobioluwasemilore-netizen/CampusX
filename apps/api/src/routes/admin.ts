@@ -11,7 +11,7 @@ import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendDepositEmail, sendWithdrawalEmail, sendSupportUpdateEmail } from '../services/email.js';
 import { verifySquadTransaction } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
-import { getVapidPublicKey } from '../services/webPush.js';
+import { getVapidPublicKey, sendTestPushToUser, sendUserPushNotification } from '../services/webPush.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 
 export const adminRouter = Router();
@@ -1035,6 +1035,17 @@ async function processAdminWithdrawalDecision(params: {
   });
 
   broadcastGlobalSync('WITHDRAWAL_UPDATED');
+  if (updated.nextStatus === 'COMPLETED' || updated.nextStatus === 'REJECTED') {
+    const netNgn = Math.round(Number(updated.net_kobo || updated.amount_kobo) / 100);
+    void sendUserPushNotification([updated.user_id], {
+      title: updated.nextStatus === 'COMPLETED' ? 'Withdrawal Completed' : 'Withdrawal Rejected & Refunded',
+      body: updated.nextStatus === 'COMPLETED'
+        ? `₦${netNgn.toLocaleString('en-NG')} has been sent to ${updated.bank_name} (Ref: ${trimmedRef || updated.reference}).`
+        : `Your ₦${netNgn.toLocaleString('en-NG')} withdrawal was rejected and refunded to your wallet.`,
+      tag: `wd-user-${updated.reference}`,
+      url: '/?page=transactions',
+    });
+  }
   pool.query<{ email: string; full_name: string }>(`SELECT email, full_name FROM public.profiles WHERE id = $1 LIMIT 1`, [updated.user_id])
     .then((u) => {
       if (u.rows[0]?.email) {
@@ -2018,4 +2029,13 @@ adminRouter.delete('/push-subscribe', async (req, res) => {
     await pool.query(`DELETE FROM public.push_subscriptions WHERE endpoint = $1 AND user_id = $2`, [endpoint, req.user!.id]);
   }
   res.json({ ok: true });
+});
+
+adminRouter.post('/push-test', async (req, res) => {
+  const sentCount = await sendTestPushToUser(req.user!.id);
+  if (!sentCount) {
+    res.status(400).json({ error: 'No active device subscription found. Tap Enable Device Alerts first.' });
+    return;
+  }
+  res.json({ ok: true, sentCount });
 });

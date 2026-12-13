@@ -1611,13 +1611,55 @@
       window.__cxAdminPushActive = true;
       return true;
     };
+    window.__cxTestAdminPush = async function () {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      return await apiCall('/api/admin/push-test', { method: 'POST', timeoutMs: 25000 }, token);
+    };
+    window.__cxEnableUserPush = async function () {
+      if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+        throw new Error('Device notifications are not supported on this browser. On iPhone, add CampusX to your Home Screen first.');
+      }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        throw new Error('Notification permission was denied.');
+      }
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      const keyRes = await apiCall('/api/wallet/push-vapid-key', { method: 'GET', timeoutMs: 25000 }, token);
+      const pubKey = String(keyRes?.publicKey || '');
+      if (!pubKey) throw new Error('Could not load push key.');
+      const pad = '='.repeat((4 - (pubKey.length % 4)) % 4);
+      const b64 = (pubKey + pad).replace(/-/g, '+').replace(/_/g, '/');
+      const raw = atob(b64);
+      const appKey = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) appKey[i] = raw.charCodeAt(i);
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready)
+      ]);
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+      await apiCall('/api/wallet/push-subscribe', {
+        method: 'POST',
+        timeoutMs: 25000,
+        body: JSON.stringify(sub.toJSON())
+      }, token);
+      window.__cxUserPushActive = true;
+      return true;
+    };
     if ('serviceWorker' in navigator && 'Notification' in window && Notification.permission === 'granted') {
       navigator.serviceWorker.ready.then(r => r.pushManager?.getSubscription()).then(s => {
         if (s) {
           window.__cxAdminPushActive = true;
+          window.__cxUserPushActive = true;
           document.querySelectorAll('[data-enable-admin-push]').forEach(btn => {
             btn.classList.add('is-active');
             btn.innerHTML = (typeof icon === 'function' ? icon('check', 14) : '✓') + ' Device Alerts On';
+          });
+          document.querySelectorAll('[data-enable-user-push]').forEach(btn => {
+            btn.classList.add('is-active');
+            btn.textContent = '✓ Device Alerts On';
           });
         }
       }).catch(() => {});
