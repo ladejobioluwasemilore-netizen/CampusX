@@ -1093,7 +1093,9 @@
         if (idx >= 0) notifications[idx] = mapped;
         else {
           notifications.unshift(mapped);
-          if (hadPrev && !prevIds.has(n.id) && !n.is_read) {
+          const titleLow = String(n.title || '').toLowerCase();
+          const isWdSubmitNotif = titleLow.includes('withdrawal request submitted') || (String(n.type || '').toUpperCase() === 'WITHDRAWAL' && titleLow.includes('submitted'));
+          if (hadPrev && !prevIds.has(n.id) && !n.is_read && !isWdSubmitNotif) {
             showMsg(n.title + ': ' + n.message);
           }
         }
@@ -1709,8 +1711,8 @@
           statusLabel: isInstantApproved ? 'Successful withdrawal' : 'Pending approval',
           balanceAfter: balAfter
         });
-      } else {
-        showMsg(res.payoutError || ('Withdrawal submitted · ' + res.reference));
+      } else if (res.payoutError) {
+        showMsg(res.payoutError);
       }
     };
     window.__cxSlipBuy = async function (walletPin) {
