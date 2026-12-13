@@ -1,8 +1,15 @@
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { pool } from '../db/pool.js';
 
 const MAX_PIN_ATTEMPTS = 5;
 const PIN_LOCK_MINUTES = 15;
+const PIN_CACHE_TTL_MS = 5 * 60_000;
+const verifiedPinCache = new Map<string, { digest: string; expiresAt: number }>();
+
+function pinDigest(pin: string, hash: string): string {
+  return crypto.createHmac('sha256', hash).update(pin).digest('hex');
+}
 
 /**
  * Verifies that the user has configured a 4-digit wallet PIN, enforces brute-force
@@ -40,8 +47,14 @@ export async function verifyUserWalletPin(userId: string, walletPin?: string): P
     throw Object.assign(new Error('Enter your 4-digit wallet PIN to continue'), { status: 400 });
   }
 
-  const ok = await bcrypt.compare(walletPin, hash);
+  const digest = pinDigest(walletPin, hash);
+  const cached = verifiedPinCache.get(userId);
+  const ok =
+    cached && cached.expiresAt > Date.now() && cached.digest === digest
+      ? true
+      : await bcrypt.compare(walletPin, hash);
   if (!ok) {
+    verifiedPinCache.delete(userId);
     const nextAttempts = Number(row?.wallet_pin_failed_attempts || 0) + 1;
     if (nextAttempts >= MAX_PIN_ATTEMPTS) {
       await pool.query(
@@ -70,6 +83,8 @@ export async function verifyUserWalletPin(userId: string, walletPin?: string): P
       { status: 403 }
     );
   }
+
+  verifiedPinCache.set(userId, { digest, expiresAt: Date.now() + PIN_CACHE_TTL_MS });
 
   if (Number(row?.wallet_pin_failed_attempts || 0) > 0 || row?.wallet_pin_locked_until) {
     await pool.query(

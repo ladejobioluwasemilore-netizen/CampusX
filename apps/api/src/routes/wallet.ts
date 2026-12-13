@@ -693,7 +693,7 @@ walletRouter.post('/pin', requireAuth, asyncHandler(async (req, res) => {
       return;
     }
   }
-  const nextHash = await bcrypt.hash(parsed.data.newPin, 10);
+  const nextHash = await bcrypt.hash(parsed.data.newPin, 8);
   await pool.query(
     `UPDATE public.wallets
      SET wallet_pin_hash = $1,
@@ -770,7 +770,7 @@ walletRouter.post('/pin/reset', requireAuth, asyncHandler(async (req, res) => {
     return;
   }
 
-  const nextHash = await bcrypt.hash(parsed.data.newPin, 10);
+  const nextHash = await bcrypt.hash(parsed.data.newPin, 8);
   await pool.query(
     `UPDATE public.wallets
      SET wallet_pin_hash = $1,
