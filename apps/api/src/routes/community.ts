@@ -613,3 +613,62 @@ communityRouter.post('/streak/checkin', requireAuth, asyncHandler(async (req, re
     client.release();
   }
 }));
+
+communityRouter.get('/leaderboard', asyncHandler(async (_req, res) => {
+  const q = await pool.query<{
+    username: string;
+    campus: string | null;
+    department: string | null;
+    streak_days: number;
+    trades_count: number;
+    volume_kobo: string;
+    won_count: number;
+    settled_count: number;
+  }>(
+    `SELECT
+       p.username,
+       p.campus,
+       p.department,
+       COALESCE(p.streak_days, 0)::int AS streak_days,
+       COUNT(DISTINCT t.id)::int AS trades_count,
+       COALESCE(SUM(t.cost_kobo), 0)::bigint AS volume_kobo,
+       COALESCE((
+         SELECT COUNT(*)::int
+         FROM public.positions pos
+         JOIN public.markets m ON m.id = pos.market_id
+         WHERE pos.user_id = p.id
+           AND m.status = 'RESOLVED'
+           AND m.winning_outcome_id = pos.outcome_id
+           AND pos.shares > 0
+       ), 0)::int AS won_count,
+       COALESCE((
+         SELECT COUNT(*)::int
+         FROM public.positions pos
+         JOIN public.markets m ON m.id = pos.market_id
+         WHERE pos.user_id = p.id
+           AND m.status = 'RESOLVED'
+           AND pos.shares > 0
+       ), 0)::int AS settled_count
+     FROM public.profiles p
+     LEFT JOIN public.trades t ON t.user_id = p.id AND t.side = 'BUY'
+     WHERE p.status = 'ACTIVE'
+       AND COALESCE(p.username, '') <> ''
+     GROUP BY p.id, p.username, p.campus, p.department, p.streak_days
+     HAVING COUNT(t.id) > 0 OR COALESCE(p.streak_days, 0) > 0
+     ORDER BY won_count DESC, volume_kobo DESC, streak_days DESC
+     LIMIT 20`
+  );
+  res.json({
+    leaderboard: q.rows.map((r, idx) => ({
+      rank: idx + 1,
+      username: r.username,
+      college: r.campus || 'FUNAAB',
+      department: r.department || '',
+      streakDays: Number(r.streak_days || 0),
+      tradesCount: Number(r.trades_count || 0),
+      volumeNgn: Math.round(Number(r.volume_kobo || 0) / 100),
+      wonCount: Number(r.won_count || 0),
+      winRate: r.settled_count > 0 ? Math.round((r.won_count / r.settled_count) * 100) : 0,
+    })),
+  });
+}));

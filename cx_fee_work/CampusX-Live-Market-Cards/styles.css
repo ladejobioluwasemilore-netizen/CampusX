@@ -10016,3 +10016,27 @@ html, body {
 
 
 
+
+/* === Advanced Charts, 3-Step Withdrawal Tracker, Admin Flags & Micro-Interactions === */
+.cx-adv-chart-wrap{position:relative;width:100%;height:100%;user-select:none;touch-action:pan-y;cursor:crosshair}
+.cx-chart-hud{position:absolute;top:24px;z-index:5;pointer-events:none;background:rgba(15,23,42,.92);color:#f8fafc;border:1px solid rgba(148,163,184,.28);border-radius:10px;padding:6px 10px;font-size:11px;line-height:1.25;box-shadow:0 8px 20px rgba(0,0,0,.28);backdrop-filter:blur(8px);display:grid;gap:2px;white-space:nowrap}
+[data-theme="light"] .cx-chart-hud{background:rgba(255,255,255,.95);color:#0f172a;border-color:rgba(15,23,42,.12)}
+.cx-chart-hud b{font-size:13px;font-weight:800}
+.cx-chart-hud small.up{color:#10b981;font-weight:700}
+.cx-chart-hud small.down{color:#ef4444;font-weight:700}
+.cx-chart-mode-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:var(--cx-surface-2,rgba(255,255,255,.04));border:1px solid var(--cx-border)}
+.cx-chart-mode-btn{border:0;background:transparent;color:var(--cx-muted);font-size:11px;font-weight:700;padding:5px 9px;border-radius:7px;cursor:pointer;transition:all .16s ease}
+.cx-chart-mode-btn.active{background:var(--cx-accent,#10b981);color:#062318}
+.cx-wd-tracker{display:flex;align-items:center;gap:5px;margin-top:6px;flex-wrap:wrap;font-size:10.5px;font-weight:700;color:var(--cx-muted)}
+.cx-wd-tracker span{padding:2px 6px;border-radius:6px;background:var(--cx-surface-2,rgba(148,163,184,.12))}
+.cx-wd-tracker span.done{background:rgba(16,185,129,.16);color:#10b981}
+.cx-wd-tracker i{width:12px;height:2px;background:var(--cx-border);border-radius:2px;display:inline-block}
+.cx-wd-tracker i.done{background:#10b981}
+.cx-wd-tracker.is-rejected span:last-child{background:rgba(239,68,68,.16);color:#ef4444}
+.cx-chip-cnt{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:16px;padding:0 5px;border-radius:999px;font-size:10px;font-weight:800;background:rgba(148,163,184,.18);margin-left:4px}
+.filter-chip.active .cx-chip-cnt{background:rgba(0,0,0,.18);color:inherit}
+.cx-risk-flag{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:800;background:rgba(245,158,11,.18);color:#f59e0b;border:1px solid rgba(245,158,11,.35);margin-left:6px;vertical-align:middle}
+.cx-net-pill{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;padding:7px 14px;border-radius:999px;font-size:12px;font-weight:700;box-shadow:0 10px 26px rgba(0,0,0,.28);pointer-events:none}
+.cx-net-pill.is-off{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}
+.cx-net-pill.is-on{background:#064e3b;color:#a7f3d0;border:1px solid #10b981}
+.market-pick-btn:active,.btn:active{transform:scale(.97)}

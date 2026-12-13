@@ -1890,3 +1890,93 @@ adminRouter.get('/revenue-analytics', requireAdmin('MANAGE_FINANCE'), async (_re
     })),
   });
 });
+
+adminRouter.get('/reconciliation', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
+  const [wRes, dRes, wdRes] = await Promise.all([
+    pool.query<{
+      available_kobo: string;
+      reserved_kobo: string;
+      referral_points_kobo: string;
+    }>(
+      `SELECT
+         COALESCE(SUM(available_kobo), 0)::bigint AS available_kobo,
+         COALESCE(SUM(reserved_kobo), 0)::bigint AS reserved_kobo,
+         COALESCE(SUM(COALESCE(referral_points_kobo, 0)), 0)::bigint AS referral_points_kobo
+       FROM public.wallets`
+    ),
+    pool.query<{ completed_kobo: string; completed_count: number }>(
+      `SELECT
+         COALESCE(SUM(amount_kobo) FILTER (WHERE status = 'COMPLETED'), 0)::bigint AS completed_kobo,
+         COALESCE(COUNT(*) FILTER (WHERE status = 'COMPLETED'), 0)::int AS completed_count
+       FROM public.deposits`
+    ),
+    pool.query<{
+      pending_kobo: string;
+      pending_count: number;
+      approved_kobo: string;
+      approved_count: number;
+      completed_kobo: string;
+      completed_count: number;
+      fees_kobo: string;
+    }>(
+      `SELECT
+         COALESCE(SUM(net_kobo) FILTER (WHERE status = 'PENDING'), 0)::bigint AS pending_kobo,
+         COALESCE(COUNT(*) FILTER (WHERE status = 'PENDING'), 0)::int AS pending_count,
+         COALESCE(SUM(net_kobo) FILTER (WHERE status = 'APPROVED'), 0)::bigint AS approved_kobo,
+         COALESCE(COUNT(*) FILTER (WHERE status = 'APPROVED'), 0)::int AS approved_count,
+         COALESCE(SUM(net_kobo) FILTER (WHERE status = 'COMPLETED'), 0)::bigint AS completed_kobo,
+         COALESCE(COUNT(*) FILTER (WHERE status = 'COMPLETED'), 0)::int AS completed_count,
+         COALESCE(SUM(fee_kobo) FILTER (WHERE status IN ('APPROVED', 'COMPLETED')), 0)::bigint AS fees_kobo
+       FROM public.withdrawals`
+    ),
+  ]);
+  const w = wRes.rows[0];
+  const d = dRes.rows[0];
+  const wd = wdRes.rows[0];
+  const availableKobo = Number(w?.available_kobo || 0);
+  const reservedKobo = Number(w?.reserved_kobo || 0);
+  res.json({
+    userWalletLiabilityKobo: availableKobo + reservedKobo,
+    availableKobo,
+    reservedKobo,
+    referralPointsKobo: Number(w?.referral_points_kobo || 0),
+    completedDepositsKobo: Number(d?.completed_kobo || 0),
+    completedDepositsCount: Number(d?.completed_count || 0),
+    pendingWithdrawalsKobo: Number(wd?.pending_kobo || 0),
+    pendingWithdrawalsCount: Number(wd?.pending_count || 0),
+    approvedWithdrawalsKobo: Number(wd?.approved_kobo || 0),
+    approvedWithdrawalsCount: Number(wd?.approved_count || 0),
+    completedWithdrawalsKobo: Number(wd?.completed_kobo || 0),
+    completedWithdrawalsCount: Number(wd?.completed_count || 0),
+    withdrawalFeesEarnedKobo: Number(wd?.fees_kobo || 0),
+  });
+});
+
+adminRouter.post('/markets/bulk-status', requireAdmin('MANAGE_MARKETS'), async (req, res) => {
+  const schema = z.object({
+    marketIds: z.array(z.string().uuid()).min(1).max(100),
+    status: z.enum(['OPEN', 'PAUSED']),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Select valid markets and target status' });
+    return;
+  }
+  const { marketIds, status } = parsed.data;
+  const q = await pool.query<{ id: string }>(
+    `UPDATE public.markets
+     SET status = $1, updated_at = now()
+     WHERE id = ANY($2::uuid[]) AND status IN ('OPEN', 'PAUSED')
+     RETURNING id`,
+    [status, marketIds]
+  );
+  await auditLog({
+    actorId: req.user!.id,
+    action: `BULK_MARKETS_${status}`,
+    entityType: 'market',
+    entityId: `${q.rowCount} markets`,
+    metadata: { marketIds, status },
+  });
+  broadcastGlobalSync('MARKET_STATUS');
+  res.json({ ok: true, updatedCount: q.rowCount ?? 0, status });
+});

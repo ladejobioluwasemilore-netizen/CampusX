@@ -528,12 +528,16 @@
       const isSuper = Boolean(me.isSuperAdmin);
       const isAdm = Boolean(me.isAdmin || isSuper);
       const rawStatus = (me.status || 'ACTIVE').toUpperCase();
-      const nextSig = `${me.id}|${rawStatus}|${isSuper}|${isAdm}|${(me.roles || []).join(',')}|${me.full_name || ''}`;
+      const nextSig = `${me.id}|${rawStatus}|${isSuper}|${isAdm}|${(me.roles || []).join(',')}|${me.full_name || ''}|${me.phone || ''}|${me.campus || ''}|${me.department || ''}`;
       if (nextSig === lastMeSig) return;
       lastMeSig = nextSig;
       const prevAdm = Boolean(currentUser.adminAccess);
       const prevSuper = Boolean(currentUser.creatorAccess);
       currentUser.name = me.full_name || currentUser.name;
+      currentUser.phone = me.phone ?? currentUser.phone ?? '';
+      currentUser.college = me.campus ?? currentUser.college ?? '';
+      currentUser.campus = me.campus ?? currentUser.campus ?? '';
+      currentUser.department = me.department ?? currentUser.department ?? '';
       currentUser.adminRole = isSuper ? 'Super Admin' : (isAdm ? (me.roles?.[0] || 'Admin') : '');
       currentUser.creatorAccess = isSuper;
       currentUser.adminAccess = isAdm;
@@ -975,14 +979,18 @@
         }
       }
 
-      // Sync withdrawal queue, approval mode, analytics, payment config, and all-users activity for admins
-      const [wdRes, wdSet, anRes, payCfg] = await Promise.all([
+      // Sync withdrawal queue, approval mode, analytics, payment config, reconciliation, and all-users activity for admins
+      const [wdRes, wdSet, anRes, payCfg, reconRes] = await Promise.all([
         apiCall('/api/admin/withdrawals', { method: 'GET' }, t).catch(() => null),
         apiCall('/api/admin/withdrawal-settings', { method: 'GET' }, t).catch(() => null),
         apiCall('/api/analytics/summary', { method: 'GET' }, t).catch(() => null),
         apiCall('/api/admin/payment-settings', { method: 'GET' }, t).catch(() => null),
+        apiCall('/api/admin/reconciliation', { method: 'GET' }, t).catch(() => null),
         syncAdminActivityFromBackend(t)
       ]);
+      if (reconRes && typeof window !== 'undefined') {
+        window.__cxAdminReconciliation = reconRes;
+      }
       if (anRes && typeof window !== 'undefined') {
         window.__cxAdminAnalytics = {
           totalFeesNgn: Number(anRes.totalFeesKobo || 0) / 100,
@@ -995,7 +1003,8 @@
       }
       if (Array.isArray(wdRes?.withdrawals) && typeof transactions !== 'undefined') {
         wdRes.withdrawals.forEach(w => {
-          const mappedStatus = w.status === 'APPROVED' || w.status === 'COMPLETED' ? 'Approved' : w.status === 'REJECTED' ? 'Rejected' : 'Pending';
+          const wStat = String(w.status || '').toUpperCase();
+          const mappedStatus = wStat === 'COMPLETED' ? 'Completed' : wStat === 'APPROVED' ? 'Approved' : (wStat === 'REJECTED' || wStat === 'FAILED') ? 'Rejected' : 'Pending';
           const entry = {
             id: w.id,
             userId: w.user_id,
@@ -1007,6 +1016,7 @@
             fee: Number(w.fee_kobo || 0) / 100,
             totalDebit: Number(w.amount_kobo || 0) / 100,
             status: mappedStatus,
+            bankTransferReference: w.bank_transfer_reference || '',
             method: w.bank_name || 'Bank payout',
             bank: w.bank_name,
             accountNumber: w.account_number,
@@ -1289,6 +1299,7 @@
       email,
       phone: me?.phone || '',
       department: me?.department || '',
+      college: me?.campus || '',
       campus: me?.campus || 'FUNAAB',
       adminRole: isSuper ? 'Super Admin' : (isAdm ? (me?.roles?.[0] || 'Admin') : ''),
       creatorAccess: isSuper,
@@ -1531,6 +1542,31 @@
         method: 'POST',
         body: JSON.stringify({ currentPin: currentPin || undefined, newPin })
       }, token);
+    };
+    window.__cxBulkMarketStatus = async function (marketIds, status) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      const res = await apiCall('/api/admin/markets/bulk-status', {
+        method: 'POST',
+        body: JSON.stringify({ marketIds, status })
+      }, token);
+      await syncMarketsFromBackend();
+      return res;
+    };
+    window.__cxReplySupportTicket = async function (id, status, adminReply) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      const res = await apiCall('/api/admin/support/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        body: JSON.stringify({ status, adminReply })
+      }, token);
+      await syncAdminActivityFromBackend(token, true);
+      return res;
+    };
+    window.__cxDeleteBeneficiary = async function (id) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      return await apiCall('/api/wallet/beneficiaries/' + encodeURIComponent(id), { method: 'DELETE' }, token);
     };
     window.__cxQuoteMarket = async function ({ marketId, outcomeId, side, shares }) {
       if (!UUID_RE.test(marketId || '') || !UUID_RE.test(outcomeId || '')) return null;
@@ -1990,15 +2026,35 @@
       const token = await getToken();
       if (!token) return;
       const d = Object.fromEntries(new FormData(form));
-      apiCall('/api/auth/profile', {
-        method: 'PUT',
-        body: JSON.stringify({
-          fullName: d.name ? String(d.name).trim() : undefined,
-          phone: d.phone ? String(d.phone).trim() : null,
-          campus: d.college ? String(d.college).trim() : undefined,
-          department: d.department ? String(d.department).trim() : null
-        })
-      }, token).catch(err => showMsg(err.message));
+      try {
+        const res = await apiCall('/api/auth/profile', {
+          method: 'PUT',
+          body: JSON.stringify({
+            fullName: d.name ? String(d.name).trim() : undefined,
+            phone: d.phone ? String(d.phone).trim() : null,
+            campus: d.college ? String(d.college).trim() : undefined,
+            department: d.department ? String(d.department).trim() : null
+          })
+        }, token);
+        const p = res?.profile;
+        if (typeof currentUser !== 'undefined' && currentUser) {
+          if (p?.full_name || d.name) currentUser.name = p?.full_name || String(d.name).trim();
+          if (p?.phone !== undefined || d.phone !== undefined) currentUser.phone = p?.phone ?? String(d.phone || '').trim();
+          if (p?.campus !== undefined || d.college !== undefined) {
+            currentUser.college = p?.campus ?? String(d.college || '').trim();
+            currentUser.campus = currentUser.college;
+          }
+          if (p?.department !== undefined || d.department !== undefined) currentUser.department = p?.department ?? String(d.department || '').trim();
+          if (typeof users !== 'undefined' && Array.isArray(users)) {
+            const idx = users.findIndex(u => u.id === currentUser.id);
+            if (idx >= 0) users[idx] = Object.assign({}, users[idx], currentUser);
+          }
+          if (typeof persist === 'function') persist();
+          if (typeof render === 'function') render();
+        }
+      } catch (err) {
+        showMsg(err.message);
+      }
       return;
     }
 
