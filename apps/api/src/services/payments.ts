@@ -502,7 +502,8 @@ export async function resolvePaystackBankAccount(params: {
     data?: { account_name?: string; account_number?: string };
   };
   if (!res.ok || !data.status || !data.data?.account_name) {
-    return { ok: false, message: data.message || 'Could not verify bank account name', httpStatus: res.status };
+    const msg = res.status >= 500 ? (data.message || 'Verification service unavailable') : 'Bank name or account number not found';
+    return { ok: false, message: msg, httpStatus: res.status };
   }
   return { ok: true, accountName: data.data.account_name, bankCode, httpStatus: res.status };
 }

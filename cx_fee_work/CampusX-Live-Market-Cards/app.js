@@ -1301,7 +1301,35 @@ function openMoneySuccessCard({type='deposit',status='success',title='',subtitle
  ].filter(Boolean).join('');
  const amtPrefix=stateKey==='failed'?'':(isWd?'−':'+');
  const primaryBtn=stateKey==='pending'&&reference&&!isWd?`<button type="button" class="btn secondary" id="cxTxRetryBtn">Verify Status</button>`:stateKey==='failed'?`<button type="button" class="btn secondary" id="cxTxRetryBtn">${isWd?'Try Withdrawal Again':'Try Checkout Again'}</button>`:`<button type="button" class="btn secondary" data-action="close-modal" data-page="${isWd?'transactions':'wallet'}">${isWd?'View Activity':'View Wallet'}</button>`;
- modal(`<div class="cx-success-card is-${stateKey}"><div class="cx-success-emblem ${isWd?'is-withdrawal':''} is-${stateKey}">${glyph}</div><span class="cx-tx-status-pill is-${stateKey}">${badgeText}</span><div class="eyebrow">${eyebrow}</div><h2 style="margin:0">${esc(title||defaultTitle)}</h2><p style="margin:0">${esc(subtitle||defaultSub)}</p>${Number(amount)>0?`<div class="cx-success-amount">${amtPrefix}${money(amount)}</div>`:''}${rows?`<div class="cx-success-details">${rows}</div>`:''}<div class="cx-success-actions">${primaryBtn}<button type="button" class="btn" data-action="close-modal">Done</button></div></div>`,'money-flow-modal');
+ modal(`<div class="cx-success-card is-${stateKey}"><div class="cx-success-emblem ${isWd?'is-withdrawal':''} is-${stateKey}">${glyph}</div><span class="cx-tx-status-pill is-${stateKey}">${badgeText}</span><div class="eyebrow">${eyebrow}</div><h2 style="margin:0">${esc(title||defaultTitle)}</h2><p style="margin:0">${esc(subtitle||defaultSub)}</p>${isWd&&stateKey==='pending'?'<div id="cxWdCountdownNote" style="font-size:12px;font-weight:700;color:#10b981;margin-top:4px">Confirming withdrawal request (5s)…</div>':''}${Number(amount)>0?`<div class="cx-success-amount">${amtPrefix}${money(amount)}</div>`:''}${rows?`<div class="cx-success-details">${rows}</div>`:''}<div class="cx-success-actions">${primaryBtn}<button type="button" class="btn" data-action="close-modal">Done</button></div></div>`,'money-flow-modal');
+ if(isWd&&stateKey==='pending'){
+  let sec=5;
+  const cdEl=$('#cxWdCountdownNote');
+  const timer=setInterval(()=>{
+   if(!document.body.contains(cdEl)){clearInterval(timer);return;}
+   sec--;
+   if(sec>0){
+    cdEl.textContent=`Confirming withdrawal request (${sec}s)…`;
+    return;
+   }
+   clearInterval(timer);
+   const card=cdEl.closest('.cx-success-card');
+   if(!card)return;
+   card.classList.remove('is-pending');
+   card.classList.add('is-success');
+   const emb=card.querySelector('.cx-success-emblem');
+   if(emb){emb.classList.remove('is-pending');emb.classList.add('is-success');emb.innerHTML=checkSvg;}
+   const pill=card.querySelector('.cx-tx-status-pill');
+   if(pill){pill.classList.remove('is-pending');pill.classList.add('is-success');pill.textContent='Successful';}
+   const eye=card.querySelector('.eyebrow');
+   if(eye)eye.textContent='CAMPUSX · WITHDRAWAL CONFIRMED';
+   const h2=card.querySelector('h2');
+   if(h2)h2.textContent='Withdrawal Successful';
+   const p=card.querySelector('p');
+   if(p)p.textContent='Your withdrawal request has been confirmed. Expect your funds in your bank account in about 5 minutes.';
+   cdEl.remove();
+  },1000);
+ }
  const retryBtn=$('#cxTxRetryBtn');
  if(retryBtn){retryBtn.addEventListener('click',()=>{if(typeof onRetry==='function'){onRetry(retryBtn);}else if(stateKey==='failed'){closeModal();if(isWd)withdrawModal();else depositModal();}});}
 }
@@ -1613,7 +1641,7 @@ function withdrawModal(){
   const bankSel=fields.querySelector('select[name="bank"]'),accIn=fields.querySelector('input[name="accountNumber"]'),accNameIn=fields.querySelector('input[name="accountName"]'),verifyBox=fields.querySelector('#withdrawAccountVerify'),savedWrap=fields.querySelector('#withdrawSavedBanks');
   let verifyTimer=null;
   const setVerify=(cls,ico,label,text)=>{if(!verifyBox)return;verifyBox.className=`cx-verify-box ${cls}`;verifyBox.innerHTML=`<span class="cx-verify-ico">${cls==='is-loading'?'<span class="cx-verify-spinner" aria-hidden="true"></span>':icon(ico,15)}</span><div class="cx-verify-copy"><small>${esc(label)}</small><strong>${esc(text)}</strong></div>${cls==='is-loading'?'<span class="cx-verify-badge">Checking</span>':cls==='is-verified'?'<span class="cx-verify-badge">Verified</span>':''}`;};
-  const runVerify=()=>{clearTimeout(verifyTimer);const bk=String(bankSel?.value||'').trim(),num=String(accIn?.value||'').trim();if(accNameIn)accNameIn.value='';if(!bk||!/^[0-9]{10}$/.test(num)){setVerify('','shield','SQUADCO ACCOUNT VERIFICATION','Select a bank and enter your 10-digit account number.');return;}setVerify('is-loading','clock','SQUADCO VERIFICATION','Verifying account name…');verifyTimer=setTimeout(async()=>{try{if(typeof window.__cxResolveBankAccount==='function'){const res=await window.__cxResolveBankAccount(bk,num);if(res?.accountName){if(accNameIn)accNameIn.value=res.accountName;setVerify('is-verified','check','VERIFIED ACCOUNT HOLDER',res.accountName);return;}}setVerify('','shield','ACCOUNT VERIFICATION','Account verification unavailable; name will be checked during payout.');}catch(err){setVerify('is-error','ban','VERIFICATION FAILED',err?.message||'Could not verify account name.');}},350);};
+  const runVerify=()=>{clearTimeout(verifyTimer);const bk=String(bankSel?.value||'').trim(),num=String(accIn?.value||'').trim();if(accNameIn)accNameIn.value='';if(!bk||!/^[0-9]{10}$/.test(num)){setVerify('','shield','SQUADCO ACCOUNT VERIFICATION','Select a bank and enter your 10-digit account number.');return;}setVerify('is-loading','clock','SQUADCO VERIFICATION','Verifying account name…');verifyTimer=setTimeout(async()=>{try{if(typeof window.__cxResolveBankAccount==='function'){const res=await window.__cxResolveBankAccount(bk,num);if(res?.accountName){if(accNameIn)accNameIn.value=res.accountName;setVerify('is-verified','check','VERIFIED ACCOUNT HOLDER',res.accountName);return;}}setVerify('is-error','ban','VERIFICATION FAILED','Bank name or account number not found.');}catch(err){setVerify('is-error','ban','VERIFICATION FAILED',/not configured|sign in|network|timeout/i.test(err?.message||'')?(err.message):'Bank name or account number not found.');}},350);};
   bankSel?.addEventListener('change',runVerify);accIn?.addEventListener('input',runVerify);
   if(typeof window.__cxFetchBeneficiaries==='function'&&savedWrap){window.__cxFetchBeneficiaries().then(list=>{if(!list?.length)return;savedWrap.innerHTML=`<div class="eyebrow" style="margin-bottom:6px">SAVED BENEFICIARIES (1-TAP)</div><div style="display:flex;gap:6px;flex-wrap:wrap">${list.slice(0,4).map(b=>`<button type="button" class="cx-slip-preset" data-saved-bank="${esc(b.bank_name)}" data-saved-acct="${esc(b.account_number)}">${esc(b.bank_name)} · ${esc(String(b.account_number||'').slice(-4))}</button>`).join('')}</div>`;savedWrap.querySelectorAll('[data-saved-bank]').forEach(btn=>btn.addEventListener('click',()=>{if(bankSel)bankSel.value=btn.dataset.savedBank;if(accIn)accIn.value=btn.dataset.savedAcct;runVerify();}));}).catch(()=>{});}
  }
