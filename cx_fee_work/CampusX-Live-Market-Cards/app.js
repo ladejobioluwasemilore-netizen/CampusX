@@ -2114,7 +2114,7 @@ render();
   if(sharedId){setTimeout(()=>{if(markets.some(m=>m.id===sharedId))marketDetailModal(sharedId);},400);}
 
   // Interactive Chart Crosshair Scrubber & Mode Switcher
-  function scrubChart(wrap,clientX){
+  function scrubAdvChart(wrap,clientX){
     try{
       const series=JSON.parse(wrap.dataset.series||'[]');
       if(!series.length)return;
@@ -2141,14 +2141,14 @@ render();
       }
     }catch{}
   }
-  function hideChartScrub(wrap){
+  function hideAdvChartScrub(wrap){
     wrap.querySelectorAll('.cx-xhair-v,.cx-xhair-h,.cx-xhair-dot').forEach(el=>el.setAttribute('visibility','hidden'));
     const hud=wrap.querySelector('.cx-chart-hud');if(hud)hud.hidden=true;
   }
-  document.addEventListener('mousemove',e=>{const w=e.target.closest?.('[data-cx-chart]');if(w)scrubChart(w,e.clientX);});
-  document.addEventListener('mouseleave',e=>{const w=e.target.closest?.('[data-cx-chart]');if(w)hideChartScrub(w);},true);
-  document.addEventListener('touchmove',e=>{const w=e.target.closest?.('[data-cx-chart]');if(w&&e.touches[0])scrubChart(w,e.touches[0].clientX);},{passive:true});
-  document.addEventListener('touchend',e=>{const w=e.target.closest?.('[data-cx-chart]');if(w)hideChartScrub(w);},{passive:true});
+  document.addEventListener('mousemove',e=>{const w=e.target.closest?.('[data-cx-chart]');if(w)scrubAdvChart(w,e.clientX);});
+  document.addEventListener('mouseleave',e=>{const w=e.target.closest?.('[data-cx-chart]');if(w)hideAdvChartScrub(w);},true);
+  document.addEventListener('touchmove',e=>{const w=e.target.closest?.('[data-cx-chart]');if(w&&e.touches[0])scrubAdvChart(w,e.touches[0].clientX);},{passive:true});
+  document.addEventListener('touchend',e=>{const w=e.target.closest?.('[data-cx-chart]');if(w)hideAdvChartScrub(w);},{passive:true});
 
   document.addEventListener('click',async e=>{
     const pushBtn=e.target.closest?.('[data-enable-admin-push]');
