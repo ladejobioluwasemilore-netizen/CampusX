@@ -819,8 +819,21 @@
             createdAt: l.created_at
           });
         });
+        const seenTxKeys = new Set();
         txMerged.forEach(entry => {
-          if (!transactions.some(x => x.id === entry.id)) transactions.push(entry);
+          const canon = `${entry.txKind || ''}:${entry.rawId || entry.reference || entry.id}`;
+          if (seenTxKeys.has(canon)) return;
+          seenTxKeys.add(canon);
+          const dupIdx = transactions.findIndex(x =>
+            x.id === entry.id ||
+            (entry.rawId && (x.rawId === entry.rawId || x.id === entry.rawId)) ||
+            (entry.reference && x.reference && x.reference === entry.reference && x.type === entry.type)
+          );
+          if (dupIdx >= 0) {
+            transactions[dupIdx] = entry;
+          } else {
+            transactions.push(entry);
+          }
         });
         transactions.sort((a, b) => new Date(b.createdAt || b.date || 0).getTime() - new Date(a.createdAt || a.date || 0).getTime());
       }
