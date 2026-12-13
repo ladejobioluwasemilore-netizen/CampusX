@@ -390,7 +390,7 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
     pool.query(
       `SELECT w.id, w.user_id, p.full_name AS user_name, p.email AS user_email,
               w.amount_kobo, w.fee_kobo, w.net_kobo, w.bank_name, w.account_number, w.account_name,
-              w.reference, w.status, w.rejection_reason, w.reviewed_at, w.created_at, w.updated_at
+              w.reference, w.status, w.rejection_reason, w.bank_transfer_reference, w.payment_confirmed_at, w.reviewed_at, w.created_at, w.updated_at
        FROM public.withdrawals w
        JOIN public.profiles p ON p.id = w.user_id
        ORDER BY w.created_at DESC

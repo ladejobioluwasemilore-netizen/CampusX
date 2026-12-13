@@ -815,6 +815,22 @@ function adminPage(){
  <button class="cx-icon-action warn" data-market-op="void" data-market-id="${esc(m.id)}" title="Void market" aria-label="Void market" ${['Resolved','Voided'].includes(status)?'disabled':''}>${icon('ban',15)}</button>
  <button class="cx-icon-action danger" data-market-op="delete" data-market-id="${esc(m.id)}" title="Delete market" aria-label="Delete market">${icon('trash',15)}</button>
  </div></td></tr>`;}).join('');
+ const seenWdHistKeys=new Set();
+ const withdrawalHistory=transactions.filter(t=>{
+  if(t.type!=='Withdrawal'||isPendingTx(t))return false;
+  const k=String(t.rawId||t.reference||t.id);
+  if(seenWdHistKeys.has(k))return false;
+  seenWdHistKeys.add(k);
+  return true;
+ });
+ const wdHistFilter=state.adminWdHistFilter||'All';
+ const visibleWdHistory=withdrawalHistory.filter(t=>{
+  const s=String(t.status||'').toLowerCase();
+  if(wdHistFilter==='Approved')return s==='approved';
+  if(wdHistFilter==='Completed')return s==='completed'||s.includes('successful');
+  if(wdHistFilter==='Rejected')return s==='rejected'||s==='failed';
+  return true;
+ });
  return `${pageHead('CAMPUSX ADMINISTRATION','Admin <span>console.</span>','A central workspace for market creation, pricing, resolution and platform operations.',`<button class="btn secondary" data-action="export-admin-report">${icon('download',15)} Export report</button><button class="btn secondary" data-action="payment-settings">${icon('wallet',15)} Receiving account</button><button class="btn secondary" data-action="compose-notification">${icon('bell',15)} Notify users</button><button class="btn" data-action="new-market">${icon('sparkles',15)} Create market</button>`)}
  <nav class="cx-admin-mobile-bar" aria-label="Admin quick shortcuts">
   <button type="button" class="cx-admin-shortcut is-primary" data-action="new-market">${icon('plus',14)} New Market</button>
@@ -836,6 +852,15 @@ function adminPage(){
    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><label class="cx-admin-search" style="flex:1;min-width:140px">${icon('search',14)}<input id="adminPendingWdSearch" placeholder="Username, ref, time…"></label><input id="adminPendingWdDate" type="date" style="min-height:36px;padding:6px 10px;border-radius:10px;border:1px solid var(--cx-border);background:var(--cx-surface);color:var(--cx-text);font-size:12px"></div>
    <div id="adminPendingWdList" style="max-height:320px;overflow-y:auto;display:grid;gap:8px">
     ${pendingWithdrawals.length?pendingWithdrawals.map(t=>{const dIso=new Date(t.createdAt||t.date||Date.now()).toISOString();return `<div class="position-card" data-admin-filter-item data-search="${esc(`${t.userName||''} ${t.userEmail||''} ${t.reference||t.id} ${new Date(t.createdAt||t.date).toLocaleString('en-NG')}`.toLowerCase())}" data-date="${esc(dIso.slice(0,10))}"><div class="position-main"><strong>${esc(t.userName||'Member')} · ${money(t.amount)}</strong><small>${esc(t.reference||t.id)} · ${esc(t.method)} · ${new Date(t.createdAt||t.date).toLocaleString('en-NG')} · Fee ${money(t.fee||0)} · Net ${money(t.netAmount||t.amount)} · <span class="cx-status-pill paused" style="padding:2px 8px;font-size:11px">${esc(t.status)}</span></small></div><div class="position-side" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center"><button type="button" class="table-action" style="background:rgba(25,163,112,.16);color:#34d399;border-color:rgba(52,211,153,.35)" data-admin-wd-action="approve" data-wd-id="${esc(t.rawId||t.id)}">Approve</button><button type="button" class="table-action" style="color:#f87171" data-admin-wd-action="reject" data-wd-id="${esc(t.rawId||t.id)}">Reject</button><button type="button" class="table-action" data-review-withdrawal="${esc(t.id)}">Review</button><button type="button" class="cx-icon-action danger" title="Delete withdrawal" aria-label="Delete withdrawal" data-admin-delete-tx="${esc(t.rawId||t.reference||t.id)}" data-tx-kind="withdrawal">${icon('trash',14)}</button></div></div>`;}).join(''):'<p class="cx-admin-panel-copy">No withdrawal requests awaiting review.</p>'}
+   </div>
+  </section>
+  <section id="cxAdminWithdrawalsHistorySec" class="panel cx-admin-panel" style="margin-bottom:16px">
+   <div class="cx-admin-section-head"><div><div class="eyebrow">WITHDRAWAL HISTORIES</div><h3>Reviewed withdrawals <span class="cx-admin-count">${withdrawalHistory.length}</span></h3><p class="cx-admin-panel-copy">Approved, Completed, and Rejected withdrawals move here automatically once reviewed.</p></div></div>
+   <div class="cx-notif-tabs" role="tablist" style="padding-bottom:8px">
+    ${[['All',`All (${withdrawalHistory.length})`],['Approved','Approved · Transferring'],['Completed','Completed'],['Rejected','Rejected']].map(([k,lbl])=>`<button type="button" class="cx-notif-tab ${wdHistFilter===k?'active':''}" data-admin-wd-hist-filter="${k}">${lbl}</button>`).join('')}
+   </div>
+   <div style="max-height:320px;overflow-y:auto;display:grid;gap:8px">
+    ${visibleWdHistory.length?visibleWdHistory.slice(0,50).map(t=>{const stLow=String(t.status||'').toLowerCase();const isApp=stLow==='approved';const isComp=stLow==='completed'||stLow.includes('successful');const pillCls=isComp?'open':isApp?'paused':'closed';const bRef=t.bankTransferReference||t.bank_transfer_reference||'';return `<div class="position-card"><div class="position-main"><strong>${esc(t.userName||'Member')} · ${money(t.netAmount||t.amount)}</strong><small>${esc(t.reference||t.id)} · ${esc(t.method)} · ${new Date(t.createdAt||t.date).toLocaleString('en-NG')}${bRef?` · Bank Ref: <b>${esc(bRef)}</b>`:''} · <span class="cx-status-pill ${pillCls}" style="padding:2px 8px;font-size:11px">${esc(isApp?'Approved (Send & Confirm)':t.status)}</span></small></div><div class="position-side" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center">${isApp?`<button type="button" class="table-action" style="background:rgba(25,163,112,.16);color:#34d399;border-color:rgba(52,211,153,.35)" data-review-withdrawal="${esc(t.id)}">Confirm Bank Ref</button>`:`<button type="button" class="table-action" data-review-withdrawal="${esc(t.id)}">Details</button>`}</div></div>`;}).join(''):'<p class="cx-admin-panel-copy">No reviewed withdrawals in this filter.</p>'}
    </div>
   </section>
  <section class="panel cx-admin-panel cx-admin-ledger">
@@ -1859,7 +1884,7 @@ document.addEventListener('click',e=>{
  const chartRange=e.target.closest('[data-chart-range]');if(chartRange){state.marketChartRange=chartRange.dataset.chartRange;marketDetailModal(chartRange.dataset.chartMarket,true);return;}
  const inAppAnchor=e.target.closest('a[href^="#"]');if(inAppAnchor&&!inAppAnchor.matches('[data-page],[data-scroll],[data-action]'))e.preventDefault();
  const watch=e.target.closest('[data-watch-toggle]');if(watch){e.preventDefault();e.stopPropagation();const id=watch.dataset.watchToggle;const list=userWatchlist();const removing=list.includes(id);watchlists[currentUser.id]=removing?list.filter(x=>x!==id):[...list,id];write(WATCHLIST_KEY,watchlists);if($('#modalHost .market-detail-modal'))marketDetailModal(id);else render();toast(removing?'Removed from watchlist.':'Added to watchlist.');return;}
- const marketOp=e.target.closest('[data-market-op]');if(marketOp){marketAdminAction(marketOp.dataset.marketOp,marketOp.dataset.marketId);return;}const receipt=e.target.closest('[data-receipt]');if(receipt){receiptModal(receipt.dataset.receipt);return;}const adminJump=e.target.closest('[data-admin-jump]');if(adminJump){document.getElementById(adminJump.dataset.adminJump)?.scrollIntoView({behavior:'smooth',block:'start'});return;}const notifTab=e.target.closest('[data-notif-filter]');if(notifTab){state.notifFilter=notifTab.dataset.notifFilter||'all';render();return;}const pick=e.target.closest('[data-pick]');if(pick){addPick(pick.dataset.marketId,pick.dataset.pick);return;}
+ const marketOp=e.target.closest('[data-market-op]');if(marketOp){marketAdminAction(marketOp.dataset.marketOp,marketOp.dataset.marketId);return;}const receipt=e.target.closest('[data-receipt]');if(receipt){receiptModal(receipt.dataset.receipt);return;}const adminJump=e.target.closest('[data-admin-jump]');if(adminJump){document.getElementById(adminJump.dataset.adminJump)?.scrollIntoView({behavior:'smooth',block:'start'});return;}const notifTab=e.target.closest('[data-notif-filter]');if(notifTab){state.notifFilter=notifTab.dataset.notifFilter||'all';render();return;}const wdHistTab=e.target.closest('[data-admin-wd-hist-filter]');if(wdHistTab){state.adminWdHistFilter=wdHistTab.dataset.adminWdHistFilter||'All';render();return;}const pick=e.target.closest('[data-pick]');if(pick){addPick(pick.dataset.marketId,pick.dataset.pick);return;}
  const action=e.target.closest('[data-action]');if(action&&(action.closest('#modalHost')||!action.closest('.app-shell'))){handleAction(action.dataset.action);return;}
  const page=e.target.closest('[data-page]');if(page&&page.closest('#modalHost')){go(page.dataset.page);closeModal();return;}if(page&&!page.closest('.app-shell')){e.preventDefault();go(page.dataset.page);return;}
  const scroll=e.target.closest('[data-scroll]');if(scroll){e.preventDefault();$('#landingMobile')?.classList.remove('open');document.getElementById(scroll.dataset.scroll)?.scrollIntoView({behavior:'smooth'});return;}

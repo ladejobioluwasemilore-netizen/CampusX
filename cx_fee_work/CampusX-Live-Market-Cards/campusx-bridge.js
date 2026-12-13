@@ -774,16 +774,19 @@
         });
         (data.withdrawals || []).forEach(w => {
           const wStat = String(w.status || 'PENDING').toUpperCase();
-          const mappedWdStatus = (wStat === 'APPROVED' || wStat === 'COMPLETED')
-            ? 'Successful withdrawal'
-            : (wStat === 'REJECTED' || wStat === 'FAILED')
-              ? 'Failed'
-              : 'Pending';
+          const mappedWdStatus = wStat === 'COMPLETED'
+            ? 'Completed'
+            : wStat === 'APPROVED'
+              ? 'Approved'
+              : (wStat === 'REJECTED' || wStat === 'FAILED')
+                ? 'Rejected'
+                : 'Pending';
           txMerged.push({
             id: w.id,
             rawId: w.id,
             txKind: 'withdrawal',
             reference: w.reference || ('WD-' + String(w.id).slice(0, 8).toUpperCase()),
+            bankTransferReference: w.bank_transfer_reference || '',
             __backendAdmin: true,
             userId: w.user_id,
             userName: w.user_name || w.user_email,
@@ -2712,11 +2715,12 @@
         }, token).then(() => {
           if (typeof closeModal === 'function') closeModal();
           if (typeof transactions !== 'undefined') {
-            const localTx = transactions.find(t => t.id === txIdMatch[0] || t.rawId === txIdMatch[0]);
-            if (localTx) {
-              localTx.status = decision === 'COMPLETE' ? 'Completed' : decision === 'APPROVE' ? 'Approved' : 'Rejected';
-              if (bankTransferReference) localTx.bankTransferReference = bankTransferReference;
-            }
+            transactions.forEach(t => {
+              if (t.id === txIdMatch[0] || t.rawId === txIdMatch[0]) {
+                t.status = decision === 'COMPLETE' ? 'Completed' : decision === 'APPROVE' ? 'Approved' : 'Rejected';
+                if (bankTransferReference) t.bankTransferReference = bankTransferReference;
+              }
+            });
           }
           if (typeof render === 'function') render();
           syncAdminUsersFromBackend(token);
@@ -2751,8 +2755,11 @@
           body: JSON.stringify({ decision, reason: decision === 'REJECT' ? 'Rejected by admin from Pending Transactions' : undefined })
         }, token).then(() => {
           if (typeof transactions !== 'undefined') {
-            const localTx = transactions.find(t => t.id === wdId || t.rawId === wdId);
-            if (localTx) localTx.status = decision === 'APPROVE' ? 'Approved' : 'Rejected';
+            transactions.forEach(t => {
+              if (t.id === wdId || t.rawId === wdId) {
+                t.status = decision === 'APPROVE' ? 'Approved' : 'Rejected';
+              }
+            });
           }
           if (typeof render === 'function') render();
           syncAdminActivityFromBackend(token, true);
