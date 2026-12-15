@@ -10106,3 +10106,17 @@ body.light .cx-ft-prog-wrap b{color:#0f172a}
   .cx-chart-mode-btn{padding:4px 7px;font-size:10px}
   .cx-tx-item{padding:11px 10px;gap:8px}
 }
+
+/* === Balance Flash, Category Card Accents, Glass Nav & Spring Slip === */
+.cx-bal-flash-up{animation:cxBalFlashUp .95s ease-out}
+.cx-bal-flash-down{animation:cxBalFlashDown .95s ease-out}
+@keyframes cxBalFlashUp{0%{color:#34d399;text-shadow:0 0 18px rgba(52,211,153,.5)}100%{}}
+@keyframes cxBalFlashDown{0%{color:#f87171;text-shadow:0 0 18px rgba(248,113,113,.45)}100%{}}
+.market-card[data-cat="sports"] .cx-fc-accent{background:linear-gradient(90deg,#10b981,#38bdf8)}
+.market-card[data-cat="elections"] .cx-fc-accent{background:linear-gradient(90deg,#6366f1,#a855f7)}
+.market-card[data-cat="academic"] .cx-fc-accent{background:linear-gradient(90deg,#f59e0b,#10b981)}
+.market-card[data-cat="fashion"] .cx-fc-accent,.market-card[data-cat="entertainment"] .cx-fc-accent{background:linear-gradient(90deg,#ec4899,#8b5cf6)}
+.cx-bottom-nav{backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+.cx-bottom-nav-btn.active{transform:translateY(-1px)}
+.slip-panel{transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .24s ease}
+@media(max-width:390px){.market-card{padding:13px}.cx-ov-hero{padding:16px 14px}.cx-admin-mobile-bar{gap:6px}}
