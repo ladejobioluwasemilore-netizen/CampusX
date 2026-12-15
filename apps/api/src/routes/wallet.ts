@@ -6,12 +6,14 @@ import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
 import { checkIdempotency, saveIdempotencyResponse } from '../middleware/idempotency.js';
 import { postLedgerEntry, reconcileUserWallet } from '../services/ledger.js';
+import { postCreatorWalletEntry } from '../services/creatorWallet.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendWalletSecurityPinEmail, sendDepositEmail, sendWithdrawalEmail } from '../services/email.js';
-import { getVapidPublicKey, sendAdminWithdrawalPush } from '../services/webPush.js';
+import { getVapidPublicKey, sendAdminWithdrawalPush, sendUserPushNotification } from '../services/webPush.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import {
   initializeSquadCheckout,
+  initiateSquadBankPayout,
   initiateSquadDynamicVirtualAccount,
   resolveBankAccountHybrid,
   verifyFlutterwaveSignature,
@@ -613,22 +615,99 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
       const maskedAcc = d.accountNumber.length >= 4 ? `******${d.accountNumber.slice(-4)}` : d.accountNumber;
       const accName = resolvedAccountName;
 
-      await client.query(
+      const wdIns = await client.query<{ id: string }>(
         `INSERT INTO public.withdrawals (user_id, wallet_id, provider, bank_name, account_number, account_number_masked, account_name, amount_kobo, fee_kobo, net_kobo, reference, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         RETURNING id`,
         [req.user!.id, w.id, provider, d.bankName, d.accountNumber, maskedAcc, accName, amountKobo, feeKobo, netKobo, ref, wStatus]
       );
 
       await client.query(
         `INSERT INTO public.notifications (user_id, title, message, type)
          VALUES ($1, 'Withdrawal Request Submitted', $2, 'WITHDRAWAL')`,
-        [req.user!.id, `Your withdrawal request (${ref}) for ₦${(netKobo / 100).toLocaleString('en-NG')} is pending admin review.`]
+        [req.user!.id, `Your withdrawal request (${ref}) for ₦${(netKobo / 100).toLocaleString('en-NG')} is processing.`]
       );
 
-      return { balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo, status: wStatus, accountName: accName };
+      return { withdrawalId: wdIns.rows[0].id, balanceAfterKobo: ledger.balanceAfterKobo, reference: ref, feeKobo, netKobo, status: wStatus, accountName: accName };
     });
 
     const body: Record<string, unknown> = { ok: true, ...result };
+
+    // Check admin withdrawal mode (defaults to SQUAD_AUTO with Semi-Auto Manual Fallback)
+    const modeRes = await pool.query<{ value: { mode?: string } }>(
+      `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
+    ).catch(() => ({ rowCount: 0, rows: [] as Array<{ value: { mode?: string } }> }));
+    const wdMode = modeRes.rows[0]?.value?.mode === 'MANUAL' ? 'MANUAL' : 'SQUAD_AUTO';
+
+    if (wdMode === 'SQUAD_AUTO') {
+      const payout = await initiateSquadBankPayout({
+        bankName: d.bankName,
+        accountNumber: d.accountNumber,
+        accountName: result.accountName,
+        netKobo,
+        reference: ref,
+        reason: 'CampusX wallet withdrawal',
+      }).catch((e: any) => ({ ok: false as const, status: 'TRANSFER_FAILED', message: e?.message || 'SquadCo transfer error' }));
+
+      if (payout.ok) {
+        const txCode = payout.transferCode || ref;
+        await withTransaction(async (client) => {
+          await client.query(
+            `UPDATE public.withdrawals
+             SET status = 'COMPLETED',
+                 provider = 'SQUAD',
+                 bank_transfer_reference = $1,
+                 payment_confirmed_at = now(),
+                 admin_notes = 'Auto-paid via SquadCo',
+                 updated_at = now()
+             WHERE id = $2`,
+            [txCode, result.withdrawalId]
+          );
+          if (feeKobo > 0) {
+            await postCreatorWalletEntry({
+              client,
+              sourceType: 'WITHDRAWAL_FEE',
+              direction: 'CREDIT',
+              amountKobo: feeKobo,
+              reference: ref,
+              userId: req.user!.id,
+              idempotencyKey: `cw_wdfee:${result.withdrawalId}`,
+              metadata: { withdrawalId: result.withdrawalId, bankTransferReference: txCode },
+            });
+          }
+        });
+        body.status = 'COMPLETED';
+        body.squadPaid = true;
+        body.transferCode = txCode;
+        void sendUserPushNotification([req.user!.id], {
+          title: 'Withdrawal Completed',
+          body: `₦${(netKobo / 100).toLocaleString('en-NG')} has been sent to ${d.bankName} via SquadCo (${txCode}).`,
+          tag: `wd-user-${ref}`,
+          url: '/?page=transactions',
+        });
+      } else {
+        await pool.query(
+          `UPDATE public.withdrawals SET admin_notes = $1, updated_at = now() WHERE id = $2`,
+          [`Squad fallback: ${payout.message || payout.status}`, result.withdrawalId]
+        ).catch(() => {});
+        body.squadFallback = true;
+        body.fallbackReason = payout.message || payout.status;
+        void sendAdminWithdrawalPush({
+          amountNgn: amountKobo / 100,
+          username: req.user?.fullName || req.user?.email || 'CampusX member',
+          reference: ref,
+          bankName: d.bankName,
+        });
+      }
+    } else {
+      void sendAdminWithdrawalPush({
+        amountNgn: amountKobo / 100,
+        username: req.user?.fullName || req.user?.email || 'CampusX member',
+        reference: ref,
+        bankName: d.bankName,
+      });
+    }
+
     // Auto-save verified beneficiary for 1-tap future withdrawals
     await pool.query(
       `INSERT INTO public.user_beneficiaries (user_id, bank_name, account_number, account_name)
@@ -639,18 +718,12 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
     ).catch(() => {});
 
     broadcastGlobalSync('WALLET_UPDATED');
-    void sendAdminWithdrawalPush({
-      amountNgn: amountKobo / 100,
-      username: req.user?.fullName || req.user?.email || 'CampusX member',
-      reference: ref,
-      bankName: d.bankName,
-    });
     if (req.user?.email) {
       void sendWithdrawalEmail({
         userId: req.user.id,
         to: req.user.email,
         fullName: req.user.fullName || 'Member',
-        status: body.status === 'APPROVED' ? 'APPROVED' : 'PENDING',
+        status: body.status === 'COMPLETED' || body.status === 'APPROVED' ? 'APPROVED' : 'PENDING',
         amountKobo,
         feeKobo,
         netKobo,

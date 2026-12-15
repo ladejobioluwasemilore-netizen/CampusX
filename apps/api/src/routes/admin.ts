@@ -920,16 +920,35 @@ adminRouter.post('/notifications', requireAdmin('MANAGE_ANNOUNCEMENTS'), async (
 // WITHDRAWAL APPROVAL & AUTO-APPROVAL WINDOW SETTINGS
 // ----------------------------------------------------------------------------
 adminRouter.get('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
-  res.json({ mode: 'MANUAL', autoUntil: null, manualOnly: true });
+  const q = await pool.query<{ value: { mode?: string } }>(
+    `SELECT value FROM public.system_settings WHERE key = 'withdrawal_approval_mode' LIMIT 1`
+  ).catch(() => ({ rowCount: 0, rows: [] as Array<{ value: { mode?: string } }> }));
+  const mode = q.rows[0]?.value?.mode === 'MANUAL' ? 'MANUAL' : 'SQUAD_AUTO';
+  res.json({ mode, autoUntil: null, manualOnly: mode === 'MANUAL' });
 });
 
-adminRouter.put('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
-  const payload = { mode: 'MANUAL', autoUntil: null, manualOnly: true };
+adminRouter.put('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const rawMode = String((req.body as any)?.mode || '').toUpperCase();
+  const mode = rawMode === 'MANUAL' ? 'MANUAL' : 'SQUAD_AUTO';
+  const payload = { mode, autoUntil: null, manualOnly: mode === 'MANUAL' };
   await pool.query(
     `INSERT INTO public.system_settings (key, value, updated_by, updated_at)
      VALUES ('withdrawal_approval_mode', $1::jsonb, $2, now())
      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
-    [JSON.stringify({ mode: 'MANUAL', autoUntil: null }), _req.user!.id]
+    [JSON.stringify({ mode, autoUntil: null }), req.user!.id]
+  ).catch(() => {});
+  res.json(payload);
+});
+
+adminRouter.post('/withdrawal-settings', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const rawMode = String((req.body as any)?.mode || '').toUpperCase();
+  const mode = rawMode === 'MANUAL' ? 'MANUAL' : 'SQUAD_AUTO';
+  const payload = { mode, autoUntil: null, manualOnly: mode === 'MANUAL' };
+  await pool.query(
+    `INSERT INTO public.system_settings (key, value, updated_by, updated_at)
+     VALUES ('withdrawal_approval_mode', $1::jsonb, $2, now())
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
+    [JSON.stringify({ mode, autoUntil: null }), req.user!.id]
   ).catch(() => {});
   res.json(payload);
 });

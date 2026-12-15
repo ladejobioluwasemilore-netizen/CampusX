@@ -990,6 +990,9 @@
         apiCall('/api/admin/withdrawal-freeze', { method: 'GET' }, t).catch(() => null),
         syncAdminActivityFromBackend(t)
       ]);
+      if (wdSet && typeof window !== 'undefined') {
+        window.__cxWithdrawalMode = wdSet.mode === 'MANUAL' ? 'MANUAL' : 'SQUAD_AUTO';
+      }
       if (freezeRes && typeof window !== 'undefined') {
         window.__cxWithdrawalFreeze = freezeRes;
       }
@@ -1683,6 +1686,17 @@
       if (!token) throw new Error('Please sign in again.');
       return await apiCall('/api/markets/' + encodeURIComponent(marketId) + '/comments/' + encodeURIComponent(commentId), { method: 'DELETE' }, token);
     };
+    window.__cxToggleWithdrawalMode = async function (nextMode) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      const res = await apiCall('/api/admin/withdrawal-settings', {
+        method: 'POST',
+        body: JSON.stringify({ mode: nextMode === 'MANUAL' ? 'MANUAL' : 'SQUAD_AUTO' })
+      }, token);
+      window.__cxWithdrawalMode = res?.mode === 'MANUAL' ? 'MANUAL' : 'SQUAD_AUTO';
+      if (typeof render === 'function') render();
+      return res;
+    };
     window.__cxToggleWithdrawalFreeze = async function (frozen, message) {
       const token = await getToken();
       if (!token) throw new Error('Please sign in again.');
@@ -1876,17 +1890,17 @@
       if (typeof persist === 'function') persist();
       if (typeof render === 'function') render();
       const balAfter = Number(res.balanceAfterKobo || 0) / 100;
-      const isInstantApproved = res.status === 'APPROVED' && !res.payoutError;
+      const isInstantApproved = (res.status === 'APPROVED' || res.status === 'COMPLETED') && !res.payoutError;
       if (typeof openMoneySuccessCard === 'function') {
         openMoneySuccessCard({
           type: 'withdrawal',
-          status: isInstantApproved ? 'success' : 'pending',
-          title: isInstantApproved ? 'Withdrawal Successful' : (res.payoutError ? 'Withdrawal Pending Review' : 'Withdrawal Pending'),
-          subtitle: res.payoutError || (isInstantApproved ? 'Your bank payout has been approved and sent.' : 'Your payout request is queued for admin approval.'),
+          status: 'pending',
+          title: 'Withdrawal Pending',
+          subtitle: res.payoutError || (isInstantApproved ? 'Your payout is processing via SquadCo. You should receive it in about 5 minutes.' : 'Your payout request is queued for processing. Expect your funds in about 5 minutes.'),
           amount: Number(payload.amountNgn || 0),
-          reference: res.reference || '',
+          reference: res.transferCode || res.reference || '',
           destination: `${payload.bankName || 'Bank'} · ${payload.accountNumber || ''}${res.accountName ? ' (' + res.accountName + ')' : ''}`,
-          statusLabel: isInstantApproved ? 'Successful withdrawal' : 'Pending approval',
+          statusLabel: isInstantApproved ? 'Processing via SquadCo' : 'Pending review',
           balanceAfter: balAfter
         });
       } else if (res.payoutError) {
