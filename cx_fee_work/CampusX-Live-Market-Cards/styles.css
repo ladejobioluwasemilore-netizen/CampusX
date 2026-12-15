@@ -10208,3 +10208,51 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 .cx-pull-refresh{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-12px);opacity:0;z-index:9999;padding:7px 14px;border-radius:999px;background:var(--cx-surface);border:1px solid var(--cx-border);color:var(--cx-text);font-size:12px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.22);transition:opacity .18s ease,transform .18s ease;pointer-events:none}
 .cx-pull-refresh.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+
+/* Wallet Ratio Bar, Leaderboard Podium, Floating Slip Bar, Watchlist Star & Admin Triage */
+.cx-wl-ratio-wrap{margin:10px 0 6px}
+.cx-wl-ratio-bar{display:flex;height:6px;border-radius:999px;overflow:hidden;background:var(--cx-surface-2);gap:2px}
+.cx-wl-ratio-bar i.dep{background:#10b981}
+.cx-wl-ratio-bar i.pay{background:#38bdf8}
+.cx-wl-ratio-bar i.spd{background:#f59e0b}
+.cx-wl-ratio-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--cx-muted);margin-top:5px}
+.cx-wl-ratio-legend span{display:inline-flex;align-items:center;gap:4px}
+.cx-wl-ratio-legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.cx-wl-ratio-legend i.dep{background:#10b981}
+.cx-wl-ratio-legend i.pay{background:#38bdf8}
+.cx-wl-ratio-legend i.spd{background:#f59e0b}
+.cx-repeat-dep-btn{margin-top:8px;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid rgba(16,185,129,.35);background:rgba(16,185,129,.1);color:#10b981;font-size:11px;font-weight:700;cursor:pointer}
+.cx-repeat-dep-btn:hover{background:rgba(16,185,129,.18)}
+
+.cx-my-rank-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:14px;border:1px solid rgba(16,185,129,.35);background:rgba(16,185,129,.08);margin-bottom:14px}
+.cx-my-rank-banner small{display:block;font-size:10px;font-weight:800;letter-spacing:.08em;color:#10b981}
+.cx-my-rank-banner strong{font-size:15px}
+.cx-my-rank-banner span{font-size:12px;color:var(--cx-muted)}
+.cx-lb-podium{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;align-items:end}
+.cx-podium-card{padding:12px 10px;border-radius:14px;border:1px solid var(--cx-border);background:var(--cx-surface);text-align:center;display:grid;gap:4px}
+.cx-podium-card.gold{border-color:rgba(245,158,11,.5);background:linear-gradient(180deg,rgba(245,158,11,.14),transparent);padding-top:18px}
+.cx-podium-card.silver{border-color:rgba(148,163,184,.45);background:linear-gradient(180deg,rgba(148,163,184,.12),transparent)}
+.cx-podium-card.bronze{border-color:rgba(217,119,6,.45);background:linear-gradient(180deg,rgba(217,119,6,.1),transparent)}
+.cx-podium-medal{font-size:13px;font-weight:800}
+.cx-podium-card strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-podium-card small{font-size:11px;color:var(--cx-muted)}
+.cx-podium-card b{font-size:11px;color:#10b981}
+@media (max-width:640px){.cx-lb-podium{gap:6px}.cx-podium-card{padding:10px 6px}}
+
+.cx-slip-fab-copy{display:grid;text-align:left;line-height:1.2}
+.cx-slip-fab-copy b{font-size:12px}
+.cx-slip-fab-copy small{font-size:10px;opacity:.85;font-weight:600}
+.cx-slip-fab-cta{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;margin-left:auto;padding-left:6px}
+
+[data-watch-toggle]{transition:transform .18s cubic-bezier(.34,1.56,.64,1)}
+[data-watch-toggle]:active{transform:scale(1.26)}
+.price-pill:active{transform:scale(.97)}
+
+.cx-admin-search{position:relative}
+.cx-search-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:20px;height:20px;border-radius:50%;border:0;background:var(--cx-surface-2);color:var(--cx-muted);font-size:14px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.cx-search-clear:hover{color:var(--cx-text)}
+.cx-wd-card{border-left:3px solid #f59e0b}
+.cx-wd-card.is-fallback{border-left-color:#38bdf8}
+.cx-wd-card.is-high{border-left-color:#a78bfa}
+.cx-wd-card.is-flagged{border-left-color:#ef4444}
