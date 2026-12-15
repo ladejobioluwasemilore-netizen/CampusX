@@ -10256,3 +10256,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .cx-wd-card.is-fallback{border-left-color:#38bdf8}
 .cx-wd-card.is-high{border-left-color:#a78bfa}
 .cx-wd-card.is-flagged{border-left-color:#ef4444}
+
+
+/* Slip Item Meta, Outcome Flip, Wallet Split & Position ROI Pill */
+.cx-slip-flip{padding:3px 8px;border-radius:999px;border:1px solid var(--cx-border);background:var(--cx-surface-2);color:var(--cx-text);font-size:10px;font-weight:700;cursor:pointer}
+.cx-slip-flip:hover{border-color:var(--cx-accent)}
+.cx-slip-item-meta{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--cx-muted);padding:4px 0 2px}
+.cx-slip-item-meta b{color:var(--cx-text);font-weight:700}
+.cx-slip-item-meta b.positive{color:#10b981}
+.cx-slip-alloc-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0 8px;border-top:1px solid var(--cx-border);margin-top:4px}
+.cx-slip-alloc-row small{font-size:11px;color:var(--cx-muted);margin-right:auto}
+.cx-roi-pill{padding:3px 8px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.02em}
+.cx-roi-pill.up{background:rgba(16,185,129,.14);color:#10b981}
+.cx-roi-pill.down{background:rgba(239,68,68,.14);color:#ef4444}
