@@ -260,3 +260,42 @@ marketsRouter.get('/:id/trades', wrap(async (req, res) => {
   );
   res.json({ trades: q.rows });
 }));
+
+marketsRouter.get('/:id/comments', wrap(async (req, res) => {
+  const q = await pool.query(
+    `SELECT mc.id, mc.market_id, mc.user_id, mc.body, mc.created_at,
+            COALESCE('@' || NULLIF(p.username, ''), split_part(p.full_name, ' ', 1), 'Member') AS user_handle,
+            p.campus AS college
+     FROM public.market_comments mc
+     LEFT JOIN public.profiles p ON p.id = mc.user_id
+     WHERE mc.market_id = $1
+     ORDER BY mc.created_at DESC
+     LIMIT 50`,
+    [req.params.id]
+  );
+  res.json({ comments: q.rows });
+}));
+
+marketsRouter.post('/:id/comments', requireAuth, wrap(async (req, res) => {
+  const body = String((req.body as any)?.body || '').trim();
+  if (body.length < 2 || body.length > 300) {
+    res.status(400).json({ error: 'Comment must be 2 to 300 characters.' });
+    return;
+  }
+  const ins = await pool.query(
+    `INSERT INTO public.market_comments (market_id, user_id, body)
+     VALUES ($1, $2, $3)
+     RETURNING id, market_id, user_id, body, created_at`,
+    [req.params.id, req.user!.id, body]
+  );
+  res.status(201).json({ comment: ins.rows[0] });
+}));
+
+marketsRouter.delete('/:id/comments/:commentId', requireAuth, wrap(async (req, res) => {
+  if (req.user!.isAdmin) {
+    await pool.query(`DELETE FROM public.market_comments WHERE id = $1 AND market_id = $2`, [req.params.commentId, req.params.id]);
+  } else {
+    await pool.query(`DELETE FROM public.market_comments WHERE id = $1 AND market_id = $2 AND user_id = $3`, [req.params.commentId, req.params.id, req.user!.id]);
+  }
+  res.json({ ok: true });
+}));

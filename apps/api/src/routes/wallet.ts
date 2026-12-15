@@ -552,6 +552,16 @@ walletRouter.post('/withdrawals', requireAuth, checkIdempotency, asyncHandler(as
     return;
   }
 
+  const freezeRow = await pool.query<{ value: { frozen?: boolean; message?: string } }>(
+    `SELECT value FROM public.system_settings WHERE key = 'withdrawal_freeze' LIMIT 1`
+  ).catch(() => ({ rowCount: 0, rows: [] as Array<{ value: { frozen?: boolean; message?: string } }> }));
+  if (freezeRow.rows[0]?.value?.frozen) {
+    res.status(503).json({
+      error: freezeRow.rows[0].value.message || 'Withdrawals are temporarily paused for scheduled bank maintenance. Please try again shortly.',
+    });
+    return;
+  }
+
   const d = parsed.data;
   const amountKobo = Math.round(d.amountNgn * 100);
   const feeKobo = Math.round(amountKobo * 0.08);

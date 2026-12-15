@@ -512,6 +512,8 @@ const createMarketSchema = z.object({
   resolutionDeadline: z.string().datetime().optional(),
   resolutionCriteria: z.string().min(10),
   resolutionSource: z.string().min(3),
+  status: z.enum(['OPEN', 'COMING_SOON', 'PAUSED']).optional(),
+  scheduledOpenAt: z.string().datetime().optional(),
   metadata: z.record(z.unknown()).optional(),
   outcomes: z
     .array(
@@ -549,13 +551,15 @@ adminRouter.post('/markets', requireAdmin('MANAGE_MARKETS'), async (req, res) =>
 
   const actualPrices = lmsrPrices(initialQs, d.liquidityB);
 
+  const initStatus = d.scheduledOpenAt && new Date(d.scheduledOpenAt) > new Date() ? 'COMING_SOON' : (d.status || 'OPEN');
+  const metaPayload = Object.assign({}, d.metadata ?? {}, d.scheduledOpenAt ? { scheduledOpenAt: d.scheduledOpenAt } : {});
   const market = await withTransaction(async (client) => {
     const mIns = await client.query<{ id: string }>(
       `INSERT INTO public.markets
         (category_slug, market_type, title, description, status, liquidity_b, fee_bps,
          settlement_value_kobo, max_position_shares, max_exposure_kobo, closes_at, resolution_deadline,
          resolution_criteria, resolution_source, metadata, created_by)
-       VALUES ($1, $2, $3, $4, 'OPEN', $5, $6, 10000, $7, $8, $9, $10, $11, $12, $13, $14)
+       VALUES ($1, $2, $3, $4, $15, $5, $6, 10000, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING *`,
       [
         d.categorySlug,
@@ -570,8 +574,9 @@ adminRouter.post('/markets', requireAdmin('MANAGE_MARKETS'), async (req, res) =>
         d.resolutionDeadline ?? null,
         d.resolutionCriteria,
         d.resolutionSource,
-        JSON.stringify(d.metadata ?? {}),
+        JSON.stringify(metaPayload),
         req.user!.id,
+        initStatus,
       ]
     );
     const created = mIns.rows[0];
@@ -2070,4 +2075,34 @@ adminRouter.post('/push-test', async (req, res) => {
     return;
   }
   res.json({ ok: true, sentCount });
+});
+
+
+adminRouter.get('/withdrawal-freeze', requireAdmin('MANAGE_FINANCE'), async (_req, res) => {
+  const q = await pool.query<{ value: { frozen?: boolean; message?: string } }>(
+    `SELECT value FROM public.system_settings WHERE key = 'withdrawal_freeze' LIMIT 1`
+  );
+  res.json(q.rows[0]?.value || { frozen: false, message: '' });
+});
+
+adminRouter.post('/withdrawal-freeze', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const frozen = Boolean((req.body as any)?.frozen);
+  const message = String((req.body as any)?.message || '').trim().slice(0, 300);
+  const val = { frozen, message, updatedBy: req.user!.id, updatedAt: new Date().toISOString() };
+  await pool.query(
+    `INSERT INTO public.system_settings (key, value, updated_by, updated_at)
+     VALUES ('withdrawal_freeze', $1::jsonb, $2, now())
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
+    [JSON.stringify(val), req.user!.id]
+  );
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: frozen ? 'WITHDRAWALS_FROZEN' : 'WITHDRAWALS_UNFROZEN',
+    entityType: 'SYSTEM',
+    afterState: val,
+    ip: req.ip,
+  });
+  broadcastGlobalSync('WALLET_UPDATED');
+  res.json(val);
 });

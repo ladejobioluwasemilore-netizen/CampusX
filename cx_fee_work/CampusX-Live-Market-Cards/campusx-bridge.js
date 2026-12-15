@@ -980,14 +980,18 @@
       }
 
       // Sync withdrawal queue, approval mode, analytics, payment config, reconciliation, and all-users activity for admins
-      const [wdRes, wdSet, anRes, payCfg, reconRes] = await Promise.all([
+      const [wdRes, wdSet, anRes, payCfg, reconRes, freezeRes] = await Promise.all([
         apiCall('/api/admin/withdrawals', { method: 'GET' }, t).catch(() => null),
         apiCall('/api/admin/withdrawal-settings', { method: 'GET' }, t).catch(() => null),
         apiCall('/api/analytics/summary', { method: 'GET' }, t).catch(() => null),
         apiCall('/api/admin/payment-settings', { method: 'GET' }, t).catch(() => null),
         apiCall('/api/admin/reconciliation', { method: 'GET' }, t).catch(() => null),
+        apiCall('/api/admin/withdrawal-freeze', { method: 'GET' }, t).catch(() => null),
         syncAdminActivityFromBackend(t)
       ]);
+      if (freezeRes && typeof window !== 'undefined') {
+        window.__cxWithdrawalFreeze = freezeRes;
+      }
       if (reconRes && typeof window !== 'undefined') {
         window.__cxAdminReconciliation = reconRes;
       }
@@ -1660,6 +1664,35 @@
       if (typeof render === 'function') render();
       return res;
     };
+    window.__cxFetchMarketComments = async function (marketId) {
+      if (!UUID_RE.test(marketId || '')) return [];
+      const res = await apiCall('/api/markets/' + encodeURIComponent(marketId) + '/comments', { method: 'GET' });
+      return Array.isArray(res?.comments) ? res.comments : [];
+    };
+    window.__cxPostMarketComment = async function (marketId, body) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in to post a comment.');
+      return await apiCall('/api/markets/' + encodeURIComponent(marketId) + '/comments', {
+        method: 'POST',
+        body: JSON.stringify({ body })
+      }, token);
+    };
+    window.__cxDeleteMarketComment = async function (marketId, commentId) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      return await apiCall('/api/markets/' + encodeURIComponent(marketId) + '/comments/' + encodeURIComponent(commentId), { method: 'DELETE' }, token);
+    };
+    window.__cxToggleWithdrawalFreeze = async function (frozen, message) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      const res = await apiCall('/api/admin/withdrawal-freeze', {
+        method: 'POST',
+        body: JSON.stringify({ frozen, message })
+      }, token);
+      window.__cxWithdrawalFreeze = res;
+      if (typeof render === 'function') render();
+      return res;
+    };
     if ('serviceWorker' in navigator && 'Notification' in window && Notification.permission === 'granted') {
       navigator.serviceWorker.ready.then(r => r.pushManager?.getSubscription()).then(s => {
         if (s) {
@@ -2205,7 +2238,8 @@
           closesAt: new Date(String(d.closeDate) + 'T23:59:59Z').toISOString(),
           resolutionCriteria: String(d.rules || '').trim(),
           resolutionSource: String(d.source || '').trim(),
-          status: d.status === 'Paused' ? 'SUSPENDED' : 'OPEN'
+          status: d.status === 'Paused' ? 'PAUSED' : (d.status === 'Coming soon' ? 'COMING_SOON' : 'OPEN'),
+          scheduledOpenAt: d.scheduledOpenAt ? new Date(d.scheduledOpenAt).toISOString() : undefined
         })
       }, token).then(() => syncMarketsFromBackend()).catch(err => showMsg(err.message));
       return;

@@ -292,6 +292,16 @@ async function ensureSchemaReady() {
     );
     CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user_id ON public.push_subscriptions(user_id);
   `);
+  await runSafe('market_comments.table', `
+    CREATE TABLE IF NOT EXISTS public.market_comments (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      market_id uuid NOT NULL REFERENCES public.markets(id) ON DELETE CASCADE,
+      user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+      body text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_market_comments_market_id ON public.market_comments(market_id, created_at DESC);
+  `);
   await runSafe('email_logs.table', `
     CREATE TABLE IF NOT EXISTS public.email_logs (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
