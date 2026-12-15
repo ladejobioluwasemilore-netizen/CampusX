@@ -2506,8 +2506,10 @@ render();
     if(retrySq&&isAdmin()){
       if(typeof window.__cxRetrySquadPayout==='function'){
         retrySq.disabled=true;
-        try{const r=await window.__cxRetrySquadPayout(retrySq.dataset.retrySquad);toast(`Squad payout completed (${r?.transferCode||''})!`);}
-        catch(err){toast(err?.message||'Squad retry failed — use manual transfer.');retrySq.disabled=false;}
+        (async()=>{
+          try{const r=await window.__cxRetrySquadPayout(retrySq.dataset.retrySquad);toast(`Squad payout completed (${r?.transferCode||''})!`);}
+          catch(err){toast(err?.message||'Squad retry failed — use manual transfer.');retrySq.disabled=false;}
+        })();
       }
       return;
     }
