@@ -658,6 +658,15 @@ communityRouter.get('/leaderboard', asyncHandler(async (_req, res) => {
      ORDER BY won_count DESC, volume_kobo DESC, streak_days DESC
      LIMIT 20`
   );
+  const refQ = await pool.query<{ username: string; campus: string | null; ref_count: number }>(
+    `SELECT p.username, p.campus, COUNT(*)::int AS ref_count
+     FROM public.referrals r
+     JOIN public.profiles p ON p.id = r.referrer_id
+     WHERE COALESCE(p.username, '') <> ''
+     GROUP BY p.id, p.username, p.campus
+     ORDER BY ref_count DESC
+     LIMIT 10`
+  ).catch(() => ({ rows: [] as Array<{ username: string; campus: string | null; ref_count: number }> }));
   res.json({
     leaderboard: q.rows.map((r, idx) => ({
       rank: idx + 1,
@@ -669,6 +678,12 @@ communityRouter.get('/leaderboard', asyncHandler(async (_req, res) => {
       volumeNgn: Math.round(Number(r.volume_kobo || 0) / 100),
       wonCount: Number(r.won_count || 0),
       winRate: r.settled_count > 0 ? Math.round((r.won_count / r.settled_count) * 100) : 0,
+    })),
+    topReferrers: refQ.rows.map((r, idx) => ({
+      rank: idx + 1,
+      username: r.username,
+      college: r.campus || 'FUNAAB',
+      referrals: Number(r.ref_count || 0),
     })),
   });
 }));

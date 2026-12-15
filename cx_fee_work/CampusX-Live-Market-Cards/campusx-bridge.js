@@ -639,6 +639,7 @@
       const nextSig = JSON.stringify(res.leaderboard.map(r => [r.id, r.trades_count, r.won, r.settled, r.hit_rate]));
       if (nextSig === lastLeaderboardSig) return;
       lastLeaderboardSig = nextSig;
+      window.__cxTopReferrers = Array.isArray(res.topReferrers) ? res.topReferrers : [];
       window.__cxLeaderboard = res.leaderboard.map(r => ({
         id: r.id,
         name: r.name || r.username || 'Member',
