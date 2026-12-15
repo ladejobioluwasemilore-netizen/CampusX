@@ -1648,6 +1648,18 @@
       window.__cxUserPushActive = true;
       return true;
     };
+    window.__cxDailyCheckIn = async function () {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      const res = await apiCall('/api/community/checkin', { method: 'POST' }, token);
+      if (typeof currentUser !== 'undefined' && currentUser && res) {
+        currentUser.streakDays = Number(res.streakDays || currentUser.streakDays || 0);
+        currentUser.checkedInToday = true;
+      }
+      await syncWalletFromBackend(token, true);
+      if (typeof render === 'function') render();
+      return res;
+    };
     if ('serviceWorker' in navigator && 'Notification' in window && Notification.permission === 'granted') {
       navigator.serviceWorker.ready.then(r => r.pushManager?.getSubscription()).then(s => {
         if (s) {

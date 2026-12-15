@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import { postLedgerEntry } from './ledger.js';
 import { postCreatorWalletEntry } from './creatorWallet.js';
 import { sendSettlementEmail } from './email.js';
+import { sendUserPushNotification } from './webPush.js';
 
 /**
  * Execute idempotent settlement for an approved market resolution.
@@ -166,6 +167,15 @@ export async function executeMarketSettlement(params: {
         marketTitle: market.title,
         settlementType: settlementType === 'VOID_REFUND' ? 'VOID_REFUND' : (payoutKobo > 0 ? 'WIN_PAYOUT' : 'LOSS'),
         payoutKobo,
+      });
+    }
+    if (payoutKobo > 0) {
+      const ngn = Math.round(payoutKobo / 100).toLocaleString('en-NG');
+      void sendUserPushNotification([pos.user_id], {
+        title: settlementType === 'VOID_REFUND' ? `Market Voided · ₦${ngn} Refunded` : `You Won! · +₦${ngn}`,
+        body: `${market.title} settled — ₦${ngn} credited to your CampusX wallet.`,
+        tag: `settle-${marketId}-${pos.user_id}`,
+        url: '/?page=positions',
       });
     }
 
