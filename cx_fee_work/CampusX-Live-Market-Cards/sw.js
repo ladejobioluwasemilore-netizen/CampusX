@@ -6,6 +6,9 @@ const SHELL_ASSETS = [
   './app.js',
   './campusx-bridge.js',
   './assets/campusx.svg',
+  './assets/icon-180.png',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
   './manifest.webmanifest'
 ];
 
@@ -55,8 +58,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'CampusX Admin Alert';
   const options = {
     body: data.body || 'Tap to open CampusX Admin Console.',
-    icon: './assets/campusx.svg',
-    badge: './assets/campusx.svg',
+    icon: './assets/icon-192.png',
+    badge: './assets/icon-192.png',
     tag: data.tag || 'campusx-admin-push',
     renotify: true,
     data: { url: data.url || '/?page=admin' }
