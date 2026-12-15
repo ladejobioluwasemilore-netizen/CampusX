@@ -9,7 +9,7 @@ import { postLedgerEntry } from '../services/ledger.js';
 import { postCreatorWalletEntry } from '../services/creatorWallet.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendDepositEmail, sendWithdrawalEmail, sendSupportUpdateEmail } from '../services/email.js';
-import { verifySquadTransaction } from '../services/payments.js';
+import { initiateSquadBankPayout, verifySquadTransaction } from '../services/payments.js';
 import { broadcastGlobalSync } from '../ws/liveMarkets.js';
 import { getVapidPublicKey, sendTestPushToUser, sendUserPushNotification } from '../services/webPush.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -391,7 +391,7 @@ adminRouter.get('/activity', requireAdmin(), async (_req, res) => {
     pool.query(
       `SELECT w.id, w.user_id, p.full_name AS user_name, p.email AS user_email,
               w.amount_kobo, w.fee_kobo, w.net_kobo, w.bank_name, w.account_number, w.account_name,
-              w.reference, w.status, w.rejection_reason, w.bank_transfer_reference, w.payment_confirmed_at, w.reviewed_at, w.created_at, w.updated_at
+              w.reference, w.status, w.rejection_reason, w.admin_notes, w.bank_transfer_reference, w.payment_confirmed_at, w.reviewed_at, w.created_at, w.updated_at
        FROM public.withdrawals w
        JOIN public.profiles p ON p.id = w.user_id
        ORDER BY w.created_at DESC
@@ -2124,4 +2124,95 @@ adminRouter.post('/withdrawal-freeze', requireAdmin('MANAGE_FINANCE'), async (re
   });
   broadcastGlobalSync('WALLET_UPDATED');
   res.json(val);
+});
+
+
+adminRouter.post('/withdrawals/:id/retry-squad', requireAdmin('MANAGE_FINANCE'), async (req, res) => {
+  const wdId = String(req.params.id || '').trim();
+  const q = await pool.query<{
+    id: string;
+    user_id: string;
+    bank_name: string;
+    account_number: string;
+    account_name: string;
+    net_kobo: string;
+    fee_kobo: string;
+    reference: string;
+    status: string;
+  }>(
+    `SELECT id, user_id, bank_name, account_number, account_name, net_kobo, fee_kobo, reference, status
+     FROM public.withdrawals WHERE id = $1 LIMIT 1`,
+    [wdId]
+  );
+  if (!q.rowCount) {
+    res.status(404).json({ error: 'Withdrawal not found' });
+    return;
+  }
+  const w = q.rows[0];
+  if (!['PENDING', 'APPROVED'].includes(w.status)) {
+    res.status(409).json({ error: `Withdrawal is already ${w.status}` });
+    return;
+  }
+  const retryRef = `${w.reference}_r${Date.now().toString(36).slice(-4)}`;
+  const payout = await initiateSquadBankPayout({
+    bankName: w.bank_name,
+    accountNumber: w.account_number,
+    accountName: w.account_name || 'CampusX Member',
+    netKobo: Number(w.net_kobo),
+    reference: retryRef,
+    reason: 'CampusX wallet withdrawal retry',
+  });
+  if (!payout.ok) {
+    await pool.query(
+      `UPDATE public.withdrawals SET admin_notes = $1, updated_at = now() WHERE id = $2`,
+      [`Squad fallback: ${payout.message || payout.status}`, w.id]
+    ).catch(() => {});
+    res.status(400).json({ error: payout.message || 'SquadCo transfer failed again. Use manual bank transfer.' });
+    return;
+  }
+  const txCode = payout.transferCode || retryRef;
+  await withTransaction(async (client) => {
+    await client.query(
+      `UPDATE public.withdrawals
+       SET status = 'COMPLETED',
+           provider = 'SQUAD',
+           bank_transfer_reference = $1,
+           payment_confirmed_by = $2,
+           payment_confirmed_at = now(),
+           admin_notes = 'Auto-paid via SquadCo (Retry)',
+           updated_at = now()
+       WHERE id = $3`,
+      [txCode, req.user!.id, w.id]
+    );
+    const feeKobo = Number(w.fee_kobo || 0);
+    if (feeKobo > 0) {
+      await postCreatorWalletEntry({
+        client,
+        sourceType: 'WITHDRAWAL_FEE',
+        direction: 'CREDIT',
+        amountKobo: feeKobo,
+        reference: w.reference,
+        userId: w.user_id,
+        idempotencyKey: `cw_wdfee:${w.id}`,
+        metadata: { withdrawalId: w.id, bankTransferReference: txCode },
+      });
+    }
+  });
+  await logAudit({
+    actorId: req.user!.id,
+    actorRoles: req.user!.roles,
+    action: 'WITHDRAWAL_SQUAD_RETRY_COMPLETED',
+    entityType: 'WITHDRAWAL',
+    entityId: w.id,
+    afterState: { transferCode: txCode },
+    ip: req.ip,
+  });
+  broadcastGlobalSync('WITHDRAWAL_UPDATED');
+  void sendUserPushNotification([w.user_id], {
+    title: 'Withdrawal Completed',
+    body: `₦${Math.round(Number(w.net_kobo) / 100).toLocaleString('en-NG')} has been sent to ${w.bank_name} via SquadCo (${txCode}).`,
+    tag: `wd-user-${w.reference}`,
+    url: '/?page=transactions',
+  });
+  res.json({ ok: true, status: 'COMPLETED', transferCode: txCode });
 });

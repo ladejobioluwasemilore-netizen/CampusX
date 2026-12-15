@@ -1030,6 +1030,7 @@
             accountNumber: w.account_number,
             recipientName: w.account_name,
             rejectionReason: w.rejection_reason || '',
+            adminNotes: w.admin_notes || '',
             accountVerificationStatus: 'Verified',
             reference: w.reference,
             date: w.created_at,
@@ -1694,6 +1695,17 @@
         body: JSON.stringify({ mode: nextMode === 'MANUAL' ? 'MANUAL' : 'SQUAD_AUTO' })
       }, token);
       window.__cxWithdrawalMode = res?.mode === 'MANUAL' ? 'MANUAL' : 'SQUAD_AUTO';
+      if (typeof render === 'function') render();
+      return res;
+    };
+    window.__cxRetrySquadPayout = async function (withdrawalId) {
+      const token = await getToken();
+      if (!token) throw new Error('Please sign in again.');
+      const res = await apiCall('/api/admin/withdrawals/' + encodeURIComponent(withdrawalId) + '/retry-squad', {
+        method: 'POST'
+      }, token);
+      await syncAdminUsersFromBackend(token);
+      if (typeof closeModal === 'function') closeModal();
       if (typeof render === 'function') render();
       return res;
     };
