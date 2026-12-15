@@ -622,6 +622,22 @@ async function runMarketAutoLockSweep() {
       }
       console.log(`[AutoLock] Locked ${locked.rowCount} market(s) past closes_at.`);
     }
+    const opened = await pool.query<{ id: string }>(
+      `UPDATE public.markets
+       SET status = 'OPEN',
+           updated_at = now()
+       WHERE status = 'COMING_SOON'
+         AND metadata->>'scheduledOpenAt' IS NOT NULL
+         AND (metadata->>'scheduledOpenAt')::timestamptz <= now()
+       RETURNING id`
+    );
+    if (opened.rowCount && opened.rowCount > 0) {
+      const { broadcastGlobalSync } = await import('./ws/liveMarkets.js');
+      for (const row of opened.rows) {
+        broadcastGlobalSync('MARKET_UPDATED', row.id);
+      }
+      console.log(`[AutoOpen] Opened ${opened.rowCount} scheduled market(s).`);
+    }
   } catch (err) {
     console.warn('[AutoLock]', (err as Error).message);
   }

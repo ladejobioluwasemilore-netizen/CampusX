@@ -8,6 +8,7 @@ import { postLedgerEntry } from '../services/ledger.js';
 import { postCreatorWalletEntry } from '../services/creatorWallet.js';
 import { verifyUserWalletPin } from '../services/walletPin.js';
 import { sendTradeConfirmationEmail } from '../services/email.js';
+import { sendUserPushNotification } from '../services/webPush.js';
 import { evaluateTradeRisk } from '../services/risk.js';
 import { broadcastGlobalSync, broadcastMarketUpdate } from '../ws/liveMarkets.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -338,6 +339,12 @@ tradesRouter.post('/', requireAuth, checkIdempotency, async (req, res) => {
                VALUES ($1, $2, $3, 'TRADE', $4)`,
               [al.user_id, `Price Alert: ${market.title}`, `${o.code} reached ${newPct.toFixed(1)}% (${al.direction} ${tPct}%)`, marketId]
             );
+            void sendUserPushNotification([al.user_id], {
+              title: `Price Alert Hit · ${o.code} @ ${newPct.toFixed(0)}%`,
+              body: `${market.title} moved ${al.direction.toLowerCase()} your ${tPct}% target.`,
+              tag: `alert-${al.id}`,
+              url: `/?market=${marketId}`,
+            });
           }
         }
       }

@@ -2277,7 +2277,14 @@
       if (title && message) {
         apiCall('/api/admin/notifications', {
           method: 'POST',
-          body: JSON.stringify({ title, message, type: 'ANNOUNCEMENT' })
+          body: JSON.stringify({
+            title,
+            message,
+            type: String(d.priority || d.type || 'ANNOUNCEMENT').toUpperCase(),
+            targetAudience: d.targetAudience || 'ALL',
+            targetCollege: d.targetCollege || undefined,
+            sendPush: Boolean(d.sendPush)
+          })
         }, token).then(() => syncNotificationsFromBackend(token)).catch(err => showMsg(err.message));
       }
       return;
