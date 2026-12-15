@@ -10135,3 +10135,23 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @keyframes cxFadeIn{from{opacity:0}to{opacity:1}}
 @keyframes cxModalPop{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 .cx-pull-pill{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 26px rgba(0,0,0,.28)}
+
+/* === Admin Console Mobile Breathing Space & Layout Polish === */
+@media(max-width:760px){
+  .cx-admin-hero{margin-bottom:20px!important;padding:20px 16px!important}
+  .cx-admin-stats{gap:12px!important;margin-bottom:20px!important}
+  .cx-admin-panel,.cx-admin-section{padding:18px 15px!important;margin-bottom:22px!important;border-radius:18px!important}
+  .cx-admin-section-head{gap:12px!important;margin-bottom:14px!important}
+  .cx-admin-head-actions{gap:8px!important}
+  .cx-admin-mobile-bar{gap:8px!important;padding:6px 2px 14px!important;margin-bottom:8px!important}
+  .cx-admin-shortcut{padding:9px 13px!important;min-height:38px!important}
+  #adminPendingWdList,#cxAdminWithdrawalsHistorySec>div:last-child{gap:12px!important}
+  #cxAdminWithdrawalsSec .position-card,#cxAdminWithdrawalsHistorySec .position-card,.cx-admin-panel .position-card{
+    flex-direction:column!important;align-items:stretch!important;gap:12px!important;padding:14px!important;border-radius:14px!important
+  }
+  #cxAdminWithdrawalsSec .position-side,#cxAdminWithdrawalsHistorySec .position-side,.cx-admin-panel .position-side{
+    justify-content:flex-start!important;gap:8px!important;padding-top:8px;border-top:1px solid var(--cx-border,rgba(148,163,184,.14))
+  }
+  #cxAdminWithdrawalsSec .table-action,#cxAdminWithdrawalsHistorySec .table-action{padding:7px 12px!important;font-size:12px!important}
+  .cx-dispute-row{gap:10px!important;padding:14px!important}
+}
