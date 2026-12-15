@@ -10120,3 +10120,11 @@ body.light .cx-ft-prog-wrap b{color:#0f172a}
 .cx-bottom-nav-btn.active{transform:translateY(-1px)}
 .slip-panel{transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .24s ease}
 @media(max-width:390px){.market-card{padding:13px}.cx-ov-hero{padding:16px 14px}.cx-admin-mobile-bar{gap:6px}}
+
+/* === Live Probability Transition, Light Mode Depth, Back-to-Top & Focus Polish === */
+.cx-prob-bar span{transition:width .45s cubic-bezier(.22,1,.36,1),background .3s ease}
+body.light .panel,body.light .market-card{box-shadow:0 6px 20px rgba(15,23,42,.06)}
+.cx-back-top{position:fixed;right:16px;bottom:84px;z-index:900;padding:8px 13px;border-radius:999px;border:1px solid rgba(16,185,129,.4);background:rgba(13,20,27,.88);color:#34d399;font:800 12px Manrope,sans-serif;box-shadow:0 10px 24px rgba(0,0,0,.3);backdrop-filter:blur(12px);cursor:pointer;transition:transform .18s ease,opacity .18s ease}
+body.light .cx-back-top{background:rgba(255,255,255,.94);color:#059669}
+.cx-back-top:hover{transform:translateY(-2px)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #10b981;outline-offset:2px}
